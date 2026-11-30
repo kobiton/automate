@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.18.0 - 2026-11-30
+
+### Changed: tool results trimmed to what agents use
+
+The hosted server's tool results carry only the fields agents use:
+
+- `getSession` returns the session summary and `scan_status`. It no longer returns `video_url`, `log_url`, `log_download_url` or `test_report_url`; get those links from `getSessionArtifacts`.
+- `getSessionArtifacts` returns `sessionId`, `video` (`{url}` or null), `testReport` (`{url}` or null) and `logs`. `logs` carries `preview_url`, `preview_size`, `download_url`, the `appium_`, `ui_automator_`, `xcui_test_` and `xium_` `preview_url` / `preview_size` pairs, and `crash_logs` (`app_package_name`, `preview_url`, `preview_size`).
+- `startNativeSession` no longer returns a test report link; get the report from `getSessionArtifacts` after the run.
+- `listSessions` returns `sessions`, `current_page`, `current_size` and `total_items`.
+
+### Changed: link lifetimes
+
+`uploadAppToStore`'s `upload_url` and every `getSessionArtifacts` link are valid for 15 minutes from the call; an upload must start within that time.
+The crash log and screenshot links from the validation tools stay valid for 24 hours.
+The tool descriptions (catalog `@kobiton/mcp-tools` 1.3.0), skills, `AGENTS.md` and README state these lifetimes and say not to keep the links in saved logs or evidence.
+The "pre-signed URLs expire after 30 minutes" claim in the README and `run-automation-suite` was wrong and is removed.
+
+### Changed: skills upload with the kobiton CLI when it is installed
+
+`run-automation-suite`, `drive-automation-session` and `run-interactive-session` upload an app with `kobiton app upload <path>` when the kobiton CLI is installed, and use the MCP upload tools otherwise.
+The flow is described once, in `skills/run-automation-suite/references/app-upload.md`: the `--version` check, reading `Parsing status`, `App ID` and `Version ID` from the output (a parsing failure still exits 0), and the four-step MCP fallback.
+`run-automation-suite` and `drive-automation-session` allow `Bash(~/.kobiton/bin/kobiton --version)` and `Bash(~/.kobiton/bin/kobiton app upload:*)`; the CLI stays optional for both.
+`run-automation-suite` ends a run with the portal session link and fetches artifact links only when the user wants the files; the skills no longer list screenshots among the artifacts, which `getSessionArtifacts` never returned.
+`run-interactive-session` reads the test report from `testReport.url`.
+
 ## 1.17.0 - 2026-11-30
 
 ### Added: Kobiton in the MCP Registry
