@@ -133,9 +133,12 @@ export function validateProject(rootDir) {
       if (typeof server.description !== 'string' || server.description.length === 0 || server.description.length > 100) {
         fail('server.json "description" must be 1-100 characters (MCP Registry limit)')
       }
-      const remoteUrls = (server.remotes ?? []).map((r) => r.url)
+      const remoteUrls = Array.isArray(server.remotes) ? server.remotes.map((r) => r?.url) : []
       const mcpUrl = existsSync(mcpPath) ? JSON.parse(readFileSync(mcpPath, 'utf8')).mcpServers?.kobiton?.url : undefined
-      if (!mcpUrl || !remoteUrls.includes(mcpUrl)) {
+      if (!Array.isArray(server.remotes)) {
+        fail('server.json "remotes" must be an array')
+      }
+      else if (!mcpUrl || !remoteUrls.includes(mcpUrl)) {
         fail(`server.json "remotes" must include the .mcp.json server URL (${mcpUrl ?? 'missing'})`)
       }
       else {

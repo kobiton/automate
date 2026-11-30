@@ -243,7 +243,12 @@ Pre-release versions (`X.Y.Z-<channel>.N`) are published by maintainers running 
 
 `server.json` lists the hosted server (`https://api.kobiton.com/mcp`) in the [official MCP Registry](https://registry.modelcontextprotocol.io) as `com.kobiton/mcp`.
 Its `version` follows `package.json` through `pnpm run build:version`, and `pnpm run validate` checks that its namespace, description length and remote URL still match `.mcp.json`.
-Pushing a stable release tag (step 5 above) runs the `Publish MCP Registry listing` workflow, which validates `server.json` with the pinned `mcp-publisher`, logs in with the kobiton.com DNS key and publishes; maintainers can also run it manually on `main` to republish.
+Pushing a stable release tag (step 5 above) runs the `Publish MCP Registry listing` workflow, which validates `server.json` with the pinned `mcp-publisher`, logs in with the kobiton.com DNS key and publishes.
+To retry a failed publish, run the workflow manually on that release tag; a run on a branch, or on a tag that doesn't match `server.json`'s version, fails.
+The registry rejects a version that is already published, so changing the listing takes a new release.
+
+The official registry is not what VS Code's "MCP Servers" list shows: that list comes from the GitHub MCP Registry, which is curated and does not pick up every official-registry entry.
+Getting Kobiton into it is a separate request to GitHub.
 
 One-time setup, done once by a maintainer with DevOps:
 

@@ -212,6 +212,17 @@ describe('validateProject', () => {
     expect(errors).toContainEqual(expect.stringContaining('must include the .mcp.json server URL'))
   })
 
+  it('fails when server.json remotes is not an array', () => {
+    setupValidProject(tmpDir)
+    writeFileSync(join(tmpDir, 'server.json'), JSON.stringify({
+      name: 'com.kobiton/mcp',
+      description: 'Kobiton MCP server',
+      remotes: {type: 'streamable-http', url: 'https://api.kobiton.com/mcp'}
+    }))
+    const {errors} = validateProject(tmpDir)
+    expect(errors).toContainEqual(expect.stringContaining('"remotes" must be an array'))
+  })
+
   it('fails when plugin.json is missing name', () => {
     setupValidProject(tmpDir)
     writeFileSync(join(tmpDir, '.claude-plugin/plugin.json'), JSON.stringify({
