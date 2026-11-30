@@ -1,11 +1,12 @@
 // Keep the plugin version in lockstep across every host manifest, with package.json as the single source of truth.
-// This script derives the four manifest versions from package.json so there is exactly one number to bump.
+// This script derives the version of every manifest listed below from package.json so there is exactly one number to bump.
 //
 // Source of truth: package.json `version`. Derived:
 //  - .claude-plugin/plugin.json        version
 //  - .codex/.codex-plugin/plugin.json  version
 //  - .cursor-plugin/plugin.json        version
 //  - gemini-extension.json             version
+//  - server.json                       version  (MCP Registry listing, published by .github/workflows/publish-mcp-registry.yml)
 //  - .claude-plugin/marketplace.json   plugins[name=automate].version  (NOT metadata.version, which is the marketplace catalog version)
 //  - .cursor-plugin/marketplace.json   plugins[name=automate].version  (NOT metadata.version, same convention as Claude marketplace)
 // CHANGELOG.md is handwritten and never rewritten here; this script only checks that its top `## X.Y.Z` entry matches the source version.
@@ -24,7 +25,8 @@ const SIMPLE_TARGETS = [
   '.claude-plugin/plugin.json',
   '.codex/.codex-plugin/plugin.json',
   '.cursor-plugin/plugin.json',
-  'gemini-extension.json'
+  'gemini-extension.json',
+  'server.json'
 ]
 
 // Marketplace manifests carry the plugin version under plugins[name=automate].version.

@@ -28,7 +28,8 @@ export function validateProject(rootDir) {
     '.cursor-plugin/marketplace.json',
     '.cursor/mcp.json',
     '.cursor/hooks/hooks.json',
-    'gemini-extension.json'
+    'gemini-extension.json',
+    'server.json'
   ]
 
   for (const file of jsonFiles) {
@@ -112,6 +113,36 @@ export function validateProject(rootDir) {
       }
       else if (!mcp.mcpServers.kobiton.url) {
         fail('.cursor/mcp.json missing mcpServers.kobiton.url')
+      }
+    }
+    catch {
+      // Already caught by JSON validation above
+    }
+  }
+
+  // Validate server.json (MCP Registry listing): mcp-publisher only checks the schema at publish time,
+  // so catch the mistakes it can't see — a namespace outside the DNS-verified kobiton.com, an endpoint
+  // that drifted from the one the host configs use, and a description the registry would reject
+  const serverPath = join(rootDir, 'server.json')
+  if (existsSync(serverPath)) {
+    try {
+      const server = JSON.parse(readFileSync(serverPath, 'utf8'))
+      if (typeof server.name !== 'string' || !server.name.startsWith('com.kobiton/')) {
+        fail('server.json "name" must be in the com.kobiton/ namespace (the DNS-verified domain)')
+      }
+      if (typeof server.description !== 'string' || server.description.length === 0 || server.description.length > 100) {
+        fail('server.json "description" must be 1-100 characters (MCP Registry limit)')
+      }
+      const remoteUrls = Array.isArray(server.remotes) ? server.remotes.map((r) => r?.url) : []
+      const mcpUrl = existsSync(mcpPath) ? JSON.parse(readFileSync(mcpPath, 'utf8')).mcpServers?.kobiton?.url : undefined
+      if (!Array.isArray(server.remotes)) {
+        fail('server.json "remotes" must be an array')
+      }
+      else if (!mcpUrl || !remoteUrls.includes(mcpUrl)) {
+        fail(`server.json "remotes" must include the .mcp.json server URL (${mcpUrl ?? 'missing'})`)
+      }
+      else {
+        pass('server.json matches the .mcp.json server URL')
       }
     }
     catch {
