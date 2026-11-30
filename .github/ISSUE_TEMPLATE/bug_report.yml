@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Thanks for the report. Most plugin issues turn out to be version-specific, so the version and host
-        fields below are required — run `/automate:doctor` (`/doctor` on Cursor) in your AI host and copy the
+        fields below are required — run `/automate:doctor` (`/doctor` on Cursor, the `automate:doctor` skill on Codex) in your AI host and copy the
         values from its output. Please **redact tokens, API keys, and session JWTs** before pasting anything.
   - type: input
     id: plugin-version

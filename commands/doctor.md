@@ -12,7 +12,7 @@ Run each check below in sequence. Print one line per check using `✓` (pass) or
 
 For each `✗`, also print an indented remediation hint on the following line (prefixed with `→ `).
 
-This command must NOT modify any files. The `~/.kobiton/bin/kobiton` symlink is created by the plugin's SessionStart hook on Claude Code and Codex CLI (Codex prompts the user to trust the hook once via `/hooks` on first install), or by `/automate:setup` on demand. GitHub Copilot CLI and Gemini CLI both load `/automate:setup` (Copilot via Claude-format `.md`, Gemini via the bundled TOML at `commands/automate/setup.toml`) but have no SessionStart hook, so users on those CLIs run `/automate:setup` once after install. Cursor CLI also loads the shared `.md` commands but registers them without the plugin namespace — there they appear as `/setup` and `/doctor` (distinguishable from Cursor's built-ins by their Kobiton descriptions); read every `/automate:setup` / `/automate:doctor` mention in this file accordingly. This `/automate:doctor` command itself never modifies anything.
+This command must NOT modify any files. The `~/.kobiton/bin/kobiton` symlink is created by the plugin's SessionStart hook on Claude Code and Codex CLI (Codex prompts the user to trust the hook once via `/hooks` on first install), or by `/automate:setup` on demand. GitHub Copilot CLI and Gemini CLI both load `/automate:setup` (Copilot via Claude-format `.md`, Gemini via the bundled TOML at `commands/automate/setup.toml`) but have no SessionStart hook, so users on those CLIs run `/automate:setup` once after install. Cursor CLI also loads the shared `.md` commands but registers them without the plugin namespace — there they appear as `/setup` and `/doctor` (distinguishable from Cursor's built-ins by their Kobiton descriptions); read every `/automate:setup` / `/automate:doctor` mention in this file accordingly. Codex CLI has no plugin slash commands: there this file ships as the plugin skill `automate:doctor`, and setup as the skill `automate:setup`, which is how Codex users write `~/.kobiton/.credentials` (the hook writes none); read every `/automate:setup` / `/automate:doctor` mention as those skills. The checks are `bash`; on Windows, run them in Git Bash (Git for Windows' `bash.exe`, not WSL's). This `/automate:doctor` command itself never modifies anything.
 
 ## Check 1: CLI installed
 
@@ -120,7 +120,7 @@ PROFILE="$PROFILE" awk '
 
 Reports version drift between the plugin's pin, the cached binary, and the newest published build — and whether the pinned build is still downloadable. All requests are HEAD-only; nothing is downloaded.
 
-This file (`doctor.md`) lives at `<plugin-root>/commands/doctor.md`, so the pin file is at `<plugin-root>/skills/run-interactive-session/CLI_VERSION`. Resolve `<plugin-root>` to its absolute path first, then run:
+This file lives at `<plugin-root>/commands/doctor.md`, so the pin file is at `<plugin-root>/skills/run-interactive-session/CLI_VERSION`. Resolve `<plugin-root>` to its absolute path first, then run:
 
 ```bash
 PIN="$(tr -d '[:space:]' < "<plugin-root>/skills/run-interactive-session/CLI_VERSION" 2>/dev/null)"

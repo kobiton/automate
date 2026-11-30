@@ -111,6 +111,7 @@ Inside Codex:
 2. Select the **kobiton** marketplace, then install the **automate** plugin
 3. The system browser should open for Kobiton OAuth login. After sign-in, tokens are cached in the OS keychain (macOS Keychain / Linux Secret Service / Windows Credential Manager) with automatic refresh.
 4. Run `/mcp` to confirm `kobiton` is **Connected**.
+5. Run the setup skill once to write `~/.kobiton/.credentials`: type `$automate:setup`, pick **automate:setup** from `/skills`, or ask *"Set up my Kobiton credentials"*. Codex has no plugin slash commands, so setup and doctor ship as the skills `automate:setup` and `automate:doctor`. Setup writes under `~/.kobiton/` and calls the Kobiton API, so approve those steps when Codex asks to run them outside its sandbox. Then run `$automate:doctor` to check the install.
 
 <details>
 <summary><strong>Fallback: manual <code>config.toml</code> setup</strong></summary>
@@ -317,10 +318,12 @@ To verify everything is wired correctly, run the diagnostic:
 `/automate:doctor` is read-only. It checks the CLI installation (wrapper + target), the credentials file, the active profile, required fields, and CLI version drift (the plugin's pinned version vs the installed binary vs the newest published build), and prints actionable remediation hints for any failures.
 
 > **On Cursor (CLI and IDE)** the plugin's commands carry no `automate:` prefix. Run `/setup` and `/doctor` instead, picking the entry with the Kobiton description next to it to tell it apart from Cursor's built-in command of the same name.
+>
+> **On Codex CLI** there are no plugin slash commands: setup and doctor are the skills `automate:setup` and `automate:doctor`. Run them with `$automate:setup` / `$automate:doctor`, from `/skills`, or by asking in plain language.
 
 **CLI install behavior across CLIs:** The `run-interactive-session` skill depends on a `~/.kobiton/bin/kobiton` wrapper (a symlink on macOS/Linux, an exec shim on Windows). The same install script also downloads the plugin's pinned CLI build into `~/.kobiton/cli/` the first time it runs (sha256-verified; cache hits skip the network entirely).
 
-- **Claude Code, Codex CLI**: run automatically by a bundled SessionStart hook on every session start. On Codex CLI, the first session prompts you to trust the hook once via `/hooks`; subsequent sessions run it silently. Running `/automate:setup` also re-runs the installer on demand.
+- **Claude Code, Codex CLI**: run automatically by a bundled SessionStart hook on every session start. On Codex CLI, the first session prompts you to trust the hook once via `/hooks`; subsequent sessions run it silently. Running `/automate:setup` (the `automate:setup` skill on Codex) also re-runs the installer on demand. The hook installs the CLI only and writes no credentials, so run setup once on these hosts too.
 - **GitHub Copilot CLI, Gemini CLI, Cursor CLI**: no SessionStart hook runs, so run the setup command once after install: `/automate:setup` on Copilot and Gemini, `/setup` (the one with the Kobiton description) on Cursor (Copilot reads Claude-format Markdown commands; Gemini reads bundled TOML at `commands/automate/setup.toml`). Re-run it if the wrapper goes missing.
 
 Manual fallback - if the SessionStart hook was denied on Codex, or you need to install without an active session:
@@ -492,7 +495,7 @@ Every step above uses only what this plugin ships: the app tools (`uploadAppToSt
 | `/automate:setup` | Write your Kobiton credentials to `~/.kobiton/.credentials` without passing the API key through the assistant |
 | `/automate:doctor` | Read-only diagnostic for CLI installation, credentials file, active profile, required fields, CLI version drift, and the virtualUSB client pin |
 
-On Cursor (CLI and IDE) these register without the `automate:` prefix — as `/setup` and `/doctor`, distinguishable from Cursor's built-ins by the Kobiton description.
+On Cursor (CLI and IDE) these register without the `automate:` prefix — as `/setup` and `/doctor`, distinguishable from Cursor's built-ins by the Kobiton description. On Codex CLI they ship as the skills `automate:setup` and `automate:doctor` (run `$automate:setup`, or pick it from `/skills`).
 
 ## Running Automation Tests
 
@@ -840,7 +843,7 @@ pnpm run validate
 # Run tests
 pnpm test
 
-# Refresh the .codex/ mirror after editing skills/ or assets/
+# Refresh .codex/ after editing skills/, assets/, hooks/, commands/*.md or a bundled script
 pnpm run build:codex
 
 # Build combined tool definitions into dist/, refresh the .codex/ mirror and sync manifest versions
