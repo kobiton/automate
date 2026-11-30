@@ -1,5 +1,5 @@
 import {readFileSync, existsSync, readdirSync} from 'node:fs'
-import {resolve, join} from 'node:path'
+import {resolve, join, posix} from 'node:path'
 import {load} from 'js-yaml'
 
 // userIntent is optional audit context; every tool that declares it uses this wording
@@ -295,7 +295,7 @@ export function validateProject(rootDir) {
     for (const field of ['mcpServers', 'skills', 'hooks', 'commands']) {
       if (typeof plugin[field] !== 'string') continue
       if (!existsSync(resolve(rootDir, root, plugin[field]))) {
-        fail(`${pluginPath} references ${plugin[field]} but ${join(root, plugin[field])} does not exist`)
+        fail(`${pluginPath} references ${plugin[field]} but ${posix.join(root, plugin[field])} does not exist`)
       }
     }
   }

@@ -99,7 +99,9 @@ function compareTrees(srcRoot, destRoot, include, ignore = []) {
 // a skill needs (Codex ignores `allowed-tools`), the body kept verbatim except that the file's own path,
 // `<plugin-root>/commands/<name>.md`, becomes `<plugin-root>/skills/<name>/SKILL.md` so `<plugin-root>` still resolves.
 export function renderCommandSkill(source, name) {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(source)
+  // The output is always LF, whatever line endings the checkout gave the source.
+  const text = source.replace(/\r\n/g, '\n')
+  const match = /^---\n([\s\S]*?)\n---\n/.exec(text)
   if (!match) {
     throw new Error('has no frontmatter')
   }
@@ -110,7 +112,7 @@ export function renderCommandSkill(source, name) {
   if (frontmatter.name !== undefined && frontmatter.name !== name) {
     throw new Error(`frontmatter name "${frontmatter.name}" does not match the file name "${name}"`)
   }
-  const body = source.slice(match[0].length).replace(/^(\r?\n)+/, '')
+  const body = text.slice(match[0].length).replace(/^\n+/, '')
     .split(`<plugin-root>/${COMMANDS_DIR}/${name}.md`).join(`<plugin-root>/skills/${name}/SKILL.md`)
   const header = dump({name, description: frontmatter.description}, {lineWidth: -1})
   const banner = `<!-- Generated from ${COMMANDS_DIR}/${name}.md by scripts/sync-codex-artifacts.js. Edit that file, then run \`pnpm run build:codex\`. -->`
@@ -245,7 +247,8 @@ export function syncCodexArtifacts(rootDir, {check = false} = {}) {
       if (!existsSync(destPath)) {
         errors.push(`${dest} missing — run \`pnpm run build:codex\``)
       }
-      else if (readFileSync(destPath, 'utf8') !== content) {
+      // Compare as LF: a checkout that converts line endings must not read as drift.
+      else if (readFileSync(destPath, 'utf8').replace(/\r\n/g, '\n') !== content) {
         errors.push(`${dest} differs from ${src ? `the render of ${src}` : 'its generated content'} — run \`pnpm run build:codex\``)
       }
     }

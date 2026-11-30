@@ -75,6 +75,10 @@ describe('renderCommandSkill', () => {
     expect(out).toContain('node "<plugin-root>/scripts/write-credentials.js" --init')
   })
 
+  it('renders a CRLF source as the same LF skill', () => {
+    expect(renderCommandSkill(SETUP_COMMAND.replace(/\n/g, '\r\n'), 'setup')).toBe(renderCommandSkill(SETUP_COMMAND, 'setup'))
+  })
+
   it('throws when the frontmatter is missing', () => {
     expect(() => renderCommandSkill('# no frontmatter', 'setup')).toThrow('has no frontmatter')
   })
@@ -276,6 +280,23 @@ describe('syncCodexArtifacts', () => {
       writeFileSync(join(dir, 'commands/doctor.md'), DOCTOR_COMMAND.replace('# Doctor', '# Doctor, revised'))
       const errors = syncCodexArtifacts(dir, {check: true})
       expect(errors).toContainEqual(expect.stringContaining('.codex/skills/doctor/SKILL.md differs from the render of commands/doctor.md'))
+    })
+
+    it('reports the skill of a deleted command as stale, and write mode removes it', () => {
+      setupFixture(dir)
+      syncCodexArtifacts(dir)
+      rmSync(join(dir, 'commands/doctor.md'))
+      expect(syncCodexArtifacts(dir, {check: true})).toContainEqual(expect.stringContaining('.codex/skills/doctor/SKILL.md is stale'))
+      syncCodexArtifacts(dir)
+      expect(existsSync(join(dir, '.codex/skills/doctor'))).toBe(false)
+    })
+
+    it('accepts a generated skill checked out with CRLF line endings', () => {
+      setupFixture(dir)
+      syncCodexArtifacts(dir)
+      const skill = join(dir, '.codex/skills/setup/SKILL.md')
+      writeFileSync(skill, readFileSync(skill, 'utf8').replace(/\n/g, '\r\n'))
+      expect(syncCodexArtifacts(dir, {check: true})).toEqual([])
     })
 
     it('fails when a generated skill is missing', () => {
