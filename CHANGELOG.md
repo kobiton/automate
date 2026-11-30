@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.17.0 - 2026-11-30
+
+### Added: Kobiton in the MCP Registry
+
+The hosted server (`https://api.kobiton.com/mcp`) is listed in the official MCP Registry as `com.kobiton/mcp`, so registry-aware clients can find and install it without knowing the URL; sign-in stays Kobiton OAuth.
+`server.json` describes the listing, and its `version` follows `package.json` through `pnpm run build:version`.
+`pnpm run validate` now checks that `server.json` stays in the `com.kobiton/` namespace, keeps its description within the registry's 100-character limit, and lists the same URL as `.mcp.json`.
+The `Publish MCP Registry listing` workflow publishes it on each stable release tag whose commit is on `main`, signing in with the kobiton.com DNS key (`CONTRIBUTING.md` § MCP Registry listing has the one-time setup).
+
 ## 1.16.0 - 2026-10-16
 
 ### Changed: `userIntent` is optional on every tool
