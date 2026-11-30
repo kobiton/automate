@@ -79,11 +79,11 @@ Prerequisites: Kobiton account, credentials via the setup command, supported hos
 
 Default workflow (mirrors the `run-automation-suite` skill):
 
-1. **Identify the app**: ask the user whether to upload a new app build or reuse an existing one. Do NOT auto-upload without confirmation. After `confirmAppUpload`, poll `getAppParsingStatus(versionId)` until the state is terminal (`OK` or a `FAILURE_*` value). See Known limitations.
+1. **Identify the app**: ask the user whether to upload a new app build or reuse an existing one. Do NOT auto-upload without confirmation. Upload as described in `skills/run-automation-suite/references/app-upload.md`: the kobiton CLI when it is installed, otherwise the MCP upload tools. Use the build only once parsing is `OK`.
 2. **Select a device and ask how to observe**: call `listDevices` with the right platform filter. Confirm with the user before reserving, and in the same exchange ask whether to open the device live view in a browser window or run in the background — ask this up front with the device, not after the script is already running. Skip the question if the user's request already made the preference clear.
 3. **Parse capabilities**: read the local Appium test script (Node / Python / .NET / Java), extract the capabilities literal, reconcile against the selected device per the must-match / suggested-default / user-controlled policy in `skills/run-automation-suite/references/capabilities.md`.
 4. **Confirm and execute**: present the summary, get user confirmation, run the script in the background, then act on the step-2 observation choice — open the live-view URL only if the user asked to watch; otherwise leave it running silently.
-5. **Collect artifacts**: after the session terminates, call `getSession` + `getSessionArtifacts` for video, logs, screenshots, test reports. Surface session link + pass/fail.
+5. **Collect results**: after the session terminates, call `getSession` and surface the portal session link + pass/fail. When the user wants the files, call `getSessionArtifacts` for the video, logs and test report; its links are valid for 15 minutes, so download right away and don't keep the links in notes or evidence.
 
 Detailed step-by-step instructions live in `skills/run-automation-suite/SKILL.md`. Hosts that support skills load it automatically; otherwise read the file directly for the full workflow.
 
@@ -156,6 +156,7 @@ Several behaviors of the current Kobiton MCP server have known gaps that agents 
 - **`reserveDevice` ambiguous conflict**: `device_unavailable` lumps 4 failure modes. Don't retry the same device; broaden the filter and pick a different device.
 - **W3C `/se/log` silently breaks legacy `driver.getLogs()`**: Kobiton's Appium endpoint is W3C-strict. Warn the user if their test script uses the legacy log API.
 - **`terminateSession` ~5min device cooldown**: after termination the device enters cleanup; `reserveDevice` on the same device may return `device_unavailable` for ~5min.
+- **Links in tool results are short-lived**: `uploadAppToStore`'s `upload_url` and the `getSessionArtifacts` links are valid for 15 minutes from the call; the crash log and screenshot links from the validation tools for 24 hours. Use them right away, call the tool again for fresh links, and don't keep them in saved logs or evidence. `getSession` returns no links.
 
 ### Which skills run where
 
@@ -172,12 +173,15 @@ same as "can run this skill", because a chat surface with code execution still h
 - **`drive-automation-session`** and **`monitor-test-run`** each need a persistent local filesystem
   **and** `~/.kobiton/.credentials` — their bundled scripts read that file directly and never call MCP
   `getCredential`, so an authenticated MCP connection alone is not enough.
+  `drive-automation-session` uploads an app with the kobiton CLI when it is installed, otherwise
+  with the MCP upload tools; the CLI is optional.
 - **`monitor-test-run`** also wants a way to stream a background command's output (Claude Code's
   `Monitor`, or the host's own streamed shell / watch / loop). This one is preferred, not required — a
   host with none falls back to a foreground loop rather than refusing; see that skill's Step 2 host table.
 - **`run-automation-suite`** needs a local filesystem plus the user's own Appium script and its language
   runtime — but **not** the credentials file: the user's script carries its own Kobiton credentials in
-  its capabilities / hub URL.
+  its capabilities / hub URL. It uploads the app with the kobiton CLI when that is installed and set up
+  by `/automate:setup`, otherwise with the MCP upload tools; the CLI is optional.
 - **`run-interactive-session`** additionally requires a supported platform: **macOS (Apple Silicon),
   Linux (x64), or Windows (x64 under Git Bash)**. Its CLI binary is downloaded on install (pinned
   version, sha256-verified, cached under `~/.kobiton/cli/`) — the first install needs network access

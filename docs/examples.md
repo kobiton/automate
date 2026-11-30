@@ -87,19 +87,19 @@ List test sessions with filters. Returns session ID, status, device info, durati
 
 ### `getSession`
 
-Get detailed info about a specific session including commands executed, device info, desired capabilities, and test results.
+Get a session's summary: state, type, device and platform, start and end times, and validation scan status. It returns no download links; use `getSessionArtifacts` for those.
 
 **Prompt examples:**
 
 > "Get details for session 12345"
 
-> "What device and capabilities were used in session 502?"
+> "Which device and OS version did session 502 run on?"
 
 ---
 
 ### `getSessionArtifacts`
 
-Get download URLs for session artifacts: video recording, device logs, screenshots, and test reports.
+Get download links for a session's video recording, test report and logs. The links are valid for 15 minutes from the call: download right away, and ask again for fresh links later.
 
 **Prompt examples:**
 
@@ -149,7 +149,7 @@ Get detailed info about an app including name, platform, state, and optionally a
 
 ### `uploadAppToStore`
 
-Upload an app to Kobiton Store for permanent storage. The app appears in the portal's app repository. **Two-step process**: this tool returns a pre-signed URL, then the file must be uploaded to that URL.
+Get a pre-signed link to upload an app to Kobiton Store (the portal's app repository). The skills upload with `kobiton app upload` when the kobiton CLI is installed and use this tool otherwise; the full flow is in [`app-upload.md`](../skills/run-automation-suite/references/app-upload.md).
 
 **Prompt examples:**
 

@@ -391,7 +391,7 @@ Save that session as a test case named smoke-add-to-cart
 Create a test run for smoke-add-to-cart on 3 Android devices and watch it
 ```
 
-Every step above uses only what this plugin ships: the app tools (`uploadAppToStore`, `confirmAppUpload`), device tools (`listDevices`, `reserveDevice`), the `drive-automation-session` skill, the `saveTestCase` tool, and the `create-test-run` / `monitor-test-run` skills.
+Every step above uses only what this plugin ships: the app upload (`kobiton app upload` when the kobiton CLI is installed, otherwise the `uploadAppToStore` / `confirmAppUpload` tools), device tools (`listDevices`, `reserveDevice`), the `drive-automation-session` skill, the `saveTestCase` tool, and the `create-test-run` / `monitor-test-run` skills.
 
 ## What You Can Do
 
@@ -422,8 +422,8 @@ Every step above uses only what this plugin ships: the app tools (`uploadAppToSt
 | Tool | Description |
 |------|-------------|
 | `listSessions` | List test sessions with filters for status, device, platform |
-| `getSession` | Get session details including commands, capabilities, metadata |
-| `getSessionArtifacts` | Get download URLs for video, logs, screenshots, reports |
+| `getSession` | Get a session's summary: state, type, device, platform, start and end times, validation scan status |
+| `getSessionArtifacts` | Get download links for video, logs and test report, valid for 15 minutes |
 | `getUserInputEvents` | Get the touch/swipe gestures a human made on the device-only live view during a session |
 | `listAccessibilityValidations` | List a session's accessibility findings, paged; filter by type and opt into heavy fields |
 | `getAccessibilityValidationsSummary` | Counts and breakdown of a session's accessibility findings, without the rows |
@@ -579,7 +579,9 @@ The device may be offline, reserved by another user, or no longer in your device
 <details>
 <summary><strong>"Upload timeout"</strong></summary>
 
-Large app files or slow connections can cause uploads to time out. Retry the upload — pre-signed URLs expire after 30 minutes, so a new URL will be generated automatically.
+Large app files or slow connections can cause uploads to time out. Retry the upload.
+With the MCP tools, `upload_url` is valid for 15 minutes and the upload must start within that time; if it has expired (HTTP 403), call `uploadAppToStore` again for a new link.
+The skills upload with `kobiton app upload` when the kobiton CLI is installed, and fall back to the MCP tools otherwise.
 </details>
 
 ### Claude Code
@@ -822,7 +824,8 @@ This plugin connects to the Kobiton cloud API (`api.kobiton.com`) over HTTPS (TL
 
 - The plugin does not store any data locally beyond what your AI assistant retains in its conversation context.
 - Tool responses (device lists, session details, test results) pass through your assistant's context window and are subject to [Anthropic's Privacy Policy](https://www.anthropic.com/privacy), [GitHub Copilot's Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement), [Google's Gemini Privacy Notice](https://ai.google.dev/gemini-api/terms), or [OpenAI's Privacy Policy](https://openai.com/policies/privacy-policy), depending on which assistant you use.
-- App binaries uploaded via `uploadAppToStore` are sent directly to Kobiton's pre-signed S3 URLs, not through your AI assistant.
+- App binaries are uploaded straight to Kobiton storage through a pre-signed link, not through your AI assistant.
+- Pre-signed links in tool results (`uploadAppToStore`'s upload link, `getSessionArtifacts`' download links) are valid for 15 minutes; don't keep them in saved logs or evidence.
 
 For details on how Kobiton handles your data, see the [Kobiton Privacy Policy](https://kobiton.com/privacy-policy) and [Trust Center](https://kobiton.com/trust-center/).
 

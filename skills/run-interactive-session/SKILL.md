@@ -353,7 +353,7 @@ Default: prefer adb-shell for system-level work, WebDriver for UI element-level 
 
 ### Beyond WebDriver
 
-These commands require an active session. Run `$KOBITON_BIN <command> --help` to discover the exact flags before using them - argument order and required flags vary.
+These commands require an active session unless the row says otherwise. Run `$KOBITON_BIN <command> --help` to discover the exact flags before using them - argument order and required flags vary.
 
 | Domain | Command | What it does |
 |--------|---------|-------------|
@@ -364,6 +364,7 @@ These commands require an active session. Run `$KOBITON_BIN <command> --help` to
 | File | `$KOBITON_BIN file push <local> <remote>` | Push file to device |
 | File | `$KOBITON_BIN file pull <remote> <local>` | Pull file from device |
 | App | `$KOBITON_BIN app run <app-id>` | Launch an app |
+| App | `$KOBITON_BIN app upload <path>` | **Needs no session.** Uploads the file to the app repository, waits for parsing, prints App ID / Version ID. Read its output as in [`app-upload.md`](../run-automation-suite/references/app-upload.md) |
 | Session | `$KOBITON_BIN session list [--from <date> --to <date> --state <STATE> --type <TYPE> --platform <P> --keyword <k> --page <n> --size <n> --all]` | Page through sessions created in a time window (default: last 30 days, 20 per page). Filters: `--state` (START, COMPLETE, PASSED, FAILED, TIMEOUT, ERROR, TERMINATED), `--type` (AUTO, MANUAL, CLI, MIXED, ...), `--platform` (Android, iOS), `--keyword` (device name / platform version). `--all` retrieves every page. Companion commands: `session list-active` (currently running), `session show` (one session's details) |
 | Test | `$KOBITON_BIN test run --app <APP> --runner <TEST_RUNNER> <uiautomator\|xcuitest>` | Run a **native instrumentation** test on a device: `--app` and `--runner` accept a URL or a Kobiton store app id; the positional framework is `uiautomator` (Android) or `xcuitest` (iOS - also pass `--plan <TEST_PLAN>` or one or more `--test <TEST>`). Target with `-u <udid>` or `-d <device-name>` (wildcards; optionally `-v <platform-version>`, `-g <device-group>`). `--follow` waits for completion and prints the result; `--stream` streams test logs live (no session test report with this option). `-o <seconds>` caps the session (default 1800). See "Instrumentation runs" below. **Not** the `createTestRun` MCP tool - that re-executes a *recorded* test case's steps; this executes your own compiled test bundle |
 
@@ -371,7 +372,7 @@ These commands require an active session. Run `$KOBITON_BIN <command> --help` to
 
 "Test run" names two unrelated features on this platform. The **CLI's `test run`** executes a native instrumentation bundle you built (UIAutomator/Espresso on Android, XCUITest on iOS) against a device and streams the runner's output. The **`createTestRun` MCP tool** (and the `create-test-run` skill) re-executes the *recorded steps* of a saved test case on one or more devices. If the user has an APK/IPA plus a test-runner bundle, this command is the path; if they have a saved test case, route to `create-test-run`.
 
-`test run` books its own device - it does **not** need a `session create` first. Upload the app under test and the runner with the `uploadAppToStore` MCP tool (then `confirmAppUpload`) and pass the returned store ids, or pass URLs directly:
+`test run` books its own device - it does **not** need a `session create` first. Upload the app under test and the runner with `$KOBITON_BIN app upload <path>` (one call per file; read the output as in [`app-upload.md`](../run-automation-suite/references/app-upload.md)) and pass the returned store ids, or pass URLs directly:
 
     # Android: app + androidTest runner from the Kobiton store, run to completion
     $KOBITON_BIN test run --app 12345 --runner 12346 -d "Pixel 8*" uiautomator --follow
@@ -380,7 +381,7 @@ These commands require an active session. Run `$KOBITON_BIN <command> --help` to
     $KOBITON_BIN test run --app https://example.com/app.ipa --runner https://example.com/runner.zip \
       -u <udid> xcuitest --test LoginTests/testValidLogin --test LoginTests/testLockout --stream
 
-Launch with `run_in_background: true` and tail the output; with `--follow` the final summary block carries the pass/fail result, and the session's report is available through `getSessionArtifacts` (`test_report_url`) afterwards. The resulting session appears in `listSessions` / `getSession` with `type` `UIAUTOMATOR` or `XCUITEST`. Run `$KOBITON_BIN test run --help` for the full flag list (`--reset`, `--env KEY VALUE`, `--session-name`, ...).
+Launch with `run_in_background: true` and tail the output; with `--follow` the final summary block carries the pass/fail result, and the session's report is available through `getSessionArtifacts` (`testReport.url`, valid for 15 minutes) afterwards. The resulting session appears in `listSessions` / `getSession` with `type` `UIAUTOMATOR` or `XCUITEST`. Run `$KOBITON_BIN test run --help` for the full flag list (`--reset`, `--env KEY VALUE`, `--session-name`, ...).
 
 ## Output
 
@@ -392,7 +393,7 @@ The common parsing patterns:
 
 - **WebDriver (`wd`)** calls print the unwrapped result of every call - the `value` of the envelope described in [`webdriver.md` § Responses and errors](../drive-automation-session/references/webdriver.md#responses-and-errors), never the envelope itself: a find prints the element object, a call with no result prints `null`, a failure prints a top-level `{"error":"…","message":"…"}` at exit 0, and `wd get screenshot` / `wd get source` print raw base64 PNG / raw XML - pipe those straight into a file.
 - **Session commands** mix text + exit code. `session create --hide` prints `Session <id> created for device <udid>.` (and, without `--hide`, an extra `Session token <jwt>` line - which is why the flag is mandatory); `session ping` prints `Session <id> pinged.` and signals liveness through exit code (0 = alive); `session list` prints a comma-separated table (`ID, State, Type, Device, Platform, Created, Ended`) followed by a footer - `Page N (M items), T total` when paged, `N of T sessions, P pages.` when `--all` spans several pages - or the single line `No sessions found.` when nothing matches.
-- **`device` / `file` / `app` / `test`** emit plain text and signal failure through exit code. Long-running ones (`test run`, `device forward`) should be launched with `run_in_background: true` and tailed.
+- **`device` / `file` / `app` / `test`** emit plain text and signal failure through exit code, except `app upload`, which exits 0 when parsing fails - read its `Parsing status` line. Long-running ones (`test run`, `device forward`) should be launched with `run_in_background: true` and tailed.
 
 For the full per-command table (response on stdout, exact parsing recipe per command), see [`references/response-shapes.md`](references/response-shapes.md). Consult it when the response shape isn't obvious from these summary rules.
 
