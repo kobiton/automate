@@ -1,5 +1,5 @@
 // Keep the plugin version in lockstep across every host manifest, with package.json as the single source of truth.
-// This script derives the four manifest versions from package.json so there is exactly one number to bump.
+// This script derives the version of every manifest listed below from package.json so there is exactly one number to bump.
 //
 // Source of truth: package.json `version`. Derived:
 //  - .claude-plugin/plugin.json        version

@@ -36,7 +36,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      # A registry publish can't be undone or repeated, so only list commits that are on main
+      - name: Require the tagged commit to be on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME points to a commit that is not on main; only commits on main are listed"
+            exit 1
+          fi
 
       - name: Require a stable release tag
         run: |
@@ -120,7 +129,9 @@ jobs:
       - name: Publish
         run: mcp-publisher publish
 
+      # Informational only: the publish already went through, and a rerun would fail as a duplicate version
       - name: Show the published listing
+        continue-on-error: true
         run: |
           name=$(node -p "require('./server.json').name")
           curl -fsS -o "$RUNNER_TEMP/listing.json" "https://registry.modelcontextprotocol.io/v0/servers/${name//\//%2F}/versions/latest"

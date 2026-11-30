@@ -223,7 +223,7 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 Releases are managed by maintainers only. The process:
 
-1. Update `version` in `.claude-plugin/plugin.json`
+1. Bump `version` in `package.json`, then run `pnpm run build:version` (it updates every manifest, including `server.json`)
 2. Add a new section to `CHANGELOG.md` following the existing format
 3. Commit: `chore: release vX.Y.Z`
 4. Tag: `git tag vX.Y.Z`
@@ -243,14 +243,16 @@ Pre-release versions (`X.Y.Z-<channel>.N`) are published by maintainers running 
 
 `server.json` lists the hosted server (`https://api.kobiton.com/mcp`) in the [official MCP Registry](https://registry.modelcontextprotocol.io) as `com.kobiton/mcp`.
 Its `version` follows `package.json` through `pnpm run build:version`, and `pnpm run validate` checks that its namespace, description length and remote URL still match `.mcp.json`.
-Pushing a stable release tag (step 5 above) runs the `Publish MCP Registry listing` workflow, which validates `server.json` with the pinned `mcp-publisher`, logs in with the kobiton.com DNS key and publishes.
-To retry a failed publish, run the workflow manually on that release tag; a run on a branch, or on a tag that doesn't match `server.json`'s version, fails.
+Pushing a stable release tag on a commit that is on `main` (step 5 above) runs the `Publish MCP Registry listing` workflow, which validates `server.json` with the pinned `mcp-publisher`, logs in with the kobiton.com DNS key and publishes.
+To retry a failed publish, run the workflow manually on that release tag; a run on a branch, on a tag whose commit is not on `main`, or on a tag that doesn't match `server.json`'s version, fails.
 The registry rejects a version that is already published, so changing the listing takes a new release.
 
 The official registry is not what VS Code's "MCP Servers" list shows: that list comes from the GitHub MCP Registry, which is curated and does not pick up every official-registry entry.
 Getting Kobiton into it is a separate request to GitHub.
 
-One-time setup, done once by a maintainer with DevOps:
+One-time setup, done once by a maintainer with DevOps.
+Steps 1–3 need OpenSSL 3.x: the `openssl` that ships with macOS is LibreSSL and fails with "Algorithm ed25519 not found", so on a Mac use Homebrew's (`brew install openssl@3`, then `$(brew --prefix openssl@3)/bin/openssl` in place of `openssl`).
+
 
 1. Generate an ed25519 key: `openssl genpkey -algorithm ed25519 -out kobiton-mcp.pem`
 2. Add a TXT record on the `kobiton.com` apex with the value printed by
