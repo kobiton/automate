@@ -31,14 +31,17 @@ tools:
   - name: uploadAppToStore
     title: Upload App to Store
     description: >
-      Upload an app build to Kobiton Store for permanent storage and management.
-      The app appears in the portal's app repository. Three-step process:
-      1) Call this tool to get a pre-signed upload URL, upload_headers, and app_path
-      2) Upload the file via PUT to upload_url using the exact upload_headers returned
-      3) Call confirmAppUpload with the app_path and filename to finalize
-      The upload_headers must be sent exactly as returned or S3 will reject the upload.
-      The confirm step (step 3) triggers Kobiton to parse the file and create the app
-      record. Without it, the file is orphaned in S3.
+      Get a pre-signed link for uploading an app build to Kobiton Store (the
+      portal's app repository). If the kobiton CLI is available, prefer
+      `kobiton app upload <path>`: it uploads, confirms and waits for parsing in
+      one step and prints the App ID and Version ID. Otherwise: 1) call this
+      tool right before uploading — `upload_url` is valid for 15 minutes and the
+      PUT must start within that time; 2) PUT the file to `upload_url` with
+      exactly the returned `upload_headers`; 3) call confirmAppUpload with
+      `app_path` and the filename — without it the file is orphaned; 4) poll
+      getAppParsingStatus(versionId) until the state is terminal. `upload_url`
+      is a pre-signed link: don't keep it in saved logs or evidence; if it has
+      expired (HTTP 403), call this tool again.
     annotations:
       readOnlyHint: false
       destructiveHint: false
@@ -73,7 +76,9 @@ tools:
       state PARSING, so poll getAppParsingStatus(versionId) until the state is
       terminal (OK or a FAILURE_* value) before reserving devices or starting
       sessions. confirmAppUpload may return appId: null for brand-new uploads -
-      use getAppParsingStatus(versionId), which resolves the real appId.
+      use getAppParsingStatus(versionId), which resolves the real appId. Not
+      needed after `kobiton app upload`, which confirms and waits for parsing
+      itself.
     annotations:
       readOnlyHint: false
       destructiveHint: false
@@ -102,6 +107,8 @@ tools:
       asynchronously - poll this tool by versionId until the state is terminal
       (OK or a FAILURE_* value) before reserving devices or starting sessions.
       Returns the resolved appId even when confirmAppUpload returned appId: null.
+      Not needed after `kobiton app upload`, which confirms and waits for
+      parsing itself.
     annotations:
       readOnlyHint: true
       destructiveHint: false

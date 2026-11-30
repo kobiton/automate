@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0
+
+- `uploadAppToStore` recommends `kobiton app upload <path>` when the kobiton CLI is available, lists the four MCP steps (the parsing poll was missing), and states that `upload_url` is valid for 15 minutes, the PUT must start within that time, the link should not be kept in saved logs or evidence, and an expired link (HTTP 403) needs a new call.
+  `confirmAppUpload` and `getAppParsingStatus` say they are not needed after `kobiton app upload`.
+- `getSession` lists the summary fields it returns and points to `getSessionArtifacts` for the video, logs and test report; it no longer mentions `video_url`, commands, desired capabilities or test results.
+- `getSessionArtifacts` lists the links it returns (video, test report, device log and download bundle, Appium / UIAutomator / XCUITest / XIUM logs, crash logs) and states that each is valid for 15 minutes from the call.
+- `startNativeSession` no longer mentions a test-report link; the report comes from `getSessionArtifacts` after the run.
+- `listSessions` lists the fields it returns.
+- `listCrashValidations` and the `listAccessibilityValidations` `include` option state that their crash log and screenshot links are valid for 24 hours.
+
 ## 1.2.0
 
 - `userIntent` is optional on every tool: it is no longer listed in `required`, and its description is one line, "A brief summary of why this call is being made."
