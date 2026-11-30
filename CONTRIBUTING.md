@@ -239,6 +239,23 @@ The one version contributors do bump: any PR that changes `tools/` also bumps `v
 After merge, the `Publish MCP tools` workflow publishes the new version to npm.
 Pre-release versions (`X.Y.Z-<channel>.N`) are published by maintainers running that workflow manually on a branch.
 
+### MCP Registry listing
+
+`server.json` lists the hosted server (`https://api.kobiton.com/mcp`) in the [official MCP Registry](https://registry.modelcontextprotocol.io) as `com.kobiton/mcp`.
+Its `version` follows `package.json` through `pnpm run build:version`, and `pnpm run validate` checks that its namespace, description length and remote URL still match `.mcp.json`.
+Pushing a stable release tag (step 5 above) runs the `Publish MCP Registry listing` workflow, which validates `server.json` with the pinned `mcp-publisher`, logs in with the kobiton.com DNS key and publishes; maintainers can also run it manually on `main` to republish.
+
+One-time setup, done once by a maintainer with DevOps:
+
+1. Generate an ed25519 key: `openssl genpkey -algorithm ed25519 -out kobiton-mcp.pem`
+2. Add a TXT record on the `kobiton.com` apex with the value printed by
+   `echo "v=MCPv1; k=ed25519; p=$(openssl pkey -in kobiton-mcp.pem -pubout -outform DER | tail -c 32 | base64)"`
+3. Create a GitHub environment named `mcp-registry` and store the private key in hex as its `MCP_REGISTRY_PRIVATE_KEY` secret:
+   `openssl pkey -in kobiton-mcp.pem -outform DER | tail -c 32 | xxd -p -c 64`
+4. Delete the local `.pem` once the secret is stored.
+
+Without a matching TXT record, `mcp-publisher login dns` fails and nothing is published.
+
 ## License
 
 By contributing, you agree that your contributions will be licensed under the MIT License.

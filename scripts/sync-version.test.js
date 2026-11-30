@@ -32,6 +32,7 @@ function setupFixture(root, version = '1.2.0') {
   })
 
   writeJson(join(root, 'gemini-extension.json'), {name: 'kobiton-automate', version})
+  writeJson(join(root, 'server.json'), {name: 'com.kobiton/mcp', version})
 
   writeFileSync(join(root, 'CHANGELOG.md'), `# Changelog\n\n## ${version} - 2026-01-01\n\n- initial\n`)
 }
@@ -61,6 +62,7 @@ describe('syncVersion', () => {
       expect(readJson(dir, '.codex/.codex-plugin/plugin.json').version).toBe('1.3.0')
       expect(readJson(dir, '.cursor-plugin/plugin.json').version).toBe('1.3.0')
       expect(readJson(dir, 'gemini-extension.json').version).toBe('1.3.0')
+      expect(readJson(dir, 'server.json').version).toBe('1.3.0')
       expect(readJson(dir, '.claude-plugin/marketplace.json').plugins[0].version).toBe('1.3.0')
       expect(readJson(dir, '.cursor-plugin/marketplace.json').plugins[0].version).toBe('1.3.0')
     })

@@ -31,6 +31,12 @@ function setupValidProject(dir) {
   writeFileSync(join(dir, '.mcp.json'), JSON.stringify({
     mcpServers: {kobiton: {type: 'http', url: 'https://api.kobiton.com/mcp'}}
   }))
+  writeFileSync(join(dir, 'server.json'), JSON.stringify({
+    name: 'com.kobiton/mcp',
+    description: 'Kobiton MCP server',
+    version: '1.0.0',
+    remotes: [{type: 'streamable-http', url: 'https://api.kobiton.com/mcp'}]
+  }))
 
   mkdirSync(join(dir, '.claude-plugin'))
   writeFileSync(join(dir, '.claude-plugin/plugin.json'), JSON.stringify({
@@ -171,6 +177,39 @@ describe('validateProject', () => {
     writeFileSync(join(tmpDir, '.mcp.json'), JSON.stringify({mcpServers: {}}))
     const {errors} = validateProject(tmpDir)
     expect(errors).toContainEqual(expect.stringContaining('missing mcpServers.kobiton'))
+  })
+
+  it('fails when server.json is outside the com.kobiton/ namespace', () => {
+    setupValidProject(tmpDir)
+    writeFileSync(join(tmpDir, 'server.json'), JSON.stringify({
+      name: 'io.github.kobiton/automate',
+      description: 'Kobiton MCP server',
+      remotes: [{type: 'streamable-http', url: 'https://api.kobiton.com/mcp'}]
+    }))
+    const {errors} = validateProject(tmpDir)
+    expect(errors).toContainEqual(expect.stringContaining('com.kobiton/ namespace'))
+  })
+
+  it('fails when server.json description is over 100 characters', () => {
+    setupValidProject(tmpDir)
+    writeFileSync(join(tmpDir, 'server.json'), JSON.stringify({
+      name: 'com.kobiton/mcp',
+      description: 'x'.repeat(101),
+      remotes: [{type: 'streamable-http', url: 'https://api.kobiton.com/mcp'}]
+    }))
+    const {errors} = validateProject(tmpDir)
+    expect(errors).toContainEqual(expect.stringContaining('1-100 characters'))
+  })
+
+  it('fails when server.json remotes drift from the .mcp.json URL', () => {
+    setupValidProject(tmpDir)
+    writeFileSync(join(tmpDir, 'server.json'), JSON.stringify({
+      name: 'com.kobiton/mcp',
+      description: 'Kobiton MCP server',
+      remotes: [{type: 'streamable-http', url: 'https://api-test.kobiton.com/mcp'}]
+    }))
+    const {errors} = validateProject(tmpDir)
+    expect(errors).toContainEqual(expect.stringContaining('must include the .mcp.json server URL'))
   })
 
   it('fails when plugin.json is missing name', () => {

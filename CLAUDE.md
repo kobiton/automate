@@ -52,7 +52,7 @@ pnpm exec vitest run scripts/validate.test.js
 pnpm exec vitest run skills/run-automation-suite/scripts/render-capabilities.test.js
 ```
 
-CI runs `pnpm install --frozen-lockfile && pnpm run validate && pnpm test` on every push/PR to `main` (`.github/workflows/ci.yml`), then checks the `packages/mcp-tools` pack contents and, on PRs, that a `tools/` change bumps the package version. CodeQL runs in `.github/workflows/codeql.yml`; `.github/workflows/publish-mcp-tools.yml` publishes the catalog package (see Tool catalog package). No lint step.
+CI runs `pnpm install --frozen-lockfile && pnpm run validate && pnpm test` on every push/PR to `main` (`.github/workflows/ci.yml`), then checks the `packages/mcp-tools` pack contents and, on PRs, that a `tools/` change bumps the package version. CodeQL runs in `.github/workflows/codeql.yml`; `.github/workflows/publish-mcp-tools.yml` publishes the catalog package (see Tool catalog package); `.github/workflows/publish-mcp-registry.yml` publishes `server.json` to the MCP Registry on stable release tags (see `CONTRIBUTING.md` § MCP Registry listing). No lint step.
 
 **Test files** — six suites under `scripts/`, one package suite under `packages/mcp-tools/`, plus one suite per bundled skill runtime under `skills/*/scripts/`. The `.codex/` mirror copies of the skill tests are excluded by `vitest.config.js` (`exclude: ['.codex/**']`) so the same suites don't run twice.
 
@@ -114,7 +114,7 @@ All five tool YAMLs set the full annotation block (`readOnlyHint`, `destructiveH
 
 1. `build:tools` (`scripts/build-tool-definitions.js`) — concatenates `tools/*.yaml` into `dist/tool-definitions.yaml` (gitignored). `--out <path>` writes the catalog elsewhere; `packages/mcp-tools` uses it to build its `tool-definitions.yaml` at pack time.
 2. `build:codex` (`scripts/sync-codex-artifacts.js`) — mirrors `skills/`, `assets/`, `scripts/`, `hooks/` into `.codex/`. Codex CLI's plugin installer silently skips symlinks, so the mirror must ship real files. **`.cursor/mcp.json` is NOT mirrored** — Cursor reads MCP config natively at install time.
-3. `build:version` (`scripts/sync-version.js`) — writes `package.json`'s `version` into every host manifest (`.claude-plugin/plugin.json`, `.codex/.codex-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `gemini-extension.json`, plus the plugin entry in both `.claude-plugin/marketplace.json` and `.cursor-plugin/marketplace.json`) and verifies the top `## X.Y.Z` entry in `CHANGELOG.md` matches.
+3. `build:version` (`scripts/sync-version.js`) — writes `package.json`'s `version` into every host manifest (`.claude-plugin/plugin.json`, `.codex/.codex-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `gemini-extension.json`, `server.json`, plus the plugin entry in both `.claude-plugin/marketplace.json` and `.cursor-plugin/marketplace.json`) and verifies the top `## X.Y.Z` entry in `CHANGELOG.md` matches.
 
 `package.json` is the single source of truth for `version`; never hand-edit a manifest's `version` field. `dist/` is gitignored.
 
