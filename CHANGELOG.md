@@ -18,6 +18,10 @@ The crash log and screenshot links from the validation tools stay valid for 24 h
 The tool descriptions (catalog `@kobiton/mcp-tools` 1.3.0), skills, `AGENTS.md` and README state these lifetimes and say not to keep the links in saved logs or evidence.
 The "pre-signed URLs expire after 30 minutes" claim in the README and `run-automation-suite` was wrong and is removed.
 
+### Changed: `uploadAppToStore` checks the upload before returning a link
+
+`uploadAppToStore` returns an error instead of a link when the filename's extension is not .apk, .aab, .ipa, .app or .zip, or when the user's role can't upload apps.
+
 ### Changed: skills upload with the kobiton CLI when it is installed
 
 `run-automation-suite`, `drive-automation-session` and `run-interactive-session` upload an app with `kobiton app upload <path>` when the kobiton CLI is installed, and use the MCP upload tools otherwise.

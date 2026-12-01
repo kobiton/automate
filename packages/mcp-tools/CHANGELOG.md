@@ -4,6 +4,7 @@
 
 - `uploadAppToStore` recommends `kobiton app upload <path>` when the kobiton CLI is available, lists the four MCP steps (the parsing poll was missing), and states that `upload_url` is valid for 15 minutes, the PUT must start within that time, the link should not be kept in saved logs or evidence, and an expired link (HTTP 403) needs a new call.
   `confirmAppUpload` and `getAppParsingStatus` say they are not needed after `kobiton app upload`.
+- `uploadAppToStore` `filename` lists the accepted extensions (.apk, .aab, .ipa, .app, .zip).
 - `getSession` lists the summary fields it returns and points to `getSessionArtifacts` for the video, logs and test report; it no longer mentions `video_url`, commands, desired capabilities or test results.
 - `getSessionArtifacts` lists the links it returns (video, test report, device log and download bundle, Appium / UIAutomator / XCUITest / XIUM logs, crash logs) and states that each is valid for 15 minutes from the call.
 - `startNativeSession` no longer mentions a test-report link; the report comes from `getSessionArtifacts` after the run.

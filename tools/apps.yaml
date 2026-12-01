@@ -55,7 +55,9 @@ tools:
           description: A brief summary of why this call is being made.
         filename:
           type: string
-          description: App filename with extension (e.g., "my-app.apk")
+          description: >-
+            App filename with one of the extensions .apk, .aab, .ipa, .app or
+            .zip (e.g., "my-app.apk"); any other extension is rejected.
         platform:
           type: string
           enum:
