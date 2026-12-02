@@ -32,6 +32,7 @@ Route by intent:
 | to kick off a test run from a test case or suite | `create-test-run` |
 | to watch a running test run and catch blockers | `monitor-test-run` |
 | to debug their app on a real device attached to their own machine — see it in `adb` / Xcode, install a local build, read logcat | `debug-device-over-vusb` |
+| to upload an app build to the Kobiton app repository | `upload-app` |
 
 Vocabulary: **session** = one recorded device connection (commands, video, logs under a session id); **test case** = saved replayable steps, usually created from a session; **test run** = execution of a case/suite across devices with per-device results; **test suite** = ordered collection of cases; **reservation** = exclusive device hold; **device UDID** = unique device identifier; **live remediation** = browser takeover to fix a blocked test-run execution mid-run.
 
@@ -79,7 +80,7 @@ Prerequisites: Kobiton account, credentials via the setup command, supported hos
 
 Default workflow (mirrors the `run-automation-suite` skill):
 
-1. **Identify the app**: ask the user whether to upload a new app build or reuse an existing one. Do NOT auto-upload without confirmation. Upload as described in `skills/run-automation-suite/references/app-upload.md`: the kobiton CLI when it is installed, otherwise the MCP upload tools. Use the build only once parsing is `OK`.
+1. **Identify the app**: ask the user whether to upload a new app build or reuse an existing one. Do NOT auto-upload without confirmation. Upload a new build as the `upload-app` skill describes (below). Use the build only once parsing is `OK`.
 2. **Select a device and ask how to observe**: call `listDevices` with the right platform filter. Confirm with the user before reserving, and in the same exchange ask whether to open the device live view in a browser window or run in the background — ask this up front with the device, not after the script is already running. Skip the question if the user's request already made the preference clear.
 3. **Parse capabilities**: read the local Appium test script (Node / Python / .NET / Java), extract the capabilities literal, reconcile against the selected device per the must-match / suggested-default / user-controlled policy in `skills/run-automation-suite/references/capabilities.md`.
 4. **Confirm and execute**: present the summary, get user confirmation, run the script in the background, then act on the step-2 observation choice — open the live-view URL only if the user asked to watch; otherwise leave it running silently.
@@ -148,6 +149,16 @@ Mirrors the `debug-device-over-vusb` skill: the device is attached to the user's
 
 Full workflow in `skills/debug-device-over-vusb/SKILL.md`; command surface, `status` output shapes and the preflight contract in `skills/debug-device-over-vusb/references/cli-reference.md`.
 
+## When the user asks to upload an app
+
+Mirrors the `upload-app` skill, which the other skills use whenever they upload a build. Upload only after the user chose a new build over one already in the app repository.
+
+1. Run `~/.kobiton/bin/kobiton --version`. Exit 0: run `~/.kobiton/bin/kobiton app upload <path>` with a long timeout and read `Parsing status <STATE>.`, `App ID: <n>` and `Version ID: <n>` from stdout. A parsing failure still exits 0, so read the `Parsing status` line. Never pass `--log-level debug` or `trace`: they print the upload link.
+2. Otherwise, or when the CLI upload exits non-zero without a `Version ID:` line: `uploadAppToStore` → PUT the file to `upload_url` with exactly the returned `upload_headers` → `confirmAppUpload` → poll `getAppParsingStatus(versionId)`.
+3. `OK`: use `kobiton-store:v<Version ID>`. `FAILURE_*`: report it and stop.
+
+Full workflow in `skills/upload-app/SKILL.md`.
+
 ## Known limitations
 
 Several behaviors of the current Kobiton MCP server have known gaps that agents should plan around:
@@ -173,15 +184,15 @@ same as "can run this skill", because a chat surface with code execution still h
 - **`drive-automation-session`** and **`monitor-test-run`** each need a persistent local filesystem
   **and** `~/.kobiton/.credentials` — their bundled scripts read that file directly and never call MCP
   `getCredential`, so an authenticated MCP connection alone is not enough.
-  `drive-automation-session` uploads an app with the kobiton CLI when it is installed, otherwise
-  with the MCP upload tools; the CLI is optional.
 - **`monitor-test-run`** also wants a way to stream a background command's output (Claude Code's
   `Monitor`, or the host's own streamed shell / watch / loop). This one is preferred, not required — a
   host with none falls back to a foreground loop rather than refusing; see that skill's Step 2 host table.
 - **`run-automation-suite`** needs a local filesystem plus the user's own Appium script and its language
   runtime — but **not** the credentials file: the user's script carries its own Kobiton credentials in
-  its capabilities / hub URL. It uploads the app with the kobiton CLI when that is installed and set up
-  by `/automate:setup`, otherwise with the MCP upload tools; the CLI is optional.
+  its capabilities / hub URL.
+- **`upload-app`** needs a local filesystem that holds the build. It uses the kobiton CLI when
+  `~/.kobiton/bin/kobiton --version` succeeds and the MCP upload tools plus `curl` otherwise, so
+  neither the CLI nor the credentials file is required.
 - **`run-interactive-session`** additionally requires a supported platform: **macOS (Apple Silicon),
   Linux (x64), or Windows (x64 under Git Bash)**. Its CLI binary is downloaded on install (pinned
   version, sha256-verified, cached under `~/.kobiton/cli/`) — the first install needs network access

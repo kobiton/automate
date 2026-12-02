@@ -68,6 +68,6 @@ If Kobiton ever rejects a session-create with `newCommandTimeout: 1800` (HTTP 40
 
 ## App reference
 
-The skill requires an `--app` value — a `kobiton-store:vXXXXX` reference uploaded ahead of time, OR a build the caller has just uploaded as described in [`../../run-automation-suite/references/app-upload.md`](../../run-automation-suite/references/app-upload.md). The caller is responsible for ensuring an app is available before invoking the skill.
+The skill requires an `--app` value — a `kobiton-store:vXXXXX` reference uploaded ahead of time, OR a build the caller has just uploaded with the `upload-app` skill. The caller is responsible for ensuring an app is available before invoking the skill.
 
 For web sessions (`--testingType web`), pass `--browserName safari` or `chrome` instead of `--app`.

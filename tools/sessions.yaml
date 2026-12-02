@@ -6,8 +6,7 @@ tools:
       List test sessions with filters for status, device, platform, and date
       range. Returns `sessions` (each with ID, name, state, type, automation
       type, device name, platform and version, crash flag, and created and
-      ended times) plus `current_page`, `current_size` and `total_items`. Use
-      getSession for whether a session ran on a cloud device.
+      ended times) plus `current_page`, `current_size` and `total_items`.
     annotations:
       readOnlyHint: true
       destructiveHint: false

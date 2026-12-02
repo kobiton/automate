@@ -1,0 +1,14 @@
+# CLI Upload
+
+    ~/.kobiton/bin/kobiton app upload <path>
+
+It uploads the file, confirms it and waits until parsing ends, which can take several minutes.
+Give the call a long timeout, or run it in the background and wait for it to exit.
+
+| stdout line | Meaning |
+|---|---|
+| `Parsing status <STATE>.` | `OK`: the build is ready. `FAILURE_*`: parsing failed. **The CLI exits 0 either way**, so read this line, not the exit code |
+| `App ID: <n>` | The app in the app repository |
+| `Version ID: <n>` | The uploaded version; use `kobiton-store:v<n>` |
+
+Never add `--log-level debug` or `--log-level trace` (`-l debug`, `-l trace`): those levels print the upload link.

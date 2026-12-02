@@ -149,7 +149,7 @@ Get detailed info about an app including name, platform, state, and optionally a
 
 ### `uploadAppToStore`
 
-Get a pre-signed link to upload an app to Kobiton Store (the portal's app repository). The skills upload with `kobiton app upload` when the kobiton CLI is installed and use this tool otherwise; the full flow is in [`app-upload.md`](../skills/run-automation-suite/references/app-upload.md).
+Get a pre-signed link to upload an app to Kobiton Store (the portal's app repository). The `upload-app` skill uses it when the kobiton CLI is not installed; see [`skills/upload-app/SKILL.md`](../skills/upload-app/SKILL.md).
 
 **Prompt examples:**
 

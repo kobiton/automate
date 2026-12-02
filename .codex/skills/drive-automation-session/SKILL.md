@@ -12,8 +12,7 @@ description: >-
   using the automation session type so the resulting session is consumable
   by saveTestCase and the existing test-run authoring flow.
 allowed-tools: >-
-  Read, Edit,
-  Bash(~/.kobiton/bin/kobiton --version), Bash(~/.kobiton/bin/kobiton app upload:*),
+  Read, Edit, Skill,
   Bash(node:*),
   Bash(bash:*), Bash(pwsh:*),
   Bash(mkdir:*), Bash(mv:*), Bash(date:*), Bash(echo:*), Bash(printf:*),
@@ -30,9 +29,8 @@ compatibility: >-
   written by /automate:setup — scripts/appium.js reads that file
   directly and never calls the MCP getCredential tool, so it is
   required, not a fallback. An authenticated Kobiton MCP connection is
-  additionally useful for device selection. Uploads an app with the kobiton
-  CLI (~/.kobiton/bin/kobiton) when it is installed, otherwise with the
-  Kobiton MCP upload tools; the CLI is optional.
+  additionally useful for device selection. Uploads a local build with the
+  upload-app skill (same plugin).
 tags: [mobile, testing, appium, natural-language, intent, automation, kobiton]
 ---
 
@@ -65,8 +63,7 @@ This skill complements — and does NOT replace — `run-interactive-session`. T
 
 - **Credentials available.** `scripts/appium.js` reads `~/.kobiton/.credentials` (written by `/automate:setup`) directly on every invocation and stops with `no-credentials` if it's missing — this file is **required**, not a fallback, and the script never calls the MCP `getCredential` tool. Reading it directly is deliberate: credentials never pass through argv, env, or the host transcript.
 - **A device.** Either the user provides one (UDID, deviceName, platformVersion) or the skill helps pick + reserve one (see Step 0 below).
-- **An app** (for app testing) — a Kobiton-store reference like `kobiton-store:vXXXXX`, an `.apk` / `.ipa` to upload, or a browser name (for web testing). The skill helps locate or upload it in Step 0.
-- **kobiton CLI (optional)** — when `~/.kobiton/bin/kobiton` is installed, Step 0 uploads a local build with it; otherwise with the MCP upload tools. Not required.
+- **An app** (for app testing) — a Kobiton-store reference like `kobiton-store:vXXXXX`, an `.apk` / `.ipa` to upload, or a browser name (for web testing). The skill helps locate it, or upload it with the `upload-app` skill, in Step 0.
 
 ## Step 0: Device + app selection (ask before picking)
 
@@ -89,7 +86,7 @@ For an `app` testing session:
 
 - If the user referenced a build (`@build.apk`, "the latest staging build", `kobiton-store:vXXXXX`), use it. Verify the store reference exists via `listApps` if uncertain.
 - If they didn't reference one, ask: *"Which app should the session install? (path to a local `.apk`/`.ipa`, an existing `kobiton-store:vXXXXX` reference, or none if the intent is browser-only)."*
-- Upload local files as described in [`../run-automation-suite/references/app-upload.md`](../run-automation-suite/references/app-upload.md) (the kobiton CLI when it is installed, otherwise the MCP upload tools) and use the `kobiton-store:v<Version ID>` it yields. Start the session only once parsing is `OK`.
+- Upload a local file with the `upload-app` skill and use the `kobiton-store:v<Version ID>` it returns. Start the session only once parsing is `OK`.
 
 For a `web` testing session, skip the app step — `--testingType web --browserName chrome|safari` is enough.
 

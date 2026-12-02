@@ -7,8 +7,7 @@ description: >-
   devices, or kick off an Appium suite from a local script directory.
   Trigger with "run kobiton tests" or "execute appium on kobiton".
 allowed-tools: >-
-  Read, Edit,
-  Bash(~/.kobiton/bin/kobiton --version), Bash(~/.kobiton/bin/kobiton app upload:*),
+  Read, Edit, Skill,
   Bash(node:*), Bash(npm:*), Bash(npx:*), Bash(yarn:*), Bash(pnpm:*),
   Bash(python:*), Bash(python3:*), Bash(pytest:*),
   Bash(java:*), Bash(mvn:*), Bash(gradle:*), Bash(./gradlew:*),
@@ -24,9 +23,8 @@ compatibility: >-
   Appium script from a local directory, so it cannot work where the host
   offers only an MCP connection. Requires Node.js >= 18, Appium 2.x, and whichever
   language runtime the test script uses. Test scripts must use the Appium
-  WebDriver protocol. Uploads the app with the kobiton CLI
-  (~/.kobiton/bin/kobiton) when it is installed, otherwise with the Kobiton
-  MCP upload tools; the CLI is optional.
+  WebDriver protocol. Uploads a new app build with the upload-app skill (same
+  plugin).
 tags: [mobile, testing, appium, automation, devices, kobiton]
 ---
 
@@ -47,8 +45,7 @@ Before invoking this skill, ensure:
 - **Kobiton MCP connection** - the Kobiton MCP server is reachable (default `api.kobiton.com/mcp`; check `.mcp.json` for the configured endpoint).
 - **Local Appium test script** - a runnable Appium WebDriver script (`.js`, `.ts`, `.py`, `.java`, `.kt`, `.cs`, `.rb`) referencing desired capabilities for the target platform.
 - **Runtime installed locally** - Node.js + npm/npx, Python + pip, Java + mvn/gradle, .NET SDK, or Ruby + bundle, whichever your test script uses.
-- **App build (or store reference)** - either a local `.apk` / `.ipa` / `.zip` build artifact for upload, or a `kobiton-store:vXXXXX` reference for an existing upload.
-- **kobiton CLI (optional)** - when `~/.kobiton/bin/kobiton` is installed and set up by `/automate:setup`, Step 1 uploads the app with it; otherwise Step 1 uses the MCP upload tools. Not required.
+- **App build (or store reference)** - either a local `.apk` / `.ipa` / `.zip` build artifact for upload (uploaded with the `upload-app` skill), or a `kobiton-store:vXXXXX` reference for an existing upload.
 - **Kobiton account** - credentials with device access for the target platform (Android / iOS) and remaining session quota.
 
 ## Authentication
@@ -78,7 +75,7 @@ Ask the user:
 
 Wait for their response before proceeding. Do not call any upload or app-related tools until the user responds.
 
-**If uploading a new app:** Look for .apk, .ipa, .zip files in the project context, or ask the user for the file path. Upload it as described in [references/app-upload.md](references/app-upload.md) (the kobiton CLI when it is installed, otherwise the MCP upload tools) and use the `kobiton-store:v<Version ID>` it yields.
+**If uploading a new app:** Look for .apk, .ipa, .zip files in the project context, or ask the user for the file path. Upload it with the `upload-app` skill and use the `kobiton-store:v<Version ID>` it returns.
 
 **If reusing an existing app:** Check `appium:app` field of capabilities in the test script. Call `listApps` with that app version as keywork to check uploaded or not. Let the user pick the version to use (e.g., `kobiton-store:v72107`) if needed
 
@@ -303,8 +300,8 @@ On failure, the skill surfaces error output from the test runner, the session UR
 ## Error Handling
 
 - `listDevices` returns empty: suggest broadening filters (remove platform/group constraints) or trying again later when devices free up.
-- Upload fails or times out: follow [references/app-upload.md](references/app-upload.md). A CLI upload that exits non-zero without a `Version ID:` line falls back to the MCP tools; on the MCP path `upload_url` is valid for 15 minutes, so a PUT that returns HTTP 403 needs a new `uploadAppToStore` call.
-- App parsing fails (`Parsing status FAILURE_*` from the CLI, or a `FAILURE_*` state from `getAppParsingStatus`): surface the state to the user and stop - do not reserve devices or start a session with that build.
+- Upload fails: surface the error the `upload-app` skill reports and stop.
+- App parsing fails (`upload-app` reports a `FAILURE_*` state): surface the state to the user and stop - do not reserve devices or start a session with that build.
 - Session stuck in a non-terminal state: poll `getSession` with a reasonable timeout. If still running, offer to call `terminateSession` and retry.
 - `reserveDevice` fails (device already taken): call `listDevices` again to find another available device.
 - Script execution fails: check error output for missing dependencies (e.g. `wd`, `appium`), incorrect UDID, or network issues. Suggest fixes.
@@ -315,13 +312,13 @@ On failure, the skill surfaces error output from the test runner, the session UR
 
 > "Run `./tests/checkout.js` on a Pixel 7 - upload the latest APK from `./build/app.apk` first."
 
-The skill detects the `.apk` build, uploads it (`references/app-upload.md`), queries `listDevices` filtered to Pixel 7, reserves the device with `reserveDevice`, parses the script's capabilities, confirms the launch summary with the user (asking at device selection whether to watch the run or run it in the background), runs `node ./tests/checkout.js <udid>` in the background, opens the live session URL in the user's browser if they chose to watch, and returns the session ID plus artifacts when the run completes.
+The skill detects the `.apk` build, uploads it with the `upload-app` skill, queries `listDevices` filtered to Pixel 7, reserves the device with `reserveDevice`, parses the script's capabilities, confirms the launch summary with the user (asking at device selection whether to watch the run or run it in the background), runs `node ./tests/checkout.js <udid>` in the background, opens the live session URL in the user's browser if they chose to watch, and returns the session ID plus artifacts when the run completes.
 
 ### Run an attached IPA with an attached script on a specific iOS device
 
 > "Test this app @TestApp.ipa by this script @automation.js on Kobiton iOS iPhone 15 Pro"
 
-The skill resolves the two `@`-referenced files from the chat context, uploads `TestApp.ipa` (`references/app-upload.md`), queries `listDevices` filtered to iOS iPhone 15 Pro, reserves the matching device, parses `automation.js` for capabilities, reconciles them against the rendered defaults for the selected device, confirms the launch summary with the user (asking at device selection whether to watch the run or run it in the background), runs `node automation.js <udid>` in the background, opens the live session URL in the user's browser if they chose to watch, and surfaces the session ID plus artifacts when the run completes.
+The skill resolves the two `@`-referenced files from the chat context, uploads `TestApp.ipa` with the `upload-app` skill, queries `listDevices` filtered to iOS iPhone 15 Pro, reserves the matching device, parses `automation.js` for capabilities, reconciles them against the rendered defaults for the selected device, confirms the launch summary with the user (asking at device selection whether to watch the run or run it in the background), runs `node automation.js <udid>` in the background, opens the live session URL in the user's browser if they chose to watch, and surfaces the session ID plus artifacts when the run completes.
 
 ## Resources
 

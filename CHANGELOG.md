@@ -9,7 +9,7 @@ The hosted server's tool results carry only the fields agents use:
 - `getSession` returns the session summary and `scan_status`. It no longer returns `video_url`, `log_url`, `log_download_url` or `test_report_url`; get those links from `getSessionArtifacts`.
 - `getSessionArtifacts` returns `sessionId`, `video` (`{url}` or null), `testReport` (`{url}` or null) and `logs`. `logs` carries `preview_url`, `preview_size`, `download_url`, the `appium_`, `ui_automator_`, `xcui_test_` and `xium_` `preview_url` / `preview_size` pairs, and `crash_logs` (`app_package_name`, `preview_url`, `preview_size`).
 - `startNativeSession` no longer returns a test report link; get the report from `getSessionArtifacts` after the run.
-- `listSessions` returns `sessions`, `current_page`, `current_size` and `total_items`.
+- `listSessions` returns `sessions`, `current_page`, `current_size` and `total_items`. Its sessions no longer carry `is_cloud`: the session list has no such field, so it always read false. `getSession` returns it.
 
 ### Changed: link lifetimes
 
@@ -22,11 +22,14 @@ The "pre-signed URLs expire after 30 minutes" claim in the README and `run-autom
 
 `uploadAppToStore` returns an error instead of a link when the filename's extension is not .apk, .aab, .ipa, .app or .zip, or when the user's role can't upload apps.
 
-### Changed: skills upload with the kobiton CLI when it is installed
+### Added: `upload-app` skill
 
-`run-automation-suite`, `drive-automation-session` and `run-interactive-session` upload an app with `kobiton app upload <path>` when the kobiton CLI is installed, and use the MCP upload tools otherwise.
-The flow is described once, in `skills/run-automation-suite/references/app-upload.md`: the `--version` check, reading `Parsing status`, `App ID` and `Version ID` from the output (a parsing failure still exits 0), and the four-step MCP fallback.
-`run-automation-suite` and `drive-automation-session` allow `Bash(~/.kobiton/bin/kobiton --version)` and `Bash(~/.kobiton/bin/kobiton app upload:*)`; the CLI stays optional for both.
+`upload-app` uploads a local build to the app repository and returns `kobiton-store:v<Version ID>` once parsing is `OK`.
+It uses `kobiton app upload <path>` when `~/.kobiton/bin/kobiton --version` succeeds, reading `Parsing status`, `App ID` and `Version ID` from the output (a parsing failure still exits 0), and the four-step MCP flow otherwise; the CLI stays optional.
+`run-automation-suite` and `drive-automation-session` upload through it, and `run-interactive-session` reads `app upload` output as it describes.
+
+### Changed: skills fetch artifact links only when asked
+
 `run-automation-suite` ends a run with the portal session link and fetches artifact links only when the user wants the files; the skills no longer list screenshots among the artifacts, which `getSessionArtifacts` never returned.
 `run-interactive-session` reads the test report from `testReport.url`.
 
