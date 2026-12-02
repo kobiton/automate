@@ -167,7 +167,7 @@ Several behaviors of the current Kobiton MCP server have known gaps that agents 
 - **`reserveDevice` ambiguous conflict**: `device_unavailable` lumps 4 failure modes. Don't retry the same device; broaden the filter and pick a different device.
 - **W3C `/se/log` silently breaks legacy `driver.getLogs()`**: Kobiton's Appium endpoint is W3C-strict. Warn the user if their test script uses the legacy log API.
 - **`terminateSession` ~5min device cooldown**: after termination the device enters cleanup; `reserveDevice` on the same device may return `device_unavailable` for ~5min.
-- **Links in tool results are short-lived**: `uploadAppToStore`'s `upload_url`, the `getSessionArtifacts` links, and the crash log and screenshot links from `listCrashValidations` and `listAccessibilityValidations` are valid for 15 minutes from the call. Use them right away, call the tool again for fresh links, and don't keep them in saved logs or evidence. `getSession` returns no links.
+- **Links in tool results are short-lived**: `uploadAppToStore`'s `upload_url`, the `getSessionArtifacts` links, the crash log and screenshot links from `listCrashValidations` and `listAccessibilityValidations`, and the app icon links from `getTestCase` and `getTestSuite` with `includeAppData` are valid for 15 minutes from the call. Use them right away, call the tool again for fresh links, and don't keep them in saved logs or evidence. `getSession` returns no links.
 
 ### Which skills run where
 
