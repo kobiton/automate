@@ -71,11 +71,16 @@ function setupValidProject(dir) {
     name: 'automate',
     version: '1.0.2',
     description: 'Test',
-    mcpServers: './.mcp.json'
+    skills: './skills/',
+    mcpServers: './.mcp.json',
+    hooks: './hooks/hooks.json'
   }))
   writeFileSync(join(dir, '.codex/.mcp.json'), JSON.stringify({
     mcpServers: {kobiton: {url: 'https://api.kobiton.com/mcp'}}
   }))
+  mkdirSync(join(dir, '.codex/skills'), {recursive: true})
+  mkdirSync(join(dir, '.codex/hooks'), {recursive: true})
+  writeFileSync(join(dir, '.codex/hooks/hooks.json'), '{}')
   writeFileSync(join(dir, 'gemini-extension.json'), JSON.stringify({
     name: 'kobiton-automate',
     version: '1.0.2',
@@ -398,6 +403,20 @@ describe('validateProject', () => {
     }))
     const {errors} = validateProject(tmpDir)
     expect(errors).toContainEqual(expect.stringContaining('does not exist'))
+  })
+
+  it('resolves Codex manifest paths against .codex/, not the repo root', () => {
+    setupValidProject(tmpDir)
+    rmSync(join(tmpDir, '.codex/skills'), {recursive: true})
+    const {errors} = validateProject(tmpDir)
+    expect(errors).toEqual(['.codex/.codex-plugin/plugin.json references ./skills/ but .codex/skills/ does not exist'])
+  })
+
+  it('fails when the Codex manifest references a missing hooks file', () => {
+    setupValidProject(tmpDir)
+    rmSync(join(tmpDir, '.codex/hooks/hooks.json'))
+    const {errors} = validateProject(tmpDir)
+    expect(errors).toEqual(['.codex/.codex-plugin/plugin.json references ./hooks/hooks.json but .codex/hooks/hooks.json does not exist'])
   })
 
   it('passes with OAuth-format .mcp.json', () => {

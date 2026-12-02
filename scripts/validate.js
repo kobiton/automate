@@ -1,5 +1,5 @@
 import {readFileSync, existsSync, readdirSync} from 'node:fs'
-import {resolve, join} from 'node:path'
+import {resolve, join, posix} from 'node:path'
 import {load} from 'js-yaml'
 
 // userIntent is optional audit context; every tool that declares it uses this wording
@@ -278,25 +278,24 @@ export function validateProject(rootDir) {
     }
   }
 
-  // Validate referenced paths exist (Claude + Codex + Cursor plugin manifests)
-  for (const pluginPath of ['.claude-plugin/plugin.json', '.codex/.codex-plugin/plugin.json', '.cursor-plugin/plugin.json']) {
+  // Validate referenced paths exist (Claude + Codex + Cursor plugin manifests). Each host resolves a manifest's paths
+  // against its plugin root: the repo root for Claude Code and Cursor, .codex/ for Codex (.agents/plugins/marketplace.json).
+  const pluginManifests = [
+    {path: '.claude-plugin/plugin.json', root: '.'},
+    {path: '.codex/.codex-plugin/plugin.json', root: '.codex'},
+    {path: '.cursor-plugin/plugin.json', root: '.'}
+  ]
+  for (const {path: pluginPath, root} of pluginManifests) {
     const filePath = join(rootDir, pluginPath)
     if (!existsSync(filePath)) {
       continue
     }
     const plugin = JSON.parse(readFileSync(filePath, 'utf8'))
 
-    if (typeof plugin.mcpServers === 'string') {
-      const ref = resolve(rootDir, plugin.mcpServers)
-      if (!existsSync(ref)) {
-        fail(`${pluginPath} references ${plugin.mcpServers} but it does not exist`)
-      }
-    }
-
-    if (typeof plugin.skills === 'string') {
-      const ref = resolve(rootDir, plugin.skills)
-      if (!existsSync(ref)) {
-        fail(`${pluginPath} references ${plugin.skills} but it does not exist`)
+    for (const field of ['mcpServers', 'skills', 'hooks', 'commands']) {
+      if (typeof plugin[field] !== 'string') continue
+      if (!existsSync(resolve(rootDir, root, plugin[field]))) {
+        fail(`${pluginPath} references ${plugin[field]} but ${posix.join(root, plugin[field])} does not exist`)
       }
     }
   }
