@@ -827,7 +827,7 @@ This plugin connects to the Kobiton cloud API (`api.kobiton.com`) over HTTPS (TL
 - The plugin does not store any data locally beyond what your AI assistant retains in its conversation context.
 - Tool responses (device lists, session details, test results) pass through your assistant's context window and are subject to [Anthropic's Privacy Policy](https://www.anthropic.com/privacy), [GitHub Copilot's Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement), [Google's Gemini Privacy Notice](https://ai.google.dev/gemini-api/terms), or [OpenAI's Privacy Policy](https://openai.com/policies/privacy-policy), depending on which assistant you use.
 - App binaries are uploaded straight to Kobiton storage through a pre-signed link, not through your AI assistant.
-- Pre-signed links in tool results (`uploadAppToStore`'s upload link, `getSessionArtifacts`' download links) are valid for 15 minutes; don't keep them in saved logs or evidence.
+- Pre-signed links in tool results (`uploadAppToStore`'s upload link, `getSessionArtifacts`' download links, the crash log and screenshot links from `listCrashValidations` and `listAccessibilityValidations`) are valid for 15 minutes; don't keep them in saved logs or evidence.
 
 For details on how Kobiton handles your data, see the [Kobiton Privacy Policy](https://kobiton.com/privacy-policy) and [Trust Center](https://kobiton.com/trust-center/).
 
