@@ -4,7 +4,9 @@ tools:
     title: List Sessions
     description: >
       List test sessions with filters for status, device, platform, and date
-      range. Returns session ID, status, device info, duration, and timestamps.
+      range. Returns `sessions` (each with ID, name, state, type, automation
+      type, device name, platform and version, crash flag, and created and
+      ended times) plus `current_page`, `current_size` and `total_items`.
     annotations:
       readOnlyHint: true
       destructiveHint: false
@@ -55,9 +57,10 @@ tools:
   - name: getSession
     title: Get Session
     description: >
-      Get detailed information about a specific test session including commands
-      executed, device info, desired capabilities, metadata, and test results.
-      `video_url` may be null; there is no separate `has_video` indicator.
+      Get a session's summary: name, state, type, automation type, the AI tool
+      that started it, device and platform, crash flag, start and end times, and
+      `scan_status`. It returns no download links; use getSessionArtifacts for
+      the video, logs and test report.
       `scan_status` reports whether the background validation scans that run
       after a session ends have settled, one entry per scan type —
       `accessibility`, `crash`, `response_time` and `flex_correct` — each
@@ -89,8 +92,14 @@ tools:
   - name: getSessionArtifacts
     title: Get Session Artifacts
     description: >
-      Get download URLs for session artifacts including video recording, device
-      logs, and test reports.
+      Get download links for a session's video recording, test report and
+      logs: the device log and its download bundle, Appium / UIAutomator /
+      XCUITest / XIUM logs, and crash logs. Each link is pre-signed and valid
+      for 15 minutes from this call: download what you need right away, call
+      again for fresh links rather than reusing old ones, and don't keep the
+      links in saved logs or evidence (keep the session ID or the downloaded
+      file instead). `video` is null until the device has finished uploading
+      the recording; `testReport` is null when the session has no report.
     annotations:
       readOnlyHint: true
       destructiveHint: false
@@ -175,10 +184,10 @@ tools:
       framework — XCUITest (iOS), UIAutomator (Android), or GameDriver. Upload
       the app under test and the test-runner bundle to Kobiton Store first
       (uploadAppToStore) and pass their kobiton-store identifiers as `app` and
-      `testRunner`. Returns the created session ID plus the booked device UDID
-      and a test-report download URL. This starts a real, billable device
-      session — prefer listDevices first to confirm a matching device is
-      available.
+      `testRunner`. Returns the created session ID and the booked device UDID;
+      after the run, get the test report with getSessionArtifacts. This starts
+      a real, billable device session — prefer listDevices first to confirm a
+      matching device is available.
     annotations:
       readOnlyHint: false
       destructiveHint: false
@@ -342,8 +351,9 @@ tools:
             and group findings. Ask for more only when you need it: `element`
             (xpath, attributes and on-screen rect), `metadata` (the measured
             values, e.g. contrast ratio vs threshold), `screen` (the raw screen
-            record) and `screenshot_url` (a presigned image link). Each roughly
-            multiplies the size of the response.
+            record) and `screenshot_url` (a presigned image link, valid for 15
+            minutes from this call; don't keep it in saved logs or evidence).
+            Each roughly multiplies the size of the response.
           items:
             type: string
             enum:
@@ -367,9 +377,11 @@ tools:
     description: >
       List the app crashes detected during a test session — when the crash
       happened, which app package crashed, the command (step) it happened on, and
-      presigned URLs for the crash log and the screenshot. Reach for this when the
-      user asks "did the app crash", "any crashes", "crash log" or "why did it die"
-      for a session.
+      presigned URLs for the crash log and the screenshot. Those links are valid
+      for 15 minutes from this call: download what you need right away, call
+      again for fresh links, and don't keep them in saved logs or evidence.
+      Reach for this when the user asks "did the app crash", "any crashes",
+      "crash log" or "why did it die" for a session.
       Results are paged: each call returns at most `limit` items (default 10,
       max 20) plus `page`, `total_pages` and `total_items`; pass `offset` to
       page forward. A session with no findings of this type returns
@@ -550,6 +562,10 @@ tools:
     description: >
       List the steps Flex Correct self-healed during a test session — the corrected
       element, the baseline device the step was recorded on, and the recorded step.
+      The recorded step's screen links (screenshot, page source and view trees) are
+      pre-signed and valid for 15 minutes from this call: download what you need
+      right away, call again for fresh links, and don't keep them in saved logs or
+      evidence.
       Reach for this when the user asks "what was auto-corrected", "self-healed
       steps" or "flex correct" for a session.
       Results are paged: each call returns at most `limit` items (default 10,

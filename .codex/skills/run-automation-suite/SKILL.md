@@ -7,7 +7,7 @@ description: >-
   devices, or kick off an Appium suite from a local script directory.
   Trigger with "run kobiton tests" or "execute appium on kobiton".
 allowed-tools: >-
-  Read, Edit,
+  Read, Edit, Skill,
   Bash(node:*), Bash(npm:*), Bash(npx:*), Bash(yarn:*), Bash(pnpm:*),
   Bash(python:*), Bash(python3:*), Bash(pytest:*),
   Bash(java:*), Bash(mvn:*), Bash(gradle:*), Bash(./gradlew:*),
@@ -23,7 +23,8 @@ compatibility: >-
   Appium script from a local directory, so it cannot work where the host
   offers only an MCP connection. Requires Node.js >= 18, Appium 2.x, and whichever
   language runtime the test script uses. Test scripts must use the Appium
-  WebDriver protocol.
+  WebDriver protocol. Uploads a new app build with the upload-app skill (same
+  plugin).
 tags: [mobile, testing, appium, automation, devices, kobiton]
 ---
 
@@ -31,7 +32,7 @@ tags: [mobile, testing, appium, automation, devices, kobiton]
 
 ## Overview
 
-Execute Appium-based mobile test automation suites on Kobiton's device cloud. Given a local Appium test script, this skill identifies the target app, selects an available device, parses and reconciles capabilities, runs the script in the background, and surfaces the resulting session URL plus artifacts (video, logs, screenshots, reports).
+Execute Appium-based mobile test automation suites on Kobiton's device cloud. Given a local Appium test script, this skill identifies the target app, selects an available device, parses and reconciles capabilities, runs the script in the background, and surfaces the resulting session URL plus artifacts (video, logs, test report).
 
 Use this skill when the user asks to run mobile tests, validate an APK or IPA across real devices, or trigger a Kobiton-hosted automation run from a local script directory.
 
@@ -44,7 +45,7 @@ Before invoking this skill, ensure:
 - **Kobiton MCP connection** - the Kobiton MCP server is reachable (default `api.kobiton.com/mcp`; check `.mcp.json` for the configured endpoint).
 - **Local Appium test script** - a runnable Appium WebDriver script (`.js`, `.ts`, `.py`, `.java`, `.kt`, `.cs`, `.rb`) referencing desired capabilities for the target platform.
 - **Runtime installed locally** - Node.js + npm/npx, Python + pip, Java + mvn/gradle, .NET SDK, or Ruby + bundle, whichever your test script uses.
-- **App build (or store reference)** - either a local `.apk` / `.ipa` / `.zip` build artifact for upload, or a `kobiton-store:vXXXXX` reference for an existing upload.
+- **App build (or store reference)** - either a local `.apk` / `.ipa` / `.zip` build artifact for upload (uploaded with the `upload-app` skill), or a `kobiton-store:vXXXXX` reference for an existing upload.
 - **Kobiton account** - credentials with device access for the target platform (Android / iOS) and remaining session quota.
 
 ## Authentication
@@ -74,7 +75,7 @@ Ask the user:
 
 Wait for their response before proceeding. Do not call any upload or app-related tools until the user responds.
 
-**If uploading a new app:** Look for .apk, .ipa, .zip files in the project context, or ask the user for the file path. Upload via `uploadAppToStore` (permanent, visible in app repository). This is a four-step process: call the tool to get a pre-signed URL, upload the file via PUT, confirm the upload via `confirmAppUpload`, then poll `getAppParsingStatus` with the returned `versionId` until the state is terminal - `OK` means ready to use; a `FAILURE_*` state means parsing failed. `confirmAppUpload` may return `appId: null` for a brand-new upload - `getAppParsingStatus` resolves the real `appId`.
+**If uploading a new app:** Look for .apk, .ipa, .zip files in the project context, or ask the user for the file path. Upload it with the `upload-app` skill and use the `kobiton-store:v<Version ID>` it returns.
 
 **If reusing an existing app:** Check `appium:app` field of capabilities in the test script. Call `listApps` with that app version as keywork to check uploaded or not. Let the user pick the version to use (e.g., `kobiton-store:v72107`) if needed
 
@@ -261,12 +262,13 @@ While the background script is running, call `listSessions` with `deviceId=<devi
 
 Call `getSession` with the matched session ID to get detailed results.
 
-Call `getSessionArtifacts` with the session ID to retrieve:
+Call `getSessionArtifacts` with the session ID only when the user wants the session's files. It returns links to:
 
-- Video recording URL
-- Device logs URL
-- Screenshots
-- Test reports
+- Video recording
+- Test report
+- Logs (device log, Appium / UIAutomator / XCUITest / XIUM logs, crash logs)
+
+The links are valid for 15 minutes from the call: download what the user asked for right away, call again for fresh links rather than reusing old ones, and don't keep the links in notes, logs or evidence.
 
 **Watch for user redirection (when the device-only view is open).** While the background script runs, poll `getUserInputEvents` with the matched `sessionId` between your scripted commands — no faster than once per second. Track the timestamp of the newest event you have seen and pass it as `sinceTimestamp` on the next call so you only get new gestures:
 
@@ -280,8 +282,7 @@ Call `getSessionArtifacts` with the session ID to retrieve:
 Present a summary to the user:
 
 - Pass/fail status
-- Session link in Kobiton portal
-- Video recording link
+- Session link in Kobiton portal: `<portal-base-url>/sessions/<sessionId>` (derive `<portal-base-url>` as in Step 5), where the user can watch the video and read the logs
 - Key error messages (if failed)
 - Execution duration
 
@@ -291,7 +292,7 @@ On successful completion, the skill returns:
 
 - **Live session URL**: `https://portal.kobiton.com/devices/launch?id=<deviceId>` — opened in a browser window once the session starts **only if** the user chose to watch the run at Step 2; background runs skip the window and just surface the URL as text.
 - **Session metadata**: session ID, device ID, app version, start time, and final pass/fail status (via `getSession`).
-- **Session artifacts**: video recording URL, device logs URL, screenshots, and test reports (via `getSessionArtifacts`).
+- **Session link**: `<portal-base-url>/sessions/<sessionId>`, where the user can watch the video and read the logs. Download links for the video, test report and logs come from `getSessionArtifacts` only when the user asks for the files; they are valid for 15 minutes.
 - **Execution duration**: wall-clock time from script launch to completion.
 
 On failure, the skill surfaces error output from the test runner, the session URL if the session reached Kobiton (useful for portal-side debugging), and suggested next steps drawn from the categories in `## Error Handling`.
@@ -299,8 +300,8 @@ On failure, the skill surfaces error output from the test runner, the session UR
 ## Error Handling
 
 - `listDevices` returns empty: suggest broadening filters (remove platform/group constraints) or trying again later when devices free up.
-- Upload fails or times out: retry the upload. Pre-signed URLs expire after 30 minutes - if expired, call the upload tool again to get a fresh URL.
-- App parsing fails (`getAppParsingStatus` returns a `FAILURE_*` state): surface the state to the user and stop - do not reserve devices or start a session with that build.
+- Upload fails: surface the error the `upload-app` skill reports and stop.
+- App parsing fails (`upload-app` reports a `FAILURE_*` state): surface the state to the user and stop - do not reserve devices or start a session with that build.
 - Session stuck in a non-terminal state: poll `getSession` with a reasonable timeout. If still running, offer to call `terminateSession` and retry.
 - `reserveDevice` fails (device already taken): call `listDevices` again to find another available device.
 - Script execution fails: check error output for missing dependencies (e.g. `wd`, `appium`), incorrect UDID, or network issues. Suggest fixes.
@@ -311,13 +312,13 @@ On failure, the skill surfaces error output from the test runner, the session UR
 
 > "Run `./tests/checkout.js` on a Pixel 7 - upload the latest APK from `./build/app.apk` first."
 
-The skill detects the `.apk` build, uploads it via `uploadAppToStore`, queries `listDevices` filtered to Pixel 7, reserves the device with `reserveDevice`, parses the script's capabilities, confirms the launch summary with the user (asking at device selection whether to watch the run or run it in the background), runs `node ./tests/checkout.js <udid>` in the background, opens the live session URL in the user's browser if they chose to watch, and returns the session ID plus artifacts when the run completes.
+The skill detects the `.apk` build, uploads it with the `upload-app` skill, queries `listDevices` filtered to Pixel 7, reserves the device with `reserveDevice`, parses the script's capabilities, confirms the launch summary with the user (asking at device selection whether to watch the run or run it in the background), runs `node ./tests/checkout.js <udid>` in the background, opens the live session URL in the user's browser if they chose to watch, and returns the session ID plus artifacts when the run completes.
 
 ### Run an attached IPA with an attached script on a specific iOS device
 
 > "Test this app @TestApp.ipa by this script @automation.js on Kobiton iOS iPhone 15 Pro"
 
-The skill resolves the two `@`-referenced files from the chat context, uploads `TestApp.ipa` via `uploadAppToStore`, queries `listDevices` filtered to iOS iPhone 15 Pro, reserves the matching device, parses `automation.js` for capabilities, reconciles them against the rendered defaults for the selected device, confirms the launch summary with the user (asking at device selection whether to watch the run or run it in the background), runs `node automation.js <udid>` in the background, opens the live session URL in the user's browser if they chose to watch, and surfaces the session ID plus artifacts when the run completes.
+The skill resolves the two `@`-referenced files from the chat context, uploads `TestApp.ipa` with the `upload-app` skill, queries `listDevices` filtered to iOS iPhone 15 Pro, reserves the matching device, parses `automation.js` for capabilities, reconciles them against the rendered defaults for the selected device, confirms the launch summary with the user (asking at device selection whether to watch the run or run it in the background), runs `node automation.js <udid>` in the background, opens the live session URL in the user's browser if they chose to watch, and surfaces the session ID plus artifacts when the run completes.
 
 ## Resources
 

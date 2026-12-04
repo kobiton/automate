@@ -38,7 +38,8 @@ A WebDriver error exits 0, so read the output; a transport failure (plain text o
 | `device ps`, `file list` | Plain text on stdout | Read directly |
 | `file push`, `file pull` | Text confirmation; non-zero exit on failure | Surface failures by exit code |
 | `app run <app-id>` | Text confirmation; the app launches on the device | Continue interacting after launch |
-| `test run --app … --runner … <uiautomator\|xcuitest>` | Progress lines while the device is booked and the bundles install; with `--follow` a final summary block with the pass/fail result; with `--stream` the raw test-runner log as it is emitted (no session report afterwards) | Run with `run_in_background: true`; parse the final summary block (`--follow`) or grep the streamed log. Fetch the report URL afterwards with the `getSessionArtifacts` MCP tool. Unrelated to the `createTestRun` MCP tool, which replays a recorded test case |
+| `app upload <path>` | Runs until parsing ends, then prints `Parsing status <STATE>.`, `App ID: <n>` and `Version ID: <n>` | Read the `Parsing status` line, not the exit code: a `FAILURE_*` state still exits 0. Use `kobiton-store:v<Version ID>` when it is `OK`. Never add `--log-level debug` / `trace` - those print the upload link. Details in [`upload-app/references/cli.md`](../../upload-app/references/cli.md) |
+| `test run --app … --runner … <uiautomator\|xcuitest>` | Progress lines while the device is booked and the bundles install; with `--follow` a final summary block with the pass/fail result; with `--stream` the raw test-runner log as it is emitted (no session report afterwards) | Run with `run_in_background: true`; parse the final summary block (`--follow`) or grep the streamed log. Fetch the report link afterwards with the `getSessionArtifacts` MCP tool (`testReport.url`). Unrelated to the `createTestRun` MCP tool, which replays a recorded test case |
 
 ## See also
 

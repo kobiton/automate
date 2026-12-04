@@ -96,7 +96,10 @@ tools:
           description: Optional specific version code to fetch (defaults to latest)
         includeAppData:
           type: boolean
-          description: Include app/version metadata in the response
+          description: >
+            Include app/version metadata in the response, with each app's icon
+            as a presigned image link, valid for 15 minutes from this call;
+            don't keep it in saved logs or evidence.
           default: false
       required:
         - testCaseId
@@ -488,7 +491,10 @@ tools:
           description: The test suite ID
         includeAppData:
           type: boolean
-          description: Include app/version metadata for member test cases
+          description: >
+            Include app/version metadata for member test cases, with each app's
+            icon as a presigned image link, valid for 15 minutes from this call;
+            don't keep it in saved logs or evidence.
           default: false
       required:
         - testSuiteId

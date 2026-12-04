@@ -15,6 +15,7 @@ Every skill is a step on that path; route by intent:
 | to kick off a test run from a test case or suite | `create-test-run` |
 | to watch a running test run and catch blockers | `monitor-test-run` |
 | to debug their app on a real device attached to their own machine — see it in `adb` / Xcode, install a local build, read logcat ("virtualUSB", "vusb", "plug the Kobiton device into my machine") | `debug-device-over-vusb` |
+| to upload an app build to the Kobiton app repository | `upload-app` |
 
 Vocabulary the skills assume: **session** (one recorded device connection), **test case** (saved replayable steps, usually from a session), **test run** (execution of a case/suite across devices), **test suite** (ordered collection of cases), **reservation** (exclusive device hold), **device UDID** (unique device identifier), **live remediation** (browser takeover to fix a blocked execution mid-run).
 
@@ -107,6 +108,7 @@ All five tool YAMLs set the full annotation block (`readOnlyHint`, `destructiveH
 | `create-test-run` | Conversational glue over the `createTestRun` MCP tool (no local runtime): fills defaults from the createTestRun schema, confirms a summary, creates the run, then offers monitoring in one prompt and delegates to `monitor-test-run` | uses `Skill` to delegate; no `scripts/` |
 | `monitor-test-run` | `scripts/poll-test-run.js` (`node:https`-only; reads `~/.kobiton/.credentials`) polls run state over REST and emits only on change; host streams it (Claude Code: `Monitor` tool). Surfaces blockers + the live-remediation URL; auto-opens the window via the shared chromeless launcher when opted in | refs: the bundled poller; reuses `run-automation-suite`'s `chromeless-launcher.*` |
 | `debug-device-over-vusb` | `scripts/vusb-preflight.sh` installs the virtualUSB client pinned in `VUSB_VERSION` on first use (macOS: sha256- and Developer-ID-verified `macos.pkg` unpacked to `~/.kobiton/vusb/<version>/virtualUSB.app`; Windows: verified `windows.msi` cached and handed to the user) and installs the `~/.kobiton/bin/vusb` wrapper; `scripts/vusb.sh` resolves the binary by absolute path and injects credentials on `login`. The skill then connects a vUSB-ready private device (`listDevices({virtualUsb: true})`) with `vusb connect --udid`, drives `adb` / `xcrun`, and always `vusb disconnect`s | client is **downloaded on first use of this skill only** (not by the hook); refs: `references/limitations.md`, `references/error-map.md`, `references/cli-reference.md` |
+| `upload-app` | Conversational glue: probes `~/.kobiton/bin/kobiton --version`, then uploads with `kobiton app upload` or, without the CLI, with `uploadAppToStore` → PUT (`curl`) → `confirmAppUpload` → `getAppParsingStatus`. `run-automation-suite` and `drive-automation-session` delegate uploads to it with `Skill` | refs: `references/cli.md`, `references/mcp.md`; no `scripts/` |
 
 ### Build pipeline
 
@@ -139,7 +141,7 @@ The plugin ships configs for five AI CLI hosts. Source-of-truth is the root file
 
 **Header field-name differs by host.** Claude / Copilot / Gemini / Cursor use `headers` in MCP config; Codex uses `http_headers` (snake_case wrapper). The `X-AI-Tool-Name` value also differs per host (`Claude` / `Codex` / `Gemini` / `Cursor`). When adding a new host config, copy from the closest existing one — don't mix idioms across hosts.
 
-`AGENTS.md` is the cross-tool brief read by every non-Claude-Code host. When extending a skill's workflow or known-limitations list, mirror substantive changes into `AGENTS.md` so non-Claude hosts stay current. `AGENTS.md` currently covers `run-automation-suite`, `run-interactive-session`, `drive-automation-session`, `create-test-run`, `monitor-test-run`, and `debug-device-over-vusb`. Note `create-test-run`/`monitor-test-run` reference Claude Code's `Monitor` tool for streaming the poller; non-Claude hosts must substitute their own streamed-shell / watch / loop affordance (see the `monitor-test-run` SKILL.md host table).
+`AGENTS.md` is the cross-tool brief read by every non-Claude-Code host. When extending a skill's workflow or known-limitations list, mirror substantive changes into `AGENTS.md` so non-Claude hosts stay current. `AGENTS.md` currently covers `run-automation-suite`, `run-interactive-session`, `drive-automation-session`, `create-test-run`, `monitor-test-run`, `debug-device-over-vusb`, and `upload-app`. Note `create-test-run`/`monitor-test-run` reference Claude Code's `Monitor` tool for streaming the poller; non-Claude hosts must substitute their own streamed-shell / watch / loop affordance (see the `monitor-test-run` SKILL.md host table).
 
 ### Skill compatibility matrix
 
@@ -153,6 +155,7 @@ Columns are keyed on **capabilities**, not on product names. "Has a filesystem" 
 | `monitor-test-run` | **yes** — runs the bundled `scripts/poll-test-run.js` | **yes** — the poller reads it directly and has no MCP fallback | Node 18+ | **preferred, not required** — Claude Code's `Monitor`, or another host's streamed shell / watch / loop; a host with none degrades to a foreground loop rather than refusing (see the host table in the skill) | no |
 | `drive-automation-session` | **yes** — the observe-decide-act loop passes state through timestamped turn files (`request-<ts>.json`, `source-<ts>.xml`, …) | **yes** — `scripts/appium.js` reads it directly and never calls MCP `getCredential` | Node 18+; otherwise cross-platform (`node:https` only, no native binary) | no | no |
 | `run-automation-suite` | **yes** — reads the user's own Appium script directory and runs it | **no** — the skill never reads that file; the user's script carries its own Kobiton credentials in its capabilities / hub URL | Node 18+, Appium 2.x, plus the script's own language runtime (npm / python / java / dotnet / ruby) | no | no |
+| `upload-app` | **yes** — reads the build from local disk | **no** for the MCP path; the optional CLI path reads it through the `~/.kobiton/bin/kobiton` wrapper, and without it the skill uploads with the MCP tools | no — the kobiton CLI is optional; the MCP path PUTs with `curl` | no | no |
 | `run-interactive-session` | **yes** — executes the downloaded CLI binary cached under `~/.kobiton/cli/` | **yes** — `run.sh` loads it before invoking the binary | **macOS (Apple Silicon), Linux (x64), Windows (x64 under Git Bash).** The CLI is downloaded by `install-cli.sh` per the `CLI_VERSION` pin (sha256-verified; first run needs network once). **Intel Macs unsupported** (no macos-x64 build published) — route to `run-automation-suite` or `drive-automation-session`. Node 18+ for the lean page-source view (`drive-automation-session/scripts/ui-tree.js`) | no | no |
 | `debug-device-over-vusb` | **yes** — runs the cached virtualUSB client under `~/.kobiton/vusb/` (or the system install), hands the device to local `adb` / `xcrun`, writes artifacts under the workspace | **yes** — `vusb.sh login` reads it to sign the client in with the API key | **macOS (any architecture** — the pinned `.pkg` is universal; downloaded on first use of the skill by `vusb-preflight.sh`, sha256-verified, cached; the first connect needs one administrator dialog in a GUI session**), Windows (x64** — the verified `.msi` is installed once by the user with administrator rights, then `vusb setup-adb`**). Linux: no** (the preflight redirects). iOS devices are list-only on Windows hosts | no | no |
 
@@ -210,7 +213,7 @@ Skill directories under `skills/` are auto-discovered. To add a skill:
 ## Commits & PRs
 
 - **DCO sign-off required.** `git commit -s`. PRs without `Signed-off-by:` won't be merged.
-- **Conventional Commits.** `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`. Use a `BREAKING CHANGE:` footer for any change requiring a major version bump (tool removed, required input added, response shape narrowed).
+- **Conventional Commits.** `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`. Use a `BREAKING CHANGE:` footer for any change requiring a major version bump (tool removed, required input added).
 - **Branches.** `feat/…`, `fix/…`, `docs/…`, `chore/…` (kebab-case).
 - **Style.** YAML 2-space; JS no-semicolons, single-quotes, Stroustrup braces; Markdown one-sentence-per-line where practical.
 - **Review.** 1 maintainer approval; 3-business-day initial review SLA; stale after 14 days inactive.
