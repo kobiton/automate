@@ -213,7 +213,7 @@ Skill directories under `skills/` are auto-discovered. To add a skill:
 ## Commits & PRs
 
 - **DCO sign-off required.** `git commit -s`. PRs without `Signed-off-by:` won't be merged.
-- **Conventional Commits.** `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`. Use a `BREAKING CHANGE:` footer for any change requiring a major version bump (tool removed, required input added, response shape narrowed).
+- **Conventional Commits.** `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`. Use a `BREAKING CHANGE:` footer for any change requiring a major version bump (tool removed, required input added).
 - **Branches.** `feat/…`, `fix/…`, `docs/…`, `chore/…` (kebab-case).
 - **Style.** YAML 2-space; JS no-semicolons, single-quotes, Stroustrup braces; Markdown one-sentence-per-line where practical.
 - **Review.** 1 maintainer approval; 3-business-day initial review SLA; stale after 14 days inactive.
