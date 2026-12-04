@@ -331,7 +331,7 @@ If the `DELETE` somehow fails silently, the session will time out on the Kobiton
 
 Emit the session id back to the caller. The session is now consumable by:
 
-- `getSession({sessionId})` — session metadata, device info, results.
+- `getSession({sessionId})` — session metadata, device info and state (no file links).
 - `getSessionArtifacts({sessionId})` — video, logs, test report (links valid for 15 minutes).
 - `saveTestCase({sessionId})` — persist as a re-runnable test case (sibling feature, out of scope here).
 

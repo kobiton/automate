@@ -562,6 +562,10 @@ tools:
     description: >
       List the steps Flex Correct self-healed during a test session — the corrected
       element, the baseline device the step was recorded on, and the recorded step.
+      The recorded step's screen links (screenshot, page source and view trees) are
+      pre-signed and valid for 15 minutes from this call: download what you need
+      right away, call again for fresh links, and don't keep them in saved logs or
+      evidence.
       Reach for this when the user asks "what was auto-corrected", "self-healed
       steps" or "flex correct" for a session.
       Results are paged: each call returns at most `limit` items (default 10,

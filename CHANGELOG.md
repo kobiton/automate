@@ -13,7 +13,7 @@ The hosted server's tool results carry only the fields agents use:
 
 ### Changed: link lifetimes
 
-`uploadAppToStore`'s `upload_url`, every `getSessionArtifacts` link, the crash log and screenshot links from `listCrashValidations` and `listAccessibilityValidations`, and the app icon links from `getTestCase` and `getTestSuite` with `includeAppData` are valid for 15 minutes from the call (they were 12 or 24 hours); an upload must start within that time.
+`uploadAppToStore`'s `upload_url`, every `getSessionArtifacts` link, the crash log and screenshot links from `listCrashValidations` and `listAccessibilityValidations`, the recorded step screen links from `listFlexCorrects`, and the app icon links from `getTestCase` and `getTestSuite` with `includeAppData` are valid for 15 minutes from the call (they were 12 or 24 hours); an upload must start within that time.
 The tool descriptions (catalog `@kobiton/mcp-tools` 1.3.0), skills, `AGENTS.md` and README state these lifetimes and say not to keep the links in saved logs or evidence.
 The "pre-signed URLs expire after 30 minutes" claim in the README and `run-automation-suite` was wrong and is removed.
 

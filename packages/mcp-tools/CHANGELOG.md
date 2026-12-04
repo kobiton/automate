@@ -10,6 +10,7 @@
 - `listSessions` lists the fields it returns.
 - `listCrashValidations` and the `listAccessibilityValidations` `include` option state that their crash log and screenshot links are valid for 15 minutes from the call.
 - The `getTestCase` and `getTestSuite` `includeAppData` options state that each app's icon link is valid for 15 minutes from the call.
+- `listFlexCorrects` states that the recorded step's screen links (screenshot, page source, view trees) are valid for 15 minutes from the call.
 
 ## 1.2.0
 

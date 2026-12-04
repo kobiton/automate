@@ -12,3 +12,5 @@ Give the call a long timeout, or run it in the background and wait for it to exi
 | `Version ID: <n>` | The uploaded version; use `kobiton-store:v<n>` |
 
 Never add `--log-level debug` or `--log-level trace` (`-l debug`, `-l trace`): those levels print the upload link.
+At the default level the link appears only when the upload itself fails: the error ends with `for url (https://…)`, and that link stays valid for 12 hours.
+Don't keep a failed upload's output in saved logs or evidence.
