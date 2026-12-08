@@ -14,7 +14,7 @@ KOBITON_CLI_INSTALL_PAGE="https://docs.kobiton.com/kobiton-cli/set-up-cli"
 find_kobiton() {
   local self="$1" name=kobiton d
   if [ -n "${KOBITON_CLI_BIN:-}" ]; then
-    printf '%s' "$KOBITON_CLI_BIN"
+    if [ -f "$KOBITON_CLI_BIN" ] && [ -x "$KOBITON_CLI_BIN" ]; then printf '%s' "$KOBITON_CLI_BIN"; fi
     return 0
   fi
   case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) name=kobiton.exe ;; esac
@@ -23,7 +23,8 @@ find_kobiton() {
   while [ -n "$rest" ]; do
     d="${rest%%:*}"
     rest="${rest#*:}"
-    [ -n "$d" ] || continue
+    # Only absolute folders: a relative entry would resolve against the working directory.
+    case "$d" in "~/"*) d="$HOME/${d#\~/}" ;; /*) ;; *) continue ;; esac
     case "${d%/}" in "$HOME/.kobiton/bin"|"$self") continue ;; esac
     if [ -f "$d/$name" ] && [ -x "$d/$name" ]; then
       printf '%s' "$d/$name"

@@ -64,6 +64,20 @@ describe('run.sh', () => {
     expect(r.stdout).toContain('ARG:ping')
   })
 
+  it('skips a relative PATH entry, which would resolve against the working directory', () => {
+    makeFakeCli(join(home, 'relbin'), PIN)
+    const r = spawnSync(BASH, [RUN, 'device', 'list'], {encoding: 'utf8', timeout: 20000, cwd: home, env: {HOME: home, PATH: 'relbin:/usr/bin:/bin', CLAUDECODE: '1'}})
+    expect(r.status).toBe(127)
+    expect(r.stderr).toContain(INSTALL_PAGE)
+  })
+
+  it('reads a literal ~/ PATH entry as the home folder', () => {
+    makeFakeCli(join(home, 'tools'), PIN)
+    const r = run(['device', 'list'], {PATH: '~/tools:/usr/bin:/bin'})
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain('ARG:list')
+  })
+
   it('skips the old ~/.kobiton/bin/kobiton link and reports the CLI missing', () => {
     makeFakeCli(join(home, '.kobiton', 'bin'), PIN)
     const r = run(['device', 'list'], {PATH: `${join(home, '.kobiton', 'bin')}:/usr/bin:/bin`})

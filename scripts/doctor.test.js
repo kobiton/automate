@@ -77,6 +77,12 @@ describe('doctor.sh', () => {
     expect(r.stdout).toContain('Fix the issues above and rerun /automate:doctor.')
   })
 
+  it('counts a KOBITON_CLI_BIN that does not exist as not installed', () => {
+    credentials()
+    const r = run(DOCTOR, [], {KOBITON_CLI_BIN: join(home, 'missing')})
+    expect(r.stdout).toContain('✗ kobiton CLI (not installed)')
+  })
+
   it('does not count the old ~/.kobiton/bin/kobiton link as an installed CLI', () => {
     fakeCli(join(home, '.kobiton', 'bin'), CLI_PIN)
     const r = run(DOCTOR, [], {PATH: `${join(home, '.kobiton', 'bin')}:/usr/bin:/bin`})
@@ -186,6 +192,44 @@ describe('legacy-cleanup.sh', () => {
     const r = run(CLEANUP, ['--delete-caches'])
     expect(r.stdout).toContain(`kept=${join(home, '.kobiton', 'vusb')} (a running program was started from it`)
     expect(existsSync(join(home, '.kobiton', 'vusb', VUSB_PIN))).toBe(true)
+  })
+
+  it('deletes the caches on a machine without pgrep (Git Bash)', () => {
+    mkdirSync(join(home, '.kobiton', 'cli', CLI_PIN), {recursive: true})
+    const r = run(CLEANUP, ['--delete-caches'], {PATH: `${bin}:/bin`})
+    expect(r.code).toBe(0)
+    expect(r.stdout.trim()).toBe(`deleted=${join(home, '.kobiton', 'cli')}`)
+    expect(existsSync(join(home, '.kobiton', 'cli'))).toBe(false)
+  })
+
+  it('keeps the bin folder and the user\'s own files in it after removing the plugin\'s link', () => {
+    const old = join(home, 'old-plugin', 'skills', 'run-interactive-session', 'scripts')
+    mkdirSync(old, {recursive: true})
+    writeFileSync(join(old, 'run.sh'), '')
+    mkdirSync(kbin(), {recursive: true})
+    symlinkSync(join(old, 'run.sh'), join(kbin(), 'kobiton'))
+    writeFileSync(join(kbin(), 'other-tool'), 'mine')
+    const r = run(CLEANUP)
+    expect(r.stdout.trim()).toBe(`removed=${join(kbin(), 'kobiton')}`)
+    expect(readFileSync(join(kbin(), 'other-tool'), 'utf8')).toBe('mine')
+  })
+
+  it('lists and deletes only the old builds, keeping a skill\'s artifacts when the workspace is the home folder', () => {
+    const vusb = join(home, '.kobiton', 'vusb')
+    mkdirSync(join(vusb, VUSB_PIN), {recursive: true})
+    mkdirSync(join(vusb, '.download.ab12'), {recursive: true})
+    mkdirSync(join(vusb, 'R5CT1234ABC'), {recursive: true})
+    writeFileSync(join(vusb, 'R5CT1234ABC', 'logcat.txt'), 'mine')
+    expect(run(CLEANUP).stdout.trim()).toMatch(new RegExp(`^cache=${vusb} \\d+K$`))
+    expect(run(CLEANUP, ['--delete-caches']).stdout.trim()).toBe(`deleted=${vusb}`)
+    expect(existsSync(join(vusb, VUSB_PIN))).toBe(false)
+    expect(existsSync(join(vusb, '.download.ab12'))).toBe(false)
+    expect(readFileSync(join(vusb, 'R5CT1234ABC', 'logcat.txt'), 'utf8')).toBe('mine')
+  })
+
+  it('does not list a folder that holds no old builds', () => {
+    mkdirSync(join(home, '.kobiton', 'vusb', 'R5CT1234ABC'), {recursive: true})
+    expect(run(CLEANUP).stdout.trim()).toBe('nothing to clean up')
   })
 
   it('says so when there is nothing to clean up', () => {

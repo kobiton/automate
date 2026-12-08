@@ -523,7 +523,7 @@ describe('validateProject', () => {
         `${label} "Bash(curl *)": curl is a network client`,
         `${label} "Bash(open:*)": open is an opener`,
         `${label} "Bash(timeout 45 *)": timeout is a wrapper`,
-        `${label} "Bash(bash:*)": a shell may run only a plugin script, as Bash(bash \${CLAUDE_PLUGIN_ROOT}/<path>.sh) with an optional " *"`,
+        `${label} "Bash(bash:*)": a shell may run only a plugin script, as Bash(bash \${CLAUDE_PLUGIN_ROOT}/<path>.sh) with optional plain arguments and an optional " *"`,
         `${label} "Bash(~/.kobiton/bin/kobiton:*)": it runs a file by path; pre-approve a plugin script as Bash(bash \${CLAUDE_PLUGIN_ROOT}/<path>.sh)`,
         `${label} "Bash(*)": it pre-approves every command`
       ])
@@ -627,10 +627,37 @@ describe('allowedToolProblem', () => {
     expect(allowedToolProblem('Bash(bash ${CLAUDE_PLUGIN_ROOT}/../x/doctor.sh)', dir)).toBe('a plugin script path may not hold a wildcard or ..')
   })
 
+  it('allows a plugin script with fixed plain arguments', () => {
+    expect(allowedToolProblem('Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh --version)', dir)).toBeNull()
+    expect(allowedToolProblem('Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh app upload *)', dir)).toBeNull()
+  })
+
   it('rejects a shell running anything but a plugin script, and other arguments after the script', () => {
     expect(allowedToolProblem('Bash(bash -c *)', dir)).toMatch(/^a shell may run only a plugin script/)
-    expect(allowedToolProblem('Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh --delete *)', dir)).toMatch(/^a shell may run only a plugin script/)
+    expect(allowedToolProblem('Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh FOO *)', dir)).toMatch(/^a shell may run only a plugin script/)
+    expect(allowedToolProblem('Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh $(x))', dir)).toBe('it holds a shell operator; pre-approve one command per entry')
     expect(allowedToolProblem('Bash(pwsh *)', dir)).toBe('pwsh is a shell')
+  })
+
+  it('allows only the listed commands, and xcrun only as xcrun devicectl', () => {
+    for (const entry of ['Bash(jq *)', 'Bash(adb devices *)', 'Bash(adb kill-server)', 'Bash(xcrun devicectl *)', 'Bash(mkdir -p .kobiton/*)', 'Bash(date +%s)']) {
+      expect(allowedToolProblem(entry, dir), entry).toBeNull()
+    }
+    expect(allowedToolProblem('Bash(awk *)', dir)).toMatch(/^awk is not one of the commands a skill may pre-approve \(adb, /)
+    expect(allowedToolProblem('Bash(source *)', dir)).toMatch(/^source is not one of the commands/)
+    expect(allowedToolProblem('Bash(xcrun python3 *)', dir)).toBe('xcrun may be pre-approved only as `xcrun devicectl`')
+    expect(allowedToolProblem('Bash(xcrun *)', dir)).toBe('xcrun may be pre-approved only as `xcrun devicectl`')
+  })
+
+  it.each([
+    'Bash(py*)', 'Bash(curl*)', 'Bash(*sh -c *)', 'Bash(NODE *)', 'Bash(Curl *)', 'Bash(node.exe *)', 'Bash(FOO=1 bash *)',
+    'Bash("bash" *)', "Bash('node' *)", 'Bash(. *)'
+  ])('rejects the command name in %s', (entry) => {
+    expect(allowedToolProblem(entry, dir)).toMatch(/^(the command must be a plain lowercase name|it pre-approves every command)/)
+  })
+
+  it.each(['Bash(grep a; curl x)', 'Bash(cat * > out)', 'Bash(jq * | sh)', 'Bash(grep `x`)', 'Bash(head && rm *)'])('rejects the shell operator in %s', (entry) => {
+    expect(allowedToolProblem(entry, dir)).toBe('it holds a shell operator; pre-approve one command per entry')
   })
 })
 
@@ -641,5 +668,12 @@ describe('parsePlainFrontmatter', () => {
 
   it('reports missing frontmatter', () => {
     expect(parsePlainFrontmatter('# none')).toEqual({fields: null, problems: ['missing YAML frontmatter']})
+  })
+
+  it('reports a key that appears twice', () => {
+    expect(parsePlainFrontmatter('---\nname: x\nallowed-tools: Read\nallowed-tools: Bash\n---\n')).toEqual({
+      fields: {name: 'x', 'allowed-tools': 'Read'},
+      problems: ['frontmatter "allowed-tools" appears more than once']
+    })
   })
 })

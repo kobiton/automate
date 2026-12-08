@@ -26,7 +26,7 @@ vusb_platform() {
 find_vusb() {
   local platform="$1" self="$2" name=vusb d c
   if [ -n "${KOBITON_VUSB_BIN:-}" ]; then
-    printf '%s' "$KOBITON_VUSB_BIN"
+    if [ -f "$KOBITON_VUSB_BIN" ] && [ -x "$KOBITON_VUSB_BIN" ]; then printf '%s' "$KOBITON_VUSB_BIN"; fi
     return 0
   fi
   [ "$platform" = windows ] && name=vusb.exe
@@ -35,7 +35,8 @@ find_vusb() {
   while [ -n "$rest" ]; do
     d="${rest%%:*}"
     rest="${rest#*:}"
-    [ -n "$d" ] || continue
+    # Only absolute folders: a relative entry would resolve against the working directory.
+    case "$d" in "~/"*) d="$HOME/${d#\~/}" ;; /*) ;; *) continue ;; esac
     case "${d%/}" in "$HOME/.kobiton/bin"|"$self") continue ;; esac
     if [ -f "$d/$name" ] && [ -x "$d/$name" ]; then
       printf '%s' "$d/$name"

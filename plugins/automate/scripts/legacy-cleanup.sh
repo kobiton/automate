@@ -1,9 +1,11 @@
 #!/bin/bash
 # Removes what earlier versions of this plugin installed under ~/.kobiton: the
 # ~/.kobiton/bin/kobiton and ~/.kobiton/bin/vusb links to the plugin's
-# wrappers, and - only with --delete-caches - the CLI builds they downloaded
-# into ~/.kobiton/cli and ~/.kobiton/vusb. Credentials and sessions under
-# ~/.kobiton are never touched.
+# wrappers, and - only with --delete-caches - the builds they downloaded into
+# ~/.kobiton/cli/<version>/ and ~/.kobiton/vusb/<version>/ (and unfinished
+# .download.* folders). Anything else there - credentials, sessions, a skill's
+# .kobiton/vusb/<udid>/ artifacts when the workspace is the home folder - is
+# never touched.
 #
 # Usage (run by /automate:setup and /automate:doctor):
 #   bash <plugin-root>/scripts/legacy-cleanup.sh                  remove the old links; list the old caches
@@ -12,8 +14,8 @@
 # stdout, one line per item:
 #   removed=<path>               an old wrapper link, removed
 #   kept=<path> (<reason>)       found at an old path but not the plugin's, or in use; left in place
-#   cache=<dir> <size>           an old download cache, still on disk
-#   deleted=<dir>                an old download cache, deleted (--delete-caches)
+#   cache=<dir> <size>           old downloads in <dir>, still on disk
+#   deleted=<dir>                old downloads in <dir>, deleted (--delete-caches)
 #   nothing to clean up          when there was none of the above
 # exit 0 unless an argument is unknown.
 
@@ -57,17 +59,41 @@ done
 # The folder held only those two links.
 rmdir "$KDIR/bin" 2>/dev/null || true
 
+# old_downloads <dir> -> one line per folder an earlier version downloaded into <dir>
+old_downloads() {
+  local e
+  for e in "$1"/*/ "$1"/.download.*/; do
+    [ -d "$e" ] || continue
+    e="${e%/}"
+    case "${e##*/}" in [0-9]*.[0-9]*.[0-9]*|.download.*) printf '%s\n' "$e" ;; esac
+  done
+}
+
 for dir in "$KDIR/cli" "$KDIR/vusb"; do
-  [ -e "$dir" ] || [ -L "$dir" ] || continue
+  entries="$(old_downloads "$dir")"
+  [ -n "$entries" ] || continue
   FOUND=1
   if [ -z "$DELETE_CACHES" ]; then
-    size="$(du -sh "$dir" 2>/dev/null | awk '{print $1}')"
-    echo "cache=$dir ${size:-?}"
-  elif pgrep -f "$dir/" >/dev/null 2>&1; then
+    kb=0
+    while IFS= read -r e; do
+      k="$(du -sk "$e" 2>/dev/null | awk '{print $1}')"
+      kb=$((kb + ${k:-0}))
+    done <<< "$entries"
+    echo "cache=$dir $(awk -v k="$kb" 'BEGIN { if (k >= 1048576) printf "%.1fG", k / 1048576; else if (k >= 1024) printf "%.1fM", k / 1024; else printf "%dK", k }')"
+  elif command -v pgrep >/dev/null 2>&1 && pgrep -f "$dir/" >/dev/null 2>&1; then
     echo "kept=$dir (a running program was started from it; quit it and run this again)"
   else
-    rm -rf "$dir"
-    echo "deleted=$dir"
+    failed=""
+    while IFS= read -r e; do
+      rm -rf "$e" 2>/dev/null || failed=1
+    done <<< "$entries"
+    if [ -n "$failed" ]; then
+      echo "kept=$dir (some files could not be deleted; quit any program started from it and run this again)"
+    else
+      rm -f "$dir/.DS_Store"
+      rmdir "$dir" 2>/dev/null || true
+      echo "deleted=$dir"
+    fi
   fi
 done
 

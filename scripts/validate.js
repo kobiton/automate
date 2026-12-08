@@ -12,8 +12,17 @@ const CLAUDE_MANIFEST = `${CLAUDE_PLUGIN_DIR}/.claude-plugin/plugin.json`
 // Tools a skill or command may pre-approve besides narrow Bash(...) entries
 const ALLOWED_TOOLS = new Set(['Read', 'Glob', 'Grep', 'TaskStop'])
 
-// Commands a Bash(...) entry may not pre-approve: each runs arbitrary code, installs software, opens other programs
-// or reaches the network. A plugin shell script is pre-approved only as `bash ${CLAUDE_PLUGIN_ROOT}/<path>.sh`.
+// Commands a Bash(...) entry may pre-approve besides a plugin script: each reads, lists, waits, makes a folder or
+// drives a device through its debug bridge. The value is the one subcommand allowed, when the command needs one.
+const ALLOWED_COMMANDS = new Map([
+  ['adb', null], ['base64', null], ['cat', null], ['date', null], ['grep', null], ['head', null], ['idevice_id', null],
+  ['ideviceinfo', null], ['ideviceinstaller', null], ['idevicesyslog', null], ['jq', null], ['mkdir', null],
+  ['pgrep', null], ['sleep', null], ['tail', null], ['test', null], ['uname', null], ['xcrun', 'devicectl'],
+  ['xmllint', null]
+])
+
+// Commands named in the message when an entry pre-approves them: each runs arbitrary code, installs software, opens
+// other programs or reaches the network. A plugin shell script is pre-approved only as `bash ${CLAUDE_PLUGIN_ROOT}/<path>.sh`.
 const DENIED_COMMANDS = new Map(Object.entries({
   shell: ['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'csh', 'tcsh', 'pwsh', 'powershell', 'cmd', 'cmd.exe'],
   interpreter: ['node', 'nodejs', 'deno', 'bun', 'python', 'python2', 'python3', 'py', 'ruby', 'perl', 'php', 'lua', 'java', 'osascript', 'Rscript'],
@@ -24,7 +33,8 @@ const DENIED_COMMANDS = new Map(Object.entries({
   'network client': ['curl', 'wget', 'ssh', 'scp', 'sftp', 'rsync', 'nc', 'ncat', 'netcat', 'telnet', 'ftp']
 }).flatMap(([kind, names]) => names.map((name) => [name, kind])))
 
-const PLUGIN_SCRIPT = /^bash \$\{CLAUDE_PLUGIN_ROOT\}\/(\S+\.sh)( \*)?$/
+// A plugin script, optionally with fixed plain arguments (`run.sh app upload`), optionally ending in ` *`
+const PLUGIN_SCRIPT = /^bash \$\{CLAUDE_PLUGIN_ROOT\}\/(\S+\.sh)((?: -{0,2}[a-z0-9][a-z0-9-]*)*)( \*)?$/
 
 // Lines in shipped Markdown that install or download software; link to the install page or file instead
 const INSTALL_COMMANDS = [
@@ -73,8 +83,9 @@ export function allowedToolProblem(entry, rootDir) {
     if (path.includes('*') || path.split('/').includes('..')) return 'a plugin script path may not hold a wildcard or ..'
     return existsSync(join(rootDir, path)) ? null : `${path} does not exist`
   }
+  if (/[;&|`<>\n]|\$\(/.test(command)) return 'it holds a shell operator; pre-approve one command per entry'
   // `cmd:*` is the older prefix syntax for `cmd *`
-  const first = command.split(/[\s:]/)[0]
+  const [first, second] = command.split(/[\s:]+/)
   if (first === '' || first === '*') return 'it pre-approves every command'
   if (first.includes('/') || first.includes('\\') || first.startsWith('~') || first.startsWith('$')) {
     return 'it runs a file by path; pre-approve a plugin script as Bash(bash ${CLAUDE_PLUGIN_ROOT}/<path>.sh)'
@@ -82,9 +93,15 @@ export function allowedToolProblem(entry, rootDir) {
   const kind = DENIED_COMMANDS.get(first)
   if (kind) {
     return first === 'bash'
-      ? 'a shell may run only a plugin script, as Bash(bash ${CLAUDE_PLUGIN_ROOT}/<path>.sh) with an optional " *"'
+      ? 'a shell may run only a plugin script, as Bash(bash ${CLAUDE_PLUGIN_ROOT}/<path>.sh) with optional plain arguments and an optional " *"'
       : `${first} is ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind}`
   }
+  if (!/^[a-z][a-z0-9_-]*$/.test(first)) return 'the command must be a plain lowercase name, with no wildcard, quote, "=" or "."'
+  if (!ALLOWED_COMMANDS.has(first)) {
+    return `${first} is not one of the commands a skill may pre-approve (${[...ALLOWED_COMMANDS.keys()].join(', ')})`
+  }
+  const sub = ALLOWED_COMMANDS.get(first)
+  if (sub && second !== sub) return `${first} may be pre-approved only as \`${first} ${sub}\``
   return null
 }
 
@@ -95,6 +112,7 @@ export function parsePlainFrontmatter(content) {
   if (!match) return {fields: null, problems: ['missing YAML frontmatter']}
   const fields = {}
   const problems = []
+  const seen = new Set()
   for (const line of match[1].split('\n')) {
     const kv = /^([A-Za-z][\w-]*): (\S.*)$/.exec(line)
     if (!kv) {
@@ -102,6 +120,11 @@ export function parsePlainFrontmatter(content) {
       continue
     }
     const [, key, raw] = kv
+    if (seen.has(key)) {
+      problems.push(`frontmatter "${key}" appears more than once`)
+      continue
+    }
+    seen.add(key)
     let parsed
     try {
       parsed = load(line)?.[key]

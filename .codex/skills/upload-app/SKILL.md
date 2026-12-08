@@ -1,7 +1,7 @@
 ---
 name: upload-app
 description: Upload a local app build (.apk, .aab, .ipa, .app or .zip) to the Kobiton app repository and return the `kobiton-store:v<Version ID>` reference a session installs. Uses the kobiton CLI when it is installed and the Kobiton MCP upload tools otherwise, and waits until the build is parsed. Use when the user asks to upload an app or build to Kobiton, or when another Kobiton skill needs a local build in the app repository.
-allowed-tools: Read, Bash(bash <plugin-root>/skills/run-interactive-session/scripts/run.sh *)
+allowed-tools: Read, Bash(bash <plugin-root>/skills/run-interactive-session/scripts/run.sh --version), Bash(bash <plugin-root>/skills/run-interactive-session/scripts/run.sh app upload *)
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT

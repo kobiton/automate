@@ -79,7 +79,8 @@ Each skill file must have YAML frontmatter with `name` and `description`.
 Write every frontmatter line, in skills and commands, as a plain one-line `key: value`: no quotes, block scalars or lists.
 
 **`allowed-tools`** pre-approves only `Read`, `Glob`, `Grep`, `TaskStop` and narrow `Bash(...)` entries.
-Pre-approve a plugin script as `Bash(bash ${CLAUDE_PLUGIN_ROOT}/<path>.sh)`, optionally ending in ` *`.
+Pre-approve a plugin script as `Bash(bash ${CLAUDE_PLUGIN_ROOT}/<path>.sh)`, optionally with fixed plain arguments (`run.sh app upload`) and ending in ` *`.
+Any other `Bash(...)` entry names one command from `ALLOWED_COMMANDS` in `scripts/validate.js`, with no shell operator (`;`, `&`, `|`, `>`, `$(`).
 Never pre-approve a shell, an interpreter (`node`, `python`, `pwsh`, ...), a wrapper (`timeout`, `nohup`, ...), a package manager, a build tool, an opener (`open`, `xdg-open`), a network client (`curl`, ...), `Edit`, `Skill` or `Monitor`: Claude Code asks the user once for those calls.
 
 **Plugin scripts:** call them as `bash ${CLAUDE_PLUGIN_ROOT}/<path>.sh`. Claude Code fills in the variable, and `build:codex` rewrites it to `<plugin-root>` for Codex.
