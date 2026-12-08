@@ -1,0 +1,136 @@
+import {describe, it, expect, beforeEach, afterEach} from 'vitest'
+import {spawnSync} from 'node:child_process'
+import {resolve, join} from 'node:path'
+import {mkdtempSync, rmSync, existsSync, writeFileSync, mkdirSync, readFileSync, symlinkSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+
+const RUN = resolve(import.meta.dirname, 'run.sh')
+const PIN = readFileSync(resolve(import.meta.dirname, '..', 'CLI_VERSION'), 'utf8').trim()
+const INSTALL_PAGE = 'https://docs.kobiton.com/kobiton-cli/set-up-cli'
+const OLDER = '2601.1.0+master.0000000'
+const BASH = '/bin/bash'
+
+// A fake kobiton CLI: `--version` prints `kobiton <version>`; `session create --help`
+// lists --hide unless built without it; anything else prints its arguments and the
+// credentials the wrapper exported.
+function makeFakeCli(dir, version, {hide = true} = {}) {
+  mkdirSync(dir, {recursive: true})
+  const bin = join(dir, 'kobiton')
+  writeFileSync(bin, `#!/bin/bash
+if [ "\${1:-}" = "--version" ]; then echo "kobiton ${version}"; exit 0; fi
+if [ "\${1:-} \${2:-} \${3:-}" = "session create --help" ]; then echo "Usage: kobiton session create${hide ? ' [--hide]' : ''}"; exit 0; fi
+printf 'ARG:%s\\n' "$@"
+echo "USER=\${KOBITON_USER:-} KEY=\${KOBITON_API_KEY:-} PORTAL=\${KOBITON_PORTAL:-} TOOL=\${KOBITON_AI_TOOL_NAME:-}"
+`, {mode: 0o755})
+  return bin
+}
+
+let home, bin
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'run-sh-'))
+  bin = join(home, 'bin')
+  mkdirSync(join(home, '.kobiton'), {recursive: true})
+  writeFileSync(join(home, '.kobiton', '.credentials'),
+    '[default]\nKOBITON_USER = alice\nKOBITON_API_KEY = secret-key\nKOBITON_PORTAL = https://api.example.com\n')
+})
+afterEach(() => {
+  rmSync(home, {recursive: true, force: true})
+})
+
+// Only the sandbox's folders and the system basics: a kobiton on the test machine must not leak in.
+function run(args, extra = {}) {
+  const env = {HOME: home, PATH: `${bin}:/usr/bin:/bin`, CLAUDECODE: '1', ...extra}
+  const r = spawnSync(BASH, [RUN, ...args], {encoding: 'utf8', timeout: 20000, env})
+  return {code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? ''}
+}
+
+describe('run.sh', () => {
+  it('runs the kobiton on PATH with the profile credentials and the AI tool name', () => {
+    makeFakeCli(bin, PIN)
+    const r = run(['device', 'list'])
+    expect(r.code).toBe(0)
+    expect(r.stdout.split('\n').filter(Boolean)).toEqual([
+      'ARG:device', 'ARG:list',
+      'USER=alice KEY=secret-key PORTAL=https://api.example.com TOOL=Claude'
+    ])
+    expect(r.stderr).toBe('')
+    expect(existsSync(join(home, '.kobiton', 'cli'))).toBe(false)
+  })
+
+  it('falls back to ~/.local/bin when kobiton is not on PATH yet', () => {
+    makeFakeCli(join(home, '.local', 'bin'), PIN)
+    const r = run(['session', 'ping'])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain('ARG:ping')
+  })
+
+  it('skips the old ~/.kobiton/bin/kobiton link and reports the CLI missing', () => {
+    makeFakeCli(join(home, '.kobiton', 'bin'), PIN)
+    const r = run(['device', 'list'], {PATH: `${join(home, '.kobiton', 'bin')}:/usr/bin:/bin`})
+    expect(r.code).toBe(127)
+    expect(r.stderr).toContain('the kobiton CLI is not installed')
+    expect(r.stderr).toContain(INSTALL_PAGE)
+  })
+
+  it('exits 127 with the install page when no CLI is installed', () => {
+    const r = run(['device', 'list'])
+    expect(r.code).toBe(127)
+    expect(r.stderr).toContain(INSTALL_PAGE)
+    expect(r.stdout).toBe('')
+  })
+
+  it('warns once about a CLI older than the pin and still runs it', () => {
+    makeFakeCli(bin, OLDER)
+    const r = run(['device', 'list'])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain('ARG:list')
+    expect(r.stderr.trim().split('\n')).toHaveLength(1)
+    expect(r.stderr).toContain(`Warning: kobiton CLI ${OLDER} is older than ${PIN}`)
+    expect(r.stderr).toContain(INSTALL_PAGE)
+  })
+
+  it('stays quiet about a CLI newer than the pin', () => {
+    makeFakeCli(bin, '9999.1.0+master.0000000')
+    const r = run(['device', 'list'])
+    expect(r.stderr).toBe('')
+  })
+
+  it('uses KOBITON_CLI_BIN over PATH', () => {
+    makeFakeCli(bin, PIN)
+    const other = makeFakeCli(join(home, 'other'), '9999.1.0+master.0000000')
+    const r = run(['--version'], {KOBITON_CLI_BIN: other})
+    expect(r.stdout.trim()).toBe('kobiton 9999.1.0+master.0000000')
+  })
+
+  it('adds --hide to session create', () => {
+    makeFakeCli(bin, PIN)
+    const r = run(['-u', 'UDID1', 'session', 'create'])
+    expect(r.code).toBe(0)
+    expect(r.stdout.split('\n').filter((l) => l.startsWith('ARG:'))).toEqual(['ARG:-u', 'ARG:UDID1', 'ARG:session', 'ARG:create', 'ARG:--hide'])
+  })
+
+  it('refuses session create when the installed CLI does not know --hide', () => {
+    makeFakeCli(bin, PIN, {hide: false})
+    const r = run(['session', 'create'])
+    expect(r.code).toBe(1)
+    expect(r.stderr).toContain("refusing to run 'session create'")
+    expect(r.stderr).toContain(INSTALL_PAGE)
+    expect(r.stdout).toBe('')
+  })
+
+  it('reports a missing profile', () => {
+    makeFakeCli(bin, PIN)
+    const r = run(['device', 'list'], {KOBITON_PROFILE: 'nope'})
+    expect(r.code).toBe(1)
+    expect(r.stderr).toContain('Profile [nope] not found')
+  })
+
+  it('stops instead of looping when a kobiton on PATH leads back to the wrapper', () => {
+    const loopDir = join(home, 'loop')
+    mkdirSync(loopDir)
+    symlinkSync(RUN, join(loopDir, 'kobiton'))
+    const r = run(['device', 'list'], {PATH: `${loopDir}:/usr/bin:/bin`})
+    expect(r.code).toBe(127)
+    expect(r.stderr).toContain("runs this plugin's wrapper again")
+  })
+})

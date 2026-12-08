@@ -1,6 +1,6 @@
 # virtualUSB client reference
 
-Everything here was captured from client build `2609.111336.0+master.a033b54` (the pin in `VUSB_VERSION`). Always call the client through the wrapper `~/.kobiton/bin/vusb` by absolute path — `~/.kobiton/bin` is not on `PATH` and must not be added to it.
+Everything here was captured from client build `2609.111336.0+master.a033b54` (the pin in `VUSB_VERSION`). Always call the client through the plugin's wrapper, written `$VUSB` here as in SKILL.md (§ How It Works gives the full command).
 
 ## Command surface
 
@@ -15,10 +15,10 @@ vusb clear-pairing             # forgets stored device pairing records
 vusb export-logs [--out <dir>] [--days <n>]
 ```
 
-- `connect` does not return while the device is attached: it prints "The device will remain connected while this process is running. Send SIGINT (Ctrl+C) or SIGTERM to release the device and exit." Run it in the background (`nohup … &`); `disconnect --udid` (or ending the process) releases the device.
+- `connect` does not return while the device is attached: it prints "The device will remain connected while this process is running. Send SIGINT (Ctrl+C) or SIGTERM to release the device and exit." Run it in the background (Claude Code: `run_in_background: true`; elsewhere `nohup … &`); `disconnect --udid` (or ending the process) releases the device.
 - `--udid` is required on `connect` and `disconnect`; omitting it prints `error: The following required arguments were not provided:` and the usage.
 - `vusb <subcommand> --help` prints that subcommand's options. `vusb login --help` passes through the wrapper untouched (no credential injection).
-- Sign-in is API-key only. Through the wrapper, plain `~/.kobiton/bin/vusb login` is enough: it reads the active profile (`$KOBITON_PROFILE`, default `default`) of `~/.kobiton/.credentials` and injects `--apibaseurl`, `--username`, `--apikey`. Pass `--apikey` yourself to bypass the injection. The key never appears in the transcript.
+- Sign-in is API-key only. Through the wrapper, plain `$VUSB login` is enough: it reads the active profile (`$KOBITON_PROFILE`, default `default`) of `~/.kobiton/.credentials` and injects `--apibaseurl`, `--username`, `--apikey`. Pass `--apikey` yourself to bypass the injection. The key never appears in the transcript.
 - `connect` does the device booking itself: never call the `reserveDevice` MCP tool before it (the connect would then be refused as already retained), and never `terminateReservation` after — `disconnect --udid` is the release.
 - First `connect` on macOS (and after every version bump) installs the client's background daemon through an **administrator dialog in the GUI session**. Approve it once; it cannot be answered over SSH.
 
@@ -40,19 +40,25 @@ Decision rule for Step 7 / Step 9 of the skill: **connected** ⇔ the picked UDI
 
 ## Preflight `key=value` contract
 
-`bash <plugin-root>/skills/debug-device-over-vusb/scripts/vusb-preflight.sh` prints, on stdout and in this order:
+The Step 1 preflight (`scripts/vusb-preflight.sh`) prints, on stdout and in this order:
 
 | Key | Value |
 |---|---|
 | `platform=` | `darwin` \| `windows` \| `linux` \| `unknown` |
-| `pin=` | the version in `VUSB_VERSION` |
-| `installed=` | the `--version` token of the client that will be used, or empty |
-| `latest=` | only when the pinned folder is no longer published: the current version on the download host |
-| `vusb=` | absolute path of the client in use (cache bundle binary, `/Applications/virtualUSB.app/Contents/MacOS/vusb`, or `C:\Program Files\virtualUSB\vusb.exe` as `/c/Program Files/virtualUSB/vusb.exe`), or empty |
-| `outcome=` | last line: `no action needed` \| `installed` \| `updated` \| `handed off to human` \| `redirected (limitation)` |
+| `pin=` | the version in `VUSB_VERSION`: the oldest client build this plugin release supports |
+| `installed=` | the `--version` token of the installed client, or empty |
+| `vusb=` | absolute path of the installed client (Windows paths as `/c/Program Files/virtualUSB/vusb.exe`), or empty |
+| `outcome=` | last line: `no action needed` \| `handed off to human` \| `redirected (limitation)` |
 
-Exit codes: `0` for every outcome above, including offline or a pruned pin (with or without a cache). `1` only for a checksum mismatch (`checksum mismatch for <artifact> (<version>) - download discarded, existing cache untouched.`), an unfetchable `.sha256` (`could not fetch checksum for <version> (HTTP <code>) - refusing unverified install.`), no sha256 tool, or an unpack failure — then no `outcome=` line is printed and stderr carries the reason. Human-readable messages (hand-off steps, warnings) always go to stderr.
+Exit codes: `0` for every outcome above. `1` only when the plugin's `VUSB_VERSION` file is missing - then no `outcome=` line is printed and stderr carries the reason. Human-readable messages (install steps, warnings) always go to stderr. The preflight never downloads or installs anything.
 
-Cache layout: `~/.kobiton/vusb/<version>/virtualUSB.app` (macOS, whole bundle) or `~/.kobiton/vusb/<version>/windows.msi` (Windows, verified installer for the human to run). Downloads come from `${KOBITON_VUSB_BASE_URL:-https://public.kobiton.download/virtualusb}/<version>/<artifact>` plus `<artifact>.sha256` — the checksum comes from the same host, so the override is a trust decision: point it only at a mirror you trust (or a local test server); `latest/` is only ever consulted with a HEAD request to name the current version, never to install from.
+| Situation | `outcome=` | stderr |
+|---|---|---|
+| Client installed, at or newer than the pin | `no action needed` | nothing |
+| Client older than the pin | `no action needed` | one line naming the update page |
+| No client | `handed off to human` | the [install page](https://docs.kobiton.com/debugging/set-up-virtualusb); on Windows also the `setup-adb` steps; on macOS a note when a daemon from another install is running |
+| Windows client found, adb not set up for it | `handed off to human` | the `setup-adb` steps for an administrator terminal |
+| A virtualUSB daemon (dcb) from another install is running (macOS) | `handed off to human` | which install to quit or remove |
+| Host OS virtualUSB does not support | `redirected (limitation)` | where to go instead |
 
-Wrapper resolution order (`~/.kobiton/bin/vusb` → `scripts/vusb.sh`): macOS `~/.kobiton/vusb/<pin>/…/vusb` → `/Applications/virtualUSB.app/…/vusb` if its token equals the pin → newest cached bundle with a `Warning: pinned virtualUSB version … is not cached` on stderr → error (exit 1) pointing at the preflight. Windows: `C:\Program Files\virtualUSB\vusb.exe` or the same error.
+Wrapper resolution order (`scripts/vusb.sh`): the first `vusb` on `PATH` (`vusb.exe` on Windows), skipping `~/.kobiton/bin` and the wrapper's own folder; else where the installer puts it - `/Applications/virtualUSB.app/Contents/MacOS/vusb` (macOS), `/opt/kobiton/bin/vusb` (Linux), `C:\Program Files\virtualUSB\vusb.exe` (Windows). None → exit 127 with the install page. Older than the pin → `Warning: virtualUSB <v> is older than <pin> …` on stderr, then the command runs.

@@ -1,5 +1,51 @@
 # Changelog
 
+## 1.19.0 - 2026-12-08
+
+### Changed: you install the kobiton CLI and the virtualUSB client; the plugin downloads nothing
+
+The plugin no longer downloads, caches or installs a program.
+Install the kobiton CLI from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli) for `run-interactive-session` (and, optionally, `upload-app`), and the virtualUSB client from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb) for `debug-device-over-vusb`.
+The skills run the first `kobiton` on `PATH` (else `~/.local/bin/kobiton`) and the first `vusb` on `PATH` (else where its installer puts it).
+When a program is missing, the skill stops and names its install page; a build older than the oldest one the plugin supports still runs, after one warning line that names the update page.
+`debug-device-over-vusb` now runs on Linux hosts too.
+
+### Removed: the SessionStart hook, `install-cli.sh` and the `~/.kobiton/bin` links
+
+No host runs a plugin hook any more.
+`/automate:setup` and `/automate:doctor` remove the `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/vusb` links that earlier versions created, and offer to delete the downloads those versions left in `~/.kobiton/cli/` and `~/.kobiton/vusb/`; they delete them only when you agree.
+
+### Changed: `/automate:doctor` checks offline
+
+Doctor runs five read-only checks without network access: the kobiton CLI (installed, and not older than the oldest supported build), the credentials file, the active profile, required fields, and the virtualUSB client (skipped when it isn't installed).
+It no longer compares against the newest published CLI build, and it ends with `Summary: <n>/5 checks passed.`
+
+### Changed: Claude Code installs the `plugins/automate/` folder
+
+The Claude Code marketplace entry now points at `plugins/automate/`, which holds only what the plugin runs: the skills, the commands, their scripts, `.mcp.json` and `LICENSE`.
+It has no `package.json`, so installing the plugin runs no npm install.
+The bundled Node scripts need Node.js 22.12+ (or 20.19+).
+The manifest now carries the privacy policy link.
+
+### Changed: skills pre-approve fewer tools
+
+Each skill and command pre-approves only `Read`, `TaskStop`, its own plugin scripts and a few narrow commands.
+Claude Code now asks you once before other calls, such as `node`, `curl`, `open`, a script by path, or one skill handing off to another.
+
+### Changed: no install commands in the docs
+
+The README, `AGENTS.md` and the skills link to install pages and to files on GitHub instead of showing `curl` downloads or global npm installs.
+
+### Changed: capability rendering without a template engine
+
+`run-automation-suite` renders Appium capabilities without `ejs`, so the plugin has no runtime dependencies.
+Values are written exactly as given; the old template HTML-escaped characters such as `&` and `<` in session names and descriptions.
+
+### Upgrade note
+
+Install the kobiton CLI and, if you use `debug-device-over-vusb`, the virtualUSB client from the pages above, then run `/automate:setup` or `/automate:doctor` once to remove the old links.
+Your credentials file keeps working.
+
 ## 1.18.0 - 2026-11-30
 
 ### Changed: tool results trimmed to what agents use

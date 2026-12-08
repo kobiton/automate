@@ -1,37 +1,12 @@
 ---
 name: drive-automation-session
-description: >-
-  Drive an already-reserved Kobiton device from a natural-language intent.
-  Opens an automation Appium session directly against the Kobiton WebDriver
-  hub, runs an observe-decide-act loop with one action per turn, pauses
-  to ask the user when stuck (same-action repetition, screen unchanged, or
-  model self-declared blocker), and returns the session id. Use when the
-  user says "drive the device to X", describes a flow they want exercised
-  on a reserved device, or asks to "automate this intent on Kobiton".
-  Complements run-interactive-session (which uses the CLI session type) by
-  using the automation session type so the resulting session is consumable
-  by saveTestCase and the existing test-run authoring flow.
-allowed-tools: >-
-  Read, Edit, Skill,
-  Bash(node:*),
-  Bash(bash:*), Bash(pwsh:*),
-  Bash(mkdir:*), Bash(mv:*), Bash(date:*), Bash(echo:*), Bash(printf:*),
-  Bash(jq:*),
-  Bash(open:*), Bash(xdg-open:*)
+description: Drive an already-reserved Kobiton device from a natural-language intent. Opens an automation Appium session directly against the Kobiton WebDriver hub, runs an observe-decide-act loop with one action per turn, pauses to ask the user when stuck (same-action repetition, screen unchanged, or model self-declared blocker), and returns the session id. Use when the user says "drive the device to X", describes a flow they want exercised on a reserved device, or asks to "automate this intent on Kobiton". Complements run-interactive-session (which uses the CLI session type) by using the automation session type so the resulting session is consumable by saveTestCase and the existing test-run authoring flow.
+allowed-tools: Read, Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite/scripts/chromeless-launcher.sh *), Bash(mkdir -p .kobiton/*), Bash(date +%s), Bash(jq *)
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
-compatibility: >-
-  Cross-platform — talks WebDriver HTTP directly via Node's built-in
-  node:https; no platform-specific binary dependency. Requires Node.js
-  >= 18, a persistent local filesystem (the observe-decide-act loop
-  passes state through local turn files), and ~/.kobiton/.credentials
-  written by /automate:setup — scripts/appium.js reads that file
-  directly and never calls the MCP getCredential tool, so it is
-  required, not a fallback. An authenticated Kobiton MCP connection is
-  additionally useful for device selection. Uploads a local build with the
-  upload-app skill (same plugin).
-tags: [mobile, testing, appium, natural-language, intent, automation, kobiton]
+compatibility: Cross-platform - talks WebDriver HTTP directly via Node's built-in node:https; no platform-specific binary dependency. Requires Node.js 22.12+ (or 20.19+), a persistent local filesystem (the observe-decide-act loop passes state through local turn files), and ~/.kobiton/.credentials written by /automate:setup - scripts/appium.js reads that file directly and never calls the MCP getCredential tool, so it is required, not a fallback. An authenticated Kobiton MCP connection is additionally useful for device selection. Uploads a local build with the upload-app skill (same plugin).
+tags: mobile, testing, appium, natural-language, intent, automation, kobiton
 ---
 
 # Drive from Intent
@@ -54,12 +29,12 @@ This skill complements — and does NOT replace — `run-interactive-session`. T
 
 | Skill | Session type | Best for |
 |-------|--------------|----------|
-| `run-interactive-session` | CLI session (`~/.kobiton/bin/kobiton`) | Human-driven exploration, ad-hoc inspection |
+| `run-interactive-session` | CLI session (the kobiton CLI) | Human-driven exploration, ad-hoc inspection |
 | `drive-automation-session` | Automation session (direct Appium HTTP) | AI-driven flows, saveable as a test case |
 
 ## Prerequisites
 
-**Runs on any OS, but needs two things from the host:** a persistent local filesystem — the observe-decide-act loop passes state between turns through the timestamped artifact files under `.kobiton/sessions/<session-id>/`, so that file handoff *is* the loop — and `~/.kobiton/.credentials`, which `scripts/appium.js` reads directly (see below). A host with a filesystem but no way to run `/automate:setup` still can't finish; route those users to `create-test-run`. Node.js 18+; no native binary (`scripts/appium.js` uses `node:https`). See the Skill compatibility matrix in `CLAUDE.md`.
+**Runs on any OS, but needs two things from the host:** a persistent local filesystem — the observe-decide-act loop passes state between turns through the timestamped artifact files under `.kobiton/sessions/<session-id>/`, so that file handoff *is* the loop — and `~/.kobiton/.credentials`, which `scripts/appium.js` reads directly (see below). A host with a filesystem but no way to run `/automate:setup` still can't finish; route those users to `create-test-run`. Node.js 22.12+ (or 20.19+); no native binary (`scripts/appium.js` uses `node:https`). `${CLAUDE_PLUGIN_ROOT}` is the folder this plugin is installed in: this file is `${CLAUDE_PLUGIN_ROOT}/skills/drive-automation-session/SKILL.md`. See the Skill compatibility matrix in `CLAUDE.md`.
 
 - **Credentials available.** `scripts/appium.js` reads `~/.kobiton/.credentials` (written by `/automate:setup`) directly on every invocation and stops with `no-credentials` if it's missing — this file is **required**, not a fallback, and the script never calls the MCP `getCredential` tool. Reading it directly is deliberate: credentials never pass through argv, env, or the host transcript.
 - **A device.** Either the user provides one (UDID, deviceName, platformVersion) or the skill helps pick + reserve one (see Step 0 below).
@@ -134,14 +109,11 @@ fi
 Reuse `run-automation-suite`'s renderer. The `--newCommandTimeout 1800` flag is the key piece for this skill.
 
 ```bash
-SKILL_DIR=$(dirname "$0")   # this skill's directory
-RENDER=$(realpath "$SKILL_DIR/../run-automation-suite/scripts/render-capabilities.js")
-
 # Unique temp file — two concurrent sessions (two terminals / conversations)
 # must not clobber each other's rendered caps before Step 3 reads them.
 CAPS_TMP=$(mktemp "${TMPDIR:-/tmp}/drive-automation-session-caps.XXXXXX.json")
 
-node "$RENDER" \
+node "${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite/scripts/render-capabilities.js" \
   --platformName "$PLATFORM_NAME" \
   --udid "$UDID" \
   --deviceName "$DEVICE_NAME" \
@@ -159,7 +131,7 @@ node "$RENDER" \
 ### 3. Create the session
 
 ```bash
-SESSION_ID=$(node "$SKILL_DIR/scripts/appium.js" \
+SESSION_ID=$(node "${CLAUDE_PLUGIN_ROOT}/skills/drive-automation-session/scripts/appium.js" \
   --method POST --url /session \
   --req-body "@$CAPS_TMP" \
   | jq -r '.value.sessionId // .sessionId')
@@ -176,7 +148,7 @@ cleanup() {
   # records state=COMPLETE. appium.js already treats 404 as idempotent success
   # (the session was already gone). appium.js always exits 0 by policy, so we
   # check stderr instead of $? to detect a real failure.
-  delete_err=$(node "$SKILL_DIR/scripts/appium.js" \
+  delete_err=$(node "${CLAUDE_PLUGIN_ROOT}/skills/drive-automation-session/scripts/appium.js" \
     --method DELETE --url "/session/$SESSION_ID" 2>&1 >/dev/null)
   if [ -z "$delete_err" ]; then
     printf '%s session=%s end-via-trap status=COMPLETE\n' "$(date -u +%FT%TZ)" "$SESSION_ID" >> "$SESSION_DIR/session.log"
@@ -220,9 +192,9 @@ Invoke per host OS. **Run in the background** (Claude Code: `Bash` tool with `ru
 
 | OS | Command |
 |----|---------|
-| macOS | `bash $SKILL_DIR/../run-automation-suite/scripts/chromeless-launcher.sh --url "$LIVE_VIEW_URL" --width <W> --height <H>` |
-| Windows | `pwsh $SKILL_DIR/../run-automation-suite/scripts/chromeless-launcher-windows.ps1 -Url "$LIVE_VIEW_URL" -Width <W> -Height <H>` |
-| Linux | `bash $SKILL_DIR/../run-automation-suite/scripts/chromeless-launcher.sh --url "$LIVE_VIEW_URL" --width <W> --height <H>` (launch-only on Linux — no auto-resize) |
+| macOS | `bash ${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "$LIVE_VIEW_URL" --width <W> --height <H>` |
+| Windows | `pwsh ${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite/scripts/chromeless-launcher-windows.ps1 -Url "$LIVE_VIEW_URL" -Width <W> -Height <H>` |
+| Linux | `bash ${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "$LIVE_VIEW_URL" --width <W> --height <H>` (launch-only on Linux — no auto-resize) |
 
 **Launcher exit codes** (surface in the background-task completion event):
 
@@ -266,7 +238,7 @@ The script always exits 0; a call failed when it printed to stderr (it also wrot
 #   --xml-only captures the source but no screenshot; --png-only captures the
 #   screenshot but no source (no XML files); --full writes the unfiltered
 #   tree to source-<ts>.xml (stripped webview DOM, raw native tree).
-node "$SKILL_DIR/scripts/appium.js" screen \
+node "${CLAUDE_PLUGIN_ROOT}/skills/drive-automation-session/scripts/appium.js" screen \
   --session-id "$SESSION_ID" --session-dir "$SESSION_DIR"
 # Stdout: {"ts":T,"source":"source-T.xml","fullSource":"source-T.full.xml",
 #          "screenshot":"screenshot-T.png","hash":"<sha256>","mode":"lean",
@@ -281,7 +253,7 @@ node "$SKILL_DIR/scripts/appium.js" screen \
 #   failure stdout is empty and stderr carries the raw Appium body, or
 #   {error, message} for usage errors. The same content is saved as
 #   request-<ts>.json + response-<ts>.json or error-<ts>.json.
-node "$SKILL_DIR/scripts/appium.js" <YOUR-ARGV> --session-dir "$SESSION_DIR"
+node "${CLAUDE_PLUGIN_ROOT}/skills/drive-automation-session/scripts/appium.js" <YOUR-ARGV> --session-dir "$SESSION_DIR"
 # Examples of <YOUR-ARGV>:
 #   --method POST --url /session/$SESSION_ID/element --req-body '{"using":"xpath","value":"//Button"}'
 #   actions --session-id $SESSION_ID --type swipe --from-x 540 --from-y 1800 --to-x 540 --to-y 600
@@ -289,7 +261,7 @@ node "$SKILL_DIR/scripts/appium.js" <YOUR-ARGV> --session-dir "$SESSION_DIR"
 #   --method POST --url /session/$SESSION_ID/element/$EL_ID/clear --req-body '{}'
 
 # Branch C: end the cycle. Writes control-<ts>.json; stdout {"ts":T,"control":"DONE","reason":"..."}.
-node "$SKILL_DIR/scripts/appium.js" control \
+node "${CLAUDE_PLUGIN_ROOT}/skills/drive-automation-session/scripts/appium.js" control \
   --done --reason "Settings reached and Bluetooth toggled" \
   --session-dir "$SESSION_DIR"
 # OR --blocked --reason "Two modals stacked; cannot dismiss"

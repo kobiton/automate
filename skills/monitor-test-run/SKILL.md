@@ -1,42 +1,12 @@
 ---
 name: monitor-test-run
-description: >-
-  Watch a running Kobiton test run and narrate it to the user: read the org's
-  live-remediation flag up front, poll the run until every execution is
-  terminal, surface the live-remediation URL the moment an execution is blocked,
-  and give a correct post-mortem so a COMPLETED-with-BLOCKER_ENCOUNTERED
-  execution is never reported as passed. Quiet on passes, loud on blockers and
-  the final summary; suite runs are grouped by test case. When live remediation
-  is enabled, it asks up front whether to auto-open the live-remediation browser
-  window when a blocker hits. Use when the user asks to "watch", "monitor",
-  "track", or "follow" a test run, or as the natural follow-up right after
-  createTestRun returns a testRunId. The watch runs a bundled poller that emits
-  only on real state changes (no per-poll chatter); uses getOrgSettings up front
-  and terminateTestRun on request, plus the shared chromeless launcher — it does
-  not drive or resolve the blocker itself.
-allowed-tools: >-
-  Read,
-  Monitor, TaskStop,
-  Bash(node:*),
-  Bash(bash:*), Bash(pwsh:*),
-  Bash(open:*), Bash(xdg-open:*)
+description: Watch a running Kobiton test run and narrate it to the user. Reads the org's live-remediation flag up front, polls the run until every execution is terminal, surfaces the live-remediation URL the moment an execution is blocked, and gives a correct post-mortem so a COMPLETED-with-BLOCKER_ENCOUNTERED execution is never reported as passed. Quiet on passes, loud on blockers and the final summary; suite runs are grouped by test case. When live remediation is enabled, it asks up front whether to auto-open the live-remediation browser window when a blocker hits. Use when the user asks to "watch", "monitor", "track", or "follow" a test run, or as the natural follow-up right after createTestRun returns a testRunId. The watch runs a bundled poller that emits only on real state changes (no per-poll chatter); uses getOrgSettings up front and terminateTestRun on request, plus the shared chromeless launcher - it does not drive or resolve the blocker itself.
+allowed-tools: Read, TaskStop, Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite/scripts/chromeless-launcher.sh *)
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
-compatibility: >-
-  Any OS, but requires a persistent local filesystem and ~/.kobiton/.credentials
-  (written by /automate:setup) — so it cannot run where the host offers only an
-  MCP connection. A host affordance that streams a background command's output
-  is strongly preferred; without one the skill falls back to a foreground loop.
-  The watch loop runs the bundled scripts/poll-test-run.js (Node 18+), which
-  reads those credentials, polls run state over REST, and emits only on change. Uses the Kobiton MCP tools getOrgSettings (up front) and
-  terminateTestRun (on request); requires an authenticated Kobiton MCP
-  connection, and getOrgSettings requires the automate plugin release that
-  ships it. The optional live-remediation window (Step 4a) reuses
-  run-automation-suite's chromeless-launcher scripts (Chrome; resize on
-  macOS/Windows, launch-only on Linux) — if Chrome is absent the skill falls
-  back to printing the URL.
-tags: [testing, test-run, monitoring, live-remediation, blocker, kobiton]
+compatibility: Any OS, but requires a persistent local filesystem and ~/.kobiton/.credentials (written by /automate:setup) - so it cannot run where the host offers only an MCP connection. A host affordance that streams a background command's output is strongly preferred; without one the skill falls back to a foreground loop. The watch loop runs the bundled scripts/poll-test-run.js (Node 22.12+ or 20.19+), which reads those credentials, polls run state over REST, and emits only on change. Uses the Kobiton MCP tools getOrgSettings (up front) and terminateTestRun (on request); requires an authenticated Kobiton MCP connection, and getOrgSettings requires the automate plugin release that ships it. The optional live-remediation window (Step 4a) reuses run-automation-suite's chromeless-launcher scripts (Chrome; resize on macOS/Windows, launch-only on Linux) - if Chrome is absent the skill falls back to printing the URL.
+tags: testing, test-run, monitoring, live-remediation, blocker, kobiton
 ---
 
 ## Overview
@@ -68,7 +38,7 @@ summary), not a value returned to a caller. It changes nothing server-side excep
 
 ## Prerequisites
 
-**Runs on any OS, but needs a local filesystem, Node.js 18+, and `~/.kobiton/.credentials`** — the watch
+**Runs on any OS, but needs a local filesystem, Node.js 22.12+ (or 20.19+), and `~/.kobiton/.credentials`** — the watch
 is a bundled Node poller that reads that file. Where you can't run a local command at all, tell the user
 to follow the run in the portal instead. A **streamed-output affordance is strongly preferred but not
 required**: Claude Code uses the `Monitor` tool, other hosts substitute their own streamed shell / watch /
@@ -169,10 +139,10 @@ The bundled poller emits a line **only when an execution's state actually change
 run is done:
 
 ```
-node $SKILL_DIR/scripts/poll-test-run.js --run-id <testRunId>
+node ${CLAUDE_PLUGIN_ROOT}/skills/monitor-test-run/scripts/poll-test-run.js --run-id <testRunId>
 ```
 
-(`$SKILL_DIR` is this skill's directory. Optional: `--interval <sec>` base cadence (default 3),
+(`${CLAUDE_PLUGIN_ROOT}` is the folder this plugin is installed in: this file is `${CLAUDE_PLUGIN_ROOT}/skills/monitor-test-run/SKILL.md`. Optional: `--interval <sec>` base cadence (default 3),
 `--max-interval <sec>` backoff cap (default 30), `--max-errors <n>` consecutive-error give-up (default 5),
 `--waiting-heartbeat <sec>` blocked-heartbeat cadence (default 60, `0` disables).) The script reads run
 state via REST using `~/.kobiton/.credentials` (a background process can't call the MCP `getTestRun` tool
@@ -268,14 +238,13 @@ LIVE_REMEDIATION_URL="<portal>/devices/launch?id=<assigned_device_id>"
 ```
 
 Invoke per host OS, **in the background** (Claude Code: `Bash` tool with `run_in_background: true`; other
-hosts: append `&` and `disown`) so the launcher's resize-polling doesn't block the watch loop. `$SKILL_DIR`
-is this skill's directory.
+hosts: append `&` and `disown`) so the launcher's resize-polling doesn't block the watch loop.
 
 | OS | Command |
 |----|---------|
-| macOS | `bash $SKILL_DIR/../run-automation-suite/scripts/chromeless-launcher.sh --url "$LIVE_REMEDIATION_URL" --width 1400 --height 900` |
-| Windows | `pwsh $SKILL_DIR/../run-automation-suite/scripts/chromeless-launcher-windows.ps1 -Url "$LIVE_REMEDIATION_URL" -Width 1400 -Height 900` |
-| Linux | `bash $SKILL_DIR/../run-automation-suite/scripts/chromeless-launcher.sh --url "$LIVE_REMEDIATION_URL" --width 1400 --height 900` (launch-only — no auto-resize) |
+| macOS | `bash ${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "$LIVE_REMEDIATION_URL" --width 1400 --height 900` |
+| Windows | `pwsh ${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite/scripts/chromeless-launcher-windows.ps1 -Url "$LIVE_REMEDIATION_URL" -Width 1400 -Height 900` |
+| Linux | `bash ${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "$LIVE_REMEDIATION_URL" --width 1400 --height 900` (launch-only — no auto-resize) |
 
 Launcher exit codes (surface in the background-task completion event): `0` = Chrome launched (resize may
 not have succeeded — informational); `2` = Chrome not found → fall back to telling the user to open the

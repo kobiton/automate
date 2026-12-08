@@ -12,10 +12,21 @@ Thanks for your interest in contributing! This guide covers how to get started.
 ## Development Setup
 
 You need:
-- Node.js 18+
-- pnpm 8+
+- Node.js 22.12+ (or 20.19+)
+- pnpm 9+ (`pnpm-lock.yaml` is the only lockfile)
 
-The repo has no build step. Tool schemas are YAML files in `tools/`, skills are Markdown files in `skills/`.
+Tool schemas are YAML files in `tools/`, skills are Markdown files in `skills/`, and the slash commands are in `commands/`.
+`pnpm run build` runs `build:tools && build:codex && build:claude && build:version`:
+
+- `build:tools` concatenates `tools/*.yaml` into `dist/tool-definitions.yaml` (gitignored).
+- `build:codex` regenerates `.codex/`, the plugin folder Codex CLI and Copilot CLI install.
+- `build:claude` regenerates `plugins/automate/`, the plugin folder Claude Code installs: the skills without their tests and fixtures, the Markdown commands, the scripts the commands run, `.mcp.json` and `LICENSE`. It has no `package.json`, so nothing is npm-installed, and its scripts need Node.js 22.12+ (or 20.19+).
+- `build:version` writes the `version` from `package.json` into every host manifest.
+
+Cursor and Gemini CLI read the repo root.
+`.codex/` and `plugins/automate/` are generated, so don't edit them by hand, except the hand-written `.codex/.codex-plugin/plugin.json`, `.codex/.mcp.json` and `plugins/automate/.claude-plugin/plugin.json` (the Claude Code manifest; the root `.claude-plugin/` holds only `marketplace.json`, whose plugin `source` is `./plugins/automate`).
+After editing `skills/`, `commands/*.md` or a script a command runs, run `pnpm run build:codex` and `pnpm run build:claude`; `pnpm run validate` fails while either folder is out of date.
+The plugin runs no hooks.
 
 ## Making Changes
 
@@ -65,6 +76,18 @@ Only create a new YAML file if the tool doesn't fit any existing group.
 ### Skill Conventions (`skills/*/SKILL.md`)
 
 Each skill file must have YAML frontmatter with `name` and `description`.
+Write every frontmatter line, in skills and commands, as a plain one-line `key: value`: no quotes, block scalars or lists.
+
+**`allowed-tools`** pre-approves only `Read`, `Glob`, `Grep`, `TaskStop` and narrow `Bash(...)` entries.
+Pre-approve a plugin script as `Bash(bash ${CLAUDE_PLUGIN_ROOT}/<path>.sh)`, optionally ending in ` *`.
+Never pre-approve a shell, an interpreter (`node`, `python`, `pwsh`, ...), a wrapper (`timeout`, `nohup`, ...), a package manager, a build tool, an opener (`open`, `xdg-open`), a network client (`curl`, ...), `Edit`, `Skill` or `Monitor`: Claude Code asks the user once for those calls.
+
+**Plugin scripts:** call them as `bash ${CLAUDE_PLUGIN_ROOT}/<path>.sh`. Claude Code fills in the variable, and `build:codex` rewrites it to `<plugin-root>` for Codex.
+
+**No install commands:** shipped Markdown (`skills/**/*.md`, `commands/*.md`, `AGENTS.md`, `README.md`) never shows a command that installs or downloads software: a download piped into a shell, a global npm install, a Homebrew or pip install, `curl -o` / `-O`, `wget`, or `irm ... | iex`.
+Link to the install page, or to the file on GitHub, instead.
+
+`pnpm run validate` checks the frontmatter, `allowed-tools` and install-command rules.
 
 **Structure:**
 - Numbered steps (`### 1. Step name`) — each step maps to one tool call or user decision
@@ -109,9 +132,11 @@ Each skill file must have YAML frontmatter with `name` and `description`.
 Before submitting, ensure both pass:
 
 ```bash
-pnpm run validate   # checks all YAML schemas, skill frontmatter, plugin manifests
+pnpm run validate   # checks all YAML schemas, skill and command frontmatter, plugin manifests, and that .codex/, plugins/automate/ and the manifest versions are up to date
 pnpm test           # runs unit tests
 ```
+
+`pnpm run validate` runs `scripts/validate.js`, then `sync-codex-artifacts.js --check`, `build-claude-plugin.js --check` and `sync-version.js --check`.
 
 ## Branch Naming
 
@@ -223,7 +248,7 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 Releases are managed by maintainers only. The process:
 
-1. Bump `version` in `package.json`, then run `pnpm run build:version` (it updates every manifest, including `server.json`)
+1. Bump `version` in `package.json`, then run `pnpm run build:version` (it updates every manifest, including `plugins/automate/.claude-plugin/plugin.json` and `server.json`)
 2. Add a new section to `CHANGELOG.md` following the existing format
 3. Commit: `chore: release vX.Y.Z`
 4. Tag: `git tag vX.Y.Z`

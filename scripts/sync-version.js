@@ -2,7 +2,7 @@
 // This script derives the version of every manifest listed below from package.json so there is exactly one number to bump.
 //
 // Source of truth: package.json `version`. Derived:
-//  - .claude-plugin/plugin.json        version
+//  - plugins/automate/.claude-plugin/plugin.json  version
 //  - .codex/.codex-plugin/plugin.json  version
 //  - .cursor-plugin/plugin.json        version
 //  - gemini-extension.json             version
@@ -22,7 +22,7 @@ const SOURCE = 'package.json'
 
 // Manifests whose top-level `version` field tracks the source.
 const SIMPLE_TARGETS = [
-  '.claude-plugin/plugin.json',
+  'plugins/automate/.claude-plugin/plugin.json',
   '.codex/.codex-plugin/plugin.json',
   '.cursor-plugin/plugin.json',
   'gemini-extension.json',

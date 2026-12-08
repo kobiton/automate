@@ -1,31 +1,12 @@
 ---
 name: run-automation-suite
-description: >-
-  Run local Appium test scripts against Kobiton devices. Guides through app
-  upload, device selection, capability parsing, and local execution. Use when
-  the user asks to run mobile tests, validate an APK or IPA on Kobiton
-  devices, or kick off an Appium suite from a local script directory.
-  Trigger with "run kobiton tests" or "execute appium on kobiton".
-allowed-tools: >-
-  Read, Edit, Skill,
-  Bash(node:*), Bash(npm:*), Bash(npx:*), Bash(yarn:*), Bash(pnpm:*),
-  Bash(python:*), Bash(python3:*), Bash(pytest:*),
-  Bash(java:*), Bash(mvn:*), Bash(gradle:*), Bash(./gradlew:*),
-  Bash(dotnet:*),
-  Bash(ruby:*), Bash(bundle:*), Bash(rspec:*),
-  Bash(open:*), Bash(xdg-open:*), Bash(sleep:*),
-  Bash(bash:*), Bash(pwsh:*), Bash(osascript:*)
+description: Run local Appium test scripts against Kobiton devices. Guides through app upload, device selection, capability parsing, and local execution. Use when the user asks to run mobile tests, validate an APK or IPA on Kobiton devices, or kick off an Appium suite from a local script directory. Trigger with "run kobiton tests" or "execute appium on kobiton".
+allowed-tools: Read, Bash(bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh *), Bash(sleep *)
 version: 1.0.2
 author: Kobiton Inc.
 license: MIT
-compatibility: >-
-  Any OS, but requires a persistent local filesystem — it runs the user's own
-  Appium script from a local directory, so it cannot work where the host
-  offers only an MCP connection. Requires Node.js >= 18, Appium 2.x, and whichever
-  language runtime the test script uses. Test scripts must use the Appium
-  WebDriver protocol. Uploads a new app build with the upload-app skill (same
-  plugin).
-tags: [mobile, testing, appium, automation, devices, kobiton]
+compatibility: Any OS, but requires a persistent local filesystem - it runs the user's own Appium script from a local directory, so it cannot work where the host offers only an MCP connection. Requires Node.js 22.12+ (or 20.19+) for the plugin's capability renderer, Appium 2.x, and whichever language runtime the test script uses. Test scripts must use the Appium WebDriver protocol. Uploads a new app build with the upload-app skill (same plugin).
+tags: mobile, testing, appium, automation, devices, kobiton
 ---
 
 # Run Automation Suite
@@ -39,6 +20,8 @@ Use this skill when the user asks to run mobile tests, validate an APK or IPA ac
 ## Prerequisites
 
 **Runs on any OS, but needs a persistent local filesystem** — its whole job is running the user's *local* Appium script, plus that script's own language runtime. Where the host can't provide those, route to `create-test-run` to execute a test case already saved in Kobiton instead. See the Skill compatibility matrix in `CLAUDE.md`.
+
+`<plugin-root>` is the folder this plugin is installed in: this file is `<plugin-root>/skills/run-automation-suite/SKILL.md`.
 
 Before invoking this skill, ensure:
 
@@ -110,7 +93,7 @@ Identify how the UDID is passed into the script (CLI argument, environment varia
 **Validate capabilities:** After parsing the script, run the render script to generate the correct capabilities for the selected device and app:
 
 ```
-node skills/run-automation-suite/scripts/render-capabilities.js \
+node "<plugin-root>/skills/run-automation-suite/scripts/render-capabilities.js" \
   --platformName <platform> \
   --udid <udid> \
   --deviceName "<deviceName>" \
@@ -219,9 +202,9 @@ Pick the right command for the host OS. **Run it in the background** (Claude Cod
 
 | OS | Command |
 |----|---------|
-| macOS | `bash skills/run-automation-suite/scripts/chromeless-launcher.sh --url "<url>" --width <W> --height <H>` |
-| Windows | `pwsh skills/run-automation-suite/scripts/chromeless-launcher-windows.ps1 -Url "<url>" -Width <W> -Height <H>` |
-| Linux | `bash skills/run-automation-suite/scripts/chromeless-launcher.sh --url "<url>" --width <W> --height <H>` (launch-only — no auto-resize on Linux) |
+| macOS | `bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "<url>" --width <W> --height <H>` |
+| Windows | `pwsh "<plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher-windows.ps1" -Url "<url>" -Width <W> -Height <H>` |
+| Linux | `bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "<url>" --width <W> --height <H>` (launch-only — no auto-resize on Linux) |
 
 `<W>` and `<H>` are the dimensions from the table above — substitute literally.
 

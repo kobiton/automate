@@ -1,11 +1,11 @@
 #!/bin/bash
 # Wrapper for the virtualUSB client used by the debug-device-over-vusb skill.
-# Usage: vusb [vusb args...]
-# Install: created by scripts/vusb-preflight.sh as ~/.kobiton/bin/vusb
-#          (symlink on macOS, bash exec-shim on Windows).
+# Usage: bash <plugin-root>/skills/debug-device-over-vusb/scripts/vusb.sh [vusb args...]
 #
 # What it does:
-#   1. Resolves the client binary by absolute path - never via PATH.
+#   1. Runs the vusb client the user installed (PATH, else the installer's own
+#      folder; see vusb-lib.sh). It never downloads or installs one: install
+#      it from https://docs.kobiton.com/debugging/set-up-virtualusb
 #   2. On `login` without an explicit --apikey, injects --apibaseurl,
 #      --username and --apikey from ~/.kobiton/.credentials so the API key
 #      never appears in the agent transcript.
@@ -13,7 +13,7 @@
 #      the exit code is the client's own. Note that `vusb status` exits 0 even
 #      when it fails; callers parse its output.
 #
-# Environment overrides (tests): KOBITON_VUSB_SYSTEM_APP, KOBITON_VUSB_PLATFORM_OVERRIDE.
+# Environment overrides (tests): see vusb-lib.sh.
 
 set -euo pipefail
 
@@ -31,73 +31,36 @@ SCRIPT_DIR="$(cd "$(dirname "$SOURCE")" && pwd)"
 SKILL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 PROJECT_ROOT="$SKILL_DIR/../.."
 
-# --- 1. Resolve the client binary ---
-# vusb-preflight.sh (skill Step 1) caches the build pinned in
-# $SKILL_DIR/VUSB_VERSION under ~/.kobiton/vusb/<version>/virtualUSB.app on
-# macOS; on Windows the human installs the .msi to Program Files. This wrapper
-# only resolves; it never downloads.
-CACHE_ROOT="$HOME/.kobiton/vusb"
-SYSTEM_APP="${KOBITON_VUSB_SYSTEM_APP:-/Applications/virtualUSB.app}"
-WIN_EXE="/c/Program Files/virtualUSB/vusb.exe"
+# shellcheck source=vusb-lib.sh
+. "$SCRIPT_DIR/vusb-lib.sh"
+
+# --- 1. Find the installed client ---
+# VUSB_VERSION is the oldest build this plugin release supports: an older one
+# still runs, after one line saying how to update.
+if [ -n "${KOBITON_VUSB_WRAPPER:-}" ]; then
+  echo "Error: a vusb on PATH runs this plugin's wrapper again instead of the virtualUSB client. Remove it, then install the client: $VUSB_INSTALL_PAGE" >&2
+  exit 127
+fi
+export KOBITON_VUSB_WRAPPER=1
+BINARY="$(find_vusb "$(vusb_platform)" "$SCRIPT_DIR")"
+if [ -z "$BINARY" ] || [ ! -x "$BINARY" ]; then
+  echo "Error: the virtualUSB client is not installed (no vusb on PATH). Install it: $VUSB_INSTALL_PAGE" >&2
+  exit 127
+fi
 PIN=""
 [ -f "$SKILL_DIR/VUSB_VERSION" ] && PIN="$(tr -d '[:space:]' < "$SKILL_DIR/VUSB_VERSION")"
-PREFLIGHT_HINT="Run the debug-device-over-vusb preflight: bash \"$SKILL_DIR/scripts/vusb-preflight.sh\""
-
-version_token() {
-  "$1" --version 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i == "virtualUSB") {print $(i + 1); exit}}' || true
-}
-
-BINARY=""
-case "${KOBITON_VUSB_PLATFORM_OVERRIDE:-$(uname -s)}" in
-  Darwin)
-    if [ -x "$SYSTEM_APP/Contents/MacOS/vusb" ]; then
-      # A system install wins at any version (the preflight never unpacks a second copy beside it).
-      BINARY="$SYSTEM_APP/Contents/MacOS/vusb"
-      SYSTEM_VERSION="$(version_token "$BINARY")"
-      if [ "$SYSTEM_VERSION" != "$PIN" ]; then
-        echo "Warning: using virtualUSB ${SYSTEM_VERSION:-(unknown version)} from $SYSTEM_APP; this plugin was validated with ${PIN:-unknown}. Run /automate:doctor for details." >&2
-      fi
-    elif [ -n "$PIN" ] && [ -x "$CACHE_ROOT/$PIN/virtualUSB.app/Contents/MacOS/vusb" ]; then
-      BINARY="$CACHE_ROOT/$PIN/virtualUSB.app/Contents/MacOS/vusb"
-    else
-      # Pinned build not cached (pruned upstream, offline, or the pin changed):
-      # use the newest cached bundle with a warning.
-      for d in "$CACHE_ROOT"/*/; do
-        c="${d}virtualUSB.app/Contents/MacOS/vusb"
-        [ -x "$c" ] || continue
-        if [ -z "$BINARY" ] || [ "$c" -nt "$BINARY" ]; then BINARY="$c"; fi
-      done
-      if [ -n "$BINARY" ]; then
-        echo "Warning: pinned virtualUSB version ${PIN:-unknown} is not cached; using $(basename "$(dirname "$(dirname "$(dirname "$(dirname "$BINARY")")")")") instead. Run /automate:doctor for details." >&2
-      fi
-    fi
-    if [ -z "$BINARY" ]; then
-      echo "Error: the virtualUSB client is not installed (no cached bundle under $CACHE_ROOT and no $SYSTEM_APP)." >&2
-      echo "$PREFLIGHT_HINT" >&2
-      exit 1
-    fi
-    ;;
-  MINGW*|MSYS*|CYGWIN*)
-    if [ -x "$WIN_EXE" ]; then
-      BINARY="$WIN_EXE"
-    else
-      echo "Error: the virtualUSB client is not installed (\"C:\\Program Files\\virtualUSB\\vusb.exe\" not found)." >&2
-      echo "$PREFLIGHT_HINT - it downloads the installer and prints the steps to run it." >&2
-      exit 1
-    fi
-    ;;
-  *)
-    echo "Error: the debug-device-over-vusb skill supports macOS and Windows hosts only." >&2
-    exit 1
-    ;;
-esac
+if [ -n "$PIN" ]; then
+  INSTALLED="$(version_token "$BINARY")"
+  if [ -n "$INSTALLED" ] && [ "$(version_relation "$INSTALLED" "$PIN")" = "older" ]; then
+    echo "Warning: virtualUSB $INSTALLED is older than $PIN, the oldest build this plugin supports. Update it: $VUSB_INSTALL_PAGE" >&2
+  fi
+fi
 
 # --- 2. `login`: inject credentials from ~/.kobiton/.credentials -------------
 # Only when the caller did not pass --apikey. Flags already present are kept.
 # The INI profile parser below is a COPY of the one in
-# run-interactive-session/scripts/run.sh §2 - each wrapper must stay standalone
-# through its own ~/.kobiton/bin symlink. Keep in lock-step with
-# run-interactive-session/scripts/run.sh §2.
+# run-interactive-session/scripts/run.sh §2 - each skill's scripts stay
+# standalone. Keep in lock-step with run-interactive-session/scripts/run.sh §2.
 if [ "${1:-}" = "login" ]; then
   HAS_KEY=""; HAS_USER=""; HAS_BASE=""
   for a in "$@"; do

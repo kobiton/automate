@@ -1,7 +1,9 @@
 #!/bin/bash
-# Wrapper that resolves binary, portal URL, and credentials automatically.
-# Usage: kobiton [kobiton-cli args...]
-# Install: ln -sf <plugin-path>/skills/run-interactive-session/scripts/run.sh ~/.kobiton/bin/kobiton
+# Runs the installed kobiton CLI with the user's Kobiton credentials and the
+# AI tool name in its environment, and enforces --hide on `session create`.
+# Usage: bash <plugin-root>/skills/run-interactive-session/scripts/run.sh [kobiton-cli args...]
+# It never downloads or installs the CLI: install it from
+# https://docs.kobiton.com/kobiton-cli/set-up-cli
 
 set -euo pipefail
 
@@ -19,34 +21,30 @@ SCRIPT_DIR="$(cd "$(dirname "$SOURCE")" && pwd)"
 SKILL_DIR="$SCRIPT_DIR/.."
 PROJECT_ROOT="$SKILL_DIR/../.."
 
-# --- 1. Resolve CLI binary from the version cache ---
-# install-cli.sh (SessionStart hook / /automate:setup) downloads the build
-# pinned in $SKILL_DIR/CLI_VERSION into ~/.kobiton/cli/<version>/. This
-# wrapper only resolves; it never downloads, so it stays fast and offline-safe.
-CACHE_ROOT="$HOME/.kobiton/cli"
-BIN_NAME="kobiton"
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) BIN_NAME="kobiton.exe" ;; esac
+# shellcheck source=cli-lib.sh
+. "$SCRIPT_DIR/cli-lib.sh"
+INSTALL_PAGE="$KOBITON_CLI_INSTALL_PAGE"
+
+# --- 1. Find the installed CLI (see cli-lib.sh for where it is looked up) ---
+# A kobiton on PATH that leads back here would exec this wrapper forever.
+if [ -n "${KOBITON_PLUGIN_WRAPPER:-}" ]; then
+  echo "Error: a kobiton on PATH runs this plugin's wrapper again instead of the kobiton CLI. Remove it, then install the CLI: $INSTALL_PAGE" >&2
+  exit 127
+fi
+export KOBITON_PLUGIN_WRAPPER=1
+BINARY="$(find_kobiton "$SCRIPT_DIR")"
+if [ -z "$BINARY" ] || [ ! -x "$BINARY" ]; then
+  echo "Error: the kobiton CLI is not installed (no kobiton on PATH or in ~/.local/bin). Install it: $INSTALL_PAGE" >&2
+  exit 127
+fi
+
+# CLI_VERSION is the oldest build this plugin release supports: an older one
+# still runs, after one line saying how to update.
 PIN=""
 [ -f "$SKILL_DIR/CLI_VERSION" ] && PIN="$(tr -d '[:space:]' < "$SKILL_DIR/CLI_VERSION")"
-BINARY=""
-if [ -n "$PIN" ] && [ -x "$CACHE_ROOT/$PIN/$BIN_NAME" ]; then
-  BINARY="$CACHE_ROOT/$PIN/$BIN_NAME"
-else
-  # Pinned build not cached (e.g. pruned upstream and install-cli.sh fell
-  # back, or the pin changed): use the newest cached build with a warning.
-  for d in "$CACHE_ROOT"/*/; do
-    c="${d}${BIN_NAME}"
-    [ -x "$c" ] || continue
-    if [ -z "$BINARY" ] || [ "$c" -nt "$BINARY" ]; then BINARY="$c"; fi
-  done
-  if [ -n "$BINARY" ]; then
-    echo "Warning: pinned CLI version ${PIN:-unknown} is not cached; using $(basename "$(dirname "$BINARY")") instead. Run /automate:doctor for details." >&2
-  fi
-fi
-if [ -z "$BINARY" ]; then
-  echo "Error: kobiton CLI is not installed (no cached build under ~/.kobiton/cli)." >&2
-  echo "Run /automate:setup, or re-open the session so the SessionStart hook installs it." >&2
-  exit 1
+INSTALLED="$(kobiton_version "$BINARY")"
+if is_older "$INSTALLED" "$PIN"; then
+  echo "Warning: kobiton CLI $INSTALLED is older than $PIN, the oldest build this plugin supports. Update it: $INSTALL_PAGE" >&2
 fi
 
 # --- 2. Load credentials from ~/.kobiton/.credentials (INI profile format) ---
@@ -125,10 +123,9 @@ fi
 # --- 5. KOB-52724: declare the AI workspace identity so kobiton-cli's
 #       resolve_ai_tool_name() includes it in the POST /v2/sessions body.
 #
-#       This wrapper lives at the stable path ~/.kobiton/bin/kobiton and
-#       can therefore be invoked by ANY AI workspace (Claude Code, Copilot
-#       CLI, Gemini CLI, Codex CLI, …), not just Claude Code. We MUST NOT
-#       hard-default to "Claude" or we mis-attribute every non-Claude
+#       Every host the plugin supports (Claude Code, Copilot CLI, Gemini
+#       CLI, Codex CLI, …) runs this wrapper, not just Claude Code. We MUST
+#       NOT hard-default to "Claude" or we mis-attribute every non-Claude
 #       caller's session.
 #
 #       Priority (mirrors kobiton-cli's resolve_ai_tool_name() in the k
@@ -155,9 +152,8 @@ fi
 #                ~/.copilot/installed-plugins → Copilot CLI
 #                ~/.gemini/extensions/...     → Gemini CLI
 #                ~/.codex/...                 → Codex CLI (path TBD)
-#            Each AI host installs the plugin under its own directory
-#            and re-points the `~/.kobiton/bin/kobiton` symlink, so
-#            $SCRIPT_DIR (symlink-resolved earlier in this script)
+#            Each AI host installs the plugin under its own directory,
+#            so $SCRIPT_DIR (symlink-resolved earlier in this script)
 #            reflects which install the caller went through. Rescues
 #            Gemini CLI today and is robust to future AI hosts that
 #            don't expose a clean subprocess env marker.
@@ -187,10 +183,10 @@ fi
 # Without --hide the CLI prints the session bearer token to stdout, and that
 # lands in the agent transcript. The skill docs mandate the flag, but the
 # guarantee must not depend on the agent remembering it (or dropping it while
-# recovering from an error), nor on which build step 1 resolved: --hide needs
-# build 2608.191335.0+, and the fallback path above can hand back an older
-# cached build. So: add --hide when absent, and refuse outright when the
-# resolved build does not know the flag - failing closed beats leaking.
+# recovering from an error), nor on which build step 1 found: --hide needs
+# build 2608.191335.0+, and an older installed build still runs. So: add
+# --hide when absent, and refuse outright when the installed build does not
+# know the flag - failing closed beats leaking.
 IS_CREATE=""
 prev=""
 for a in "$@"; do
@@ -201,8 +197,8 @@ if [ -n "$IS_CREATE" ]; then
   HAS_HIDE=""
   for a in "$@"; do [ "$a" = "--hide" ] && HAS_HIDE=1; done
   if ! "$BINARY" session create --help 2>/dev/null | grep -q -- '--hide'; then
-    echo "Error: refusing to run 'session create' - the resolved CLI build ($(basename "$(dirname "$BINARY")")) does not support --hide, so it would print the session bearer token." >&2
-    echo "Run /automate:setup (or re-open the session so the SessionStart hook downloads the pinned build), then retry." >&2
+    echo "Error: refusing to run 'session create' - the installed kobiton CLI (${INSTALLED:-unknown version}, $BINARY) does not support --hide, so it would print the session bearer token." >&2
+    echo "Update it ($INSTALL_PAGE), then retry." >&2
     exit 1
   fi
   [ -z "$HAS_HIDE" ] && set -- "$@" --hide

@@ -13,7 +13,8 @@ function setupFixture(root, version = '1.2.0') {
   writeJson(join(root, 'package.json'), {name: 'automate', version, type: 'module'})
 
   mkdirSync(join(root, '.claude-plugin'), {recursive: true})
-  writeJson(join(root, '.claude-plugin/plugin.json'), {name: 'automate', version})
+  mkdirSync(join(root, 'plugins/automate/.claude-plugin'), {recursive: true})
+  writeJson(join(root, 'plugins/automate/.claude-plugin/plugin.json'), {name: 'automate', version})
   writeJson(join(root, '.claude-plugin/marketplace.json'), {
     name: 'kobiton',
     metadata: {version: '1.0.0'},
@@ -58,7 +59,7 @@ describe('syncVersion', () => {
       const {errors} = syncVersion(dir)
       expect(errors).toEqual([])
 
-      expect(readJson(dir, '.claude-plugin/plugin.json').version).toBe('1.3.0')
+      expect(readJson(dir, 'plugins/automate/.claude-plugin/plugin.json').version).toBe('1.3.0')
       expect(readJson(dir, '.codex/.codex-plugin/plugin.json').version).toBe('1.3.0')
       expect(readJson(dir, '.cursor-plugin/plugin.json').version).toBe('1.3.0')
       expect(readJson(dir, 'gemini-extension.json').version).toBe('1.3.0')
@@ -80,12 +81,12 @@ describe('syncVersion', () => {
 
     it('is a no-op (no rewrite) when everything already matches', () => {
       setupFixture(dir, '1.2.0')
-      const before = readFileSync(join(dir, '.claude-plugin/plugin.json'), 'utf8')
+      const before = readFileSync(join(dir, 'plugins/automate/.claude-plugin/plugin.json'), 'utf8')
 
       const {errors, warnings} = syncVersion(dir)
       expect(errors).toEqual([])
       expect(warnings).toEqual([])
-      expect(readFileSync(join(dir, '.claude-plugin/plugin.json'), 'utf8')).toBe(before)
+      expect(readFileSync(join(dir, 'plugins/automate/.claude-plugin/plugin.json'), 'utf8')).toBe(before)
     })
 
     it('warns (does not error) when CHANGELOG top entry lags, and still syncs manifests', () => {

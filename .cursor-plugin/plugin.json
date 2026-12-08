@@ -1,7 +1,7 @@
 {
   "name": "automate",
   "displayName": "automate",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "description": "Connect to Kobiton mobile testing platform - manage devices, run automation suites, and view test results",
   "author": {
     "name": "Kobiton Inc.",
@@ -30,6 +30,5 @@
   ],
   "commands": "./commands/",
   "skills": "./skills/",
-  "hooks": "./.cursor/hooks/hooks.json",
   "mcpServers": "./.cursor/mcp.json"
 }
