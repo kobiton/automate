@@ -357,6 +357,7 @@ That's the full loop: device → session → test case → test run. Every skill
 | You have a test case or suite and want to kick off a test run from it | `create-test-run` |
 | A test run is already going and you want to watch it and catch blockers | `monitor-test-run` |
 | You want to debug your app on a real device attached to *your* machine — see it in `adb` / Xcode, install a local build, read logcat | `debug-device-over-vusb` |
+| You want to upload an app build to the Kobiton app repository | `upload-app` |
 
 Say it your way — your assistant routes by meaning, not keyword: "rerun / revisit / replay **a test case** on other devices" goes to `create-test-run`; "rerun **a session**" means saving it as a test case first (sessions aren't rerun directly); "replay **the recording**" just opens the session's artifacts, no new run. And if your prompt names a goal but not a method ("test the login screen of app ABC"), the assistant asks one short question — run your scripts, let it drive the flow, or explore hands-on — defaulting to `drive-automation-session` so the result stays saveable as a test case.
 
@@ -394,7 +395,7 @@ Save that session as a test case named smoke-add-to-cart
 Create a test run for smoke-add-to-cart on 3 Android devices and watch it
 ```
 
-Every step above uses only what this plugin ships: the app tools (`uploadAppToStore`, `confirmAppUpload`), device tools (`listDevices`, `reserveDevice`), the `drive-automation-session` skill, the `saveTestCase` tool, and the `create-test-run` / `monitor-test-run` skills.
+Every step above uses only what this plugin ships: the `upload-app` skill (the kobiton CLI when it is installed, otherwise the `uploadAppToStore` / `confirmAppUpload` tools), device tools (`listDevices`, `reserveDevice`), the `drive-automation-session` skill, the `saveTestCase` tool, and the `create-test-run` / `monitor-test-run` skills.
 
 ## What You Can Do
 
@@ -425,8 +426,8 @@ Every step above uses only what this plugin ships: the app tools (`uploadAppToSt
 | Tool | Description |
 |------|-------------|
 | `listSessions` | List test sessions with filters for status, device, platform |
-| `getSession` | Get session details including commands, capabilities, metadata |
-| `getSessionArtifacts` | Get download URLs for video, logs, screenshots, reports |
+| `getSession` | Get a session's summary: state, type, device, platform, start and end times, validation scan status |
+| `getSessionArtifacts` | Get download links for video, logs and test report, valid for 15 minutes |
 | `getUserInputEvents` | Get the touch/swipe gestures a human made on the device-only live view during a session |
 | `listAccessibilityValidations` | List a session's accessibility findings, paged; filter by type and opt into heavy fields |
 | `getAccessibilityValidationsSummary` | Counts and breakdown of a session's accessibility findings, without the rows |
@@ -485,6 +486,7 @@ Every step above uses only what this plugin ships: the app tools (`uploadAppToSt
 | **create-test-run** | Creates a test run from a test case or suite — fills sensible defaults from the `createTestRun` schema when details are omitted, confirms a summary, then offers to monitor it and hands off to `monitor-test-run`. |
 | **monitor-test-run** | Watches a running test run and narrates it: reads the live-remediation flag up front, surfaces the live-remediation URL the moment an execution is blocked (optionally auto-opening the window), and post-mortems so a `BLOCKER_ENCOUNTERED` execution is never reported as passed. Quiet between real state changes. |
 | **debug-device-over-vusb** | Debugs your app on a real Kobiton device attached to your own machine over virtualUSB: finds vUSB-ready private devices (`listDevices` with `virtualUsb: true`), connects the device so it appears in `adb` / Xcode locally, runs the install-reproduce-capture-logs loop from plain language, and always disconnects. Installs the pinned virtualUSB client on first use (macOS: cached; Windows: verified installer handed to you). |
+| **upload-app** | Uploads a local app build to the Kobiton app repository and waits until it is parsed: with the kobiton CLI when it is installed, otherwise with the MCP upload tools. The other skills use it whenever they upload a build. |
 
 > **Platform support note:** all MCP tools and the `run-automation-suite` skill work on every platform the host CLI supports. The `run-interactive-session` skill downloads its CLI binary on install (a version pinned by the plugin release, sha256-verified, cached under `~/.kobiton/cli/`) and runs on **macOS (Apple Silicon), Linux (x64), and Windows (x64 under Git Bash)**. Intel Macs are not supported — no macos-x64 build is published; there, use `run-automation-suite` or the MCP tools directly. The `debug-device-over-vusb` skill downloads the virtualUSB client on its first use only (macOS: any architecture, cached under `~/.kobiton/vusb/`; Windows: a verified `.msi` you install once with administrator rights), and is not supported on Linux hosts. For the full per-skill picture — which skills need a persistent local filesystem, which need the `~/.kobiton/.credentials` file that `/automate:setup` writes, and which run on an MCP connection alone — see the Skill compatibility matrix in [`CLAUDE.md`](CLAUDE.md#skill-compatibility-matrix).
 
@@ -582,7 +584,9 @@ The device may be offline, reserved by another user, or no longer in your device
 <details>
 <summary><strong>"Upload timeout"</strong></summary>
 
-Large app files or slow connections can cause uploads to time out. Retry the upload — pre-signed URLs expire after 30 minutes, so a new URL will be generated automatically.
+Large app files or slow connections can cause uploads to time out. Retry the upload.
+With the MCP tools, `upload_url` is valid for 15 minutes and the upload must start within that time; if it has expired (HTTP 403), call `uploadAppToStore` again for a new link.
+The `upload-app` skill uses `kobiton app upload` when the kobiton CLI is installed and the MCP tools otherwise.
 </details>
 
 ### Claude Code
@@ -825,7 +829,8 @@ This plugin connects to the Kobiton cloud API (`api.kobiton.com`) over HTTPS (TL
 
 - The plugin does not store any data locally beyond what your AI assistant retains in its conversation context.
 - Tool responses (device lists, session details, test results) pass through your assistant's context window and are subject to [Anthropic's Privacy Policy](https://www.anthropic.com/privacy), [GitHub Copilot's Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement), [Google's Gemini Privacy Notice](https://ai.google.dev/gemini-api/terms), or [OpenAI's Privacy Policy](https://openai.com/policies/privacy-policy), depending on which assistant you use.
-- App binaries uploaded via `uploadAppToStore` are sent directly to Kobiton's pre-signed S3 URLs, not through your AI assistant.
+- App binaries are uploaded straight to Kobiton storage through a pre-signed link, not through your AI assistant.
+- Pre-signed links in tool results (`uploadAppToStore`'s upload link, `getSessionArtifacts`' download links, the crash log and screenshot links from `listCrashValidations` and `listAccessibilityValidations`, the recorded step screen links from `listFlexCorrects`, the app icon links from `getTestCase` and `getTestSuite` with `includeAppData`) are valid for 15 minutes; don't keep them in saved logs or evidence.
 
 For details on how Kobiton handles your data, see the [Kobiton Privacy Policy](https://kobiton.com/privacy-policy) and [Trust Center](https://kobiton.com/trust-center/).
 
