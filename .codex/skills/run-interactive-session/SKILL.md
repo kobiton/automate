@@ -5,7 +5,7 @@ allowed-tools: Read, TaskStop, Bash(bash <plugin-root>/skills/run-interactive-se
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
-compatibility: macOS, Linux and Windows (under Git Bash) wherever the user has installed the kobiton CLI. Requires local file access for ~/.kobiton/.credentials (written by /automate:setup), and Node 18+ for the lean page-source view shared with drive-automation-session.
+compatibility: macOS, Linux and Windows (under Git Bash) wherever the user has installed the kobiton CLI. Requires /automate:setup run once, and Node 18+ for the lean page-source view shared with drive-automation-session.
 tags: mobile, testing, interactive, webdriver, devices, kobiton
 ---
 
@@ -19,13 +19,13 @@ Use this skill whenever the user wants to interact with a mobile device on Kobit
 
 ## Prerequisites
 
-**Runs wherever the kobiton CLI is installed - macOS, Linux and Windows (under Git Bash) - and needs a local filesystem** — it runs the installed CLI and reads `~/.kobiton/.credentials`. Where the CLI has no build for the machine, or anywhere a local filesystem isn't available, don't invoke this skill: route to `run-automation-suite` (user already has a test script) or `drive-automation-session` (describe the flow instead), both cross-platform. Check this *before* reserving a device, so a doomed run doesn't burn device minutes. See the Skill compatibility matrix in `CLAUDE.md`.
+**Runs wherever the kobiton CLI is installed - macOS, Linux and Windows (under Git Bash) - and needs a local filesystem** — it runs the installed CLI. Where the CLI has no build for the machine, or anywhere a local filesystem isn't available, don't invoke this skill: route to `run-automation-suite` (user already has a test script) or `drive-automation-session` (describe the flow instead), both cross-platform. Check this *before* reserving a device, so a doomed run doesn't burn device minutes. See the Skill compatibility matrix in `CLAUDE.md`.
 
 Before invoking this skill, ensure:
 
 - **Kobiton CLI** - installed by the user from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli). The plugin's wrapper `run.sh` reports a missing CLI or missing credentials with the right remedy, so surface its error rather than pre-flighting your own checks.
 - **Node 18+** - the page-source step writes its lean view with the sibling `drive-automation-session` skill's `scripts/ui-tree.js`. Without Node, read the saved full source instead (see [`webdriver.md` § Observe](../drive-automation-session/references/webdriver.md#observe)).
-- **Credentials file** - `~/.kobiton/.credentials` must contain a valid INI-formatted profile with `KOBITON_USER`, `KOBITON_API_KEY`, and `KOBITON_PORTAL`. Created by `/automate:setup`. The active profile is `$KOBITON_PROFILE` if set, otherwise `default`.
+- **`/automate:setup` has run** - the wrapper signs the CLI in with the credentials it saved, and reports missing ones with the remedy.
 - **Kobiton MCP connection** - useful for `listDevices` / `getDeviceStatus` calls when picking a device. Default `api.kobiton.com/mcp`; check `.mcp.json` for the configured endpoint.
 - **Kobiton account** - credentials with device access for the target platform (Android / iOS) and remaining session quota.
 
@@ -37,8 +37,7 @@ If a command fails with a credentials error, direct the user to run `/automate:d
 All CLI calls go through the plugin's wrapper `<plugin-root>/skills/run-interactive-session/scripts/run.sh`, which automatically handles:
 
 - **CLI lookup** - runs the first `kobiton` on `PATH`, else `~/.local/bin/kobiton` (where the installer puts it). No CLI → exit 127 with the install page.
-- **Portal URL** - from `KOBITON_PORTAL` in credentials, or derived from `.mcp.json` as fallback.
-- **Credentials** - loaded from `~/.kobiton/.credentials` using AWS-style profiles (`$KOBITON_PROFILE`, default `default`).
+- **Credentials** - the ones `/automate:setup` saved.
 - **Session token** - loaded by the CLI from `~/.kobiton/.session` once a session exists. Always create sessions with `session create --hide` so the token is saved but never printed into the transcript.
 
 Every command is self-contained - no env vars to manage between calls:
@@ -89,7 +88,7 @@ All session artifacts (screenshots, page source) **must** be saved under the cur
 
 This keeps artifacts organized per session, easy to review, and version-controllable. Never save artifacts to `/tmp/` or other locations outside the workspace.
 
-**Workspace vs home.** This `.kobiton/` is **workspace-relative** (your CWD when running the skill) - do not confuse with `~/.kobiton/` in the user's home, which holds the credentials file (written by `/automate:setup`) and the CLI's session token. Workspace `.kobiton/` only contains per-session artifacts the skill creates.
+**Workspace vs home.** This `.kobiton/` is **workspace-relative** (your CWD when running the skill) - do not confuse with `~/.kobiton/` in the user's home, which holds the files of the CLI and of `/automate:setup`. Workspace `.kobiton/` only contains per-session artifacts the skill creates.
 
 Before writing the first artifact in a session, ensure the directory exists with `mkdir -p .kobiton/sessions/<session-id>`. It's idempotent, so include it defensively whenever you're about to write - especially when resuming an existing session, where Instructions § 2 may have been skipped.
 
@@ -381,7 +380,7 @@ The Kobiton portal also hosts a live session view at:
 
     <portal-base>/sessions/<session-id>
 
-Where `<portal-base>` is derived from the `KOBITON_PORTAL` value in the active profile by replacing the `api` host prefix with `portal` (e.g., `https://api.kobiton.com` -> `https://portal.kobiton.com`, `https://api-test.kobiton.com` -> `https://portal-test.kobiton.com`). Surface this URL when summarizing a finished session so the user can review the recorded video and logs.
+Where `<portal-base>` is derived from the Kobiton MCP server's URL in `.mcp.json` by dropping `/mcp` and replacing the `api` host prefix with `portal` (e.g., `https://api.kobiton.com/mcp` -> `https://portal.kobiton.com`, `https://api-test.kobiton.com/mcp` -> `https://portal-test.kobiton.com`). Surface this URL when summarizing a finished session so the user can review the recorded video and logs.
 
 ## Error Handling
 
@@ -393,7 +392,7 @@ Where `<portal-base>` is derived from the `KOBITON_PORTAL` value in the active p
 - **`no such element`, `stale element reference` and other WebDriver errors**: see [`webdriver.md` § Responses and errors](../drive-automation-session/references/webdriver.md#responses-and-errors) for the next move; capture the page source (Step 4) before re-planning a selector.
 - **`Error: the kobiton CLI is not installed`** (exit 127): ask the user to install it from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli) and open a new terminal, then retry. If the CLI has no build for this machine, recommend `run-automation-suite` or the MCP tools instead.
 - **`A newer kobiton CLI build is available`** (stderr, at most once a day): the command still ran; relay the line once and leave the update to the user.
-- **Missing credentials**: direct the user to run `/automate:doctor` first to see what's missing; if the credentials file is missing or incomplete, run `/automate:setup` to fetch and write fresh credentials.
+- **Missing credentials** (`Error: Missing …` or `Error: Profile [...] not found` from the wrapper): ask the user to run `/automate:doctor` to see what's missing, then `/automate:setup`.
 
 ## Examples
 
@@ -504,5 +503,5 @@ Assumes a session is already active (run `session ping` first; if expired, creat
 - [Appium 2.x documentation](https://appium.io/docs/en/2.0/) - driver-specific docs (UiAutomator2 for Android, XCUITest for iOS) for the WebDriver endpoints called via `wd post` / `wd get`.
 - [`kobiton/automate` plugin source](https://github.com/kobiton/automate) - issue tracker and source for the CLI wrapper (`skills/run-interactive-session/scripts/run.sh`).
 - [`run-automation-suite`](../run-automation-suite/SKILL.md) - sister skill for non-interactive runs of an existing Appium script. Use it when the user wants to execute a full test suite rather than drive the device step-by-step, or when the host platform has no published CLI build (e.g. Intel Macs).
-- `/automate:setup` - write the credentials profile at `~/.kobiton/.credentials`.
-- `/automate:doctor` - read-only checks of the installed CLI, the credentials file, the active profile and its required fields.
+- `/automate:setup` - save the user's Kobiton credentials for the plugin's scripts.
+- `/automate:doctor` - read-only checks of the installed CLI and the saved credentials.

@@ -1,7 +1,7 @@
 description = "Health checks for the Kobiton automate plugin"
 
 prompt = '''
-Check that the Kobiton automate plugin can run: the kobiton CLI, the credentials file, the active profile, its required fields, and the virtualUSB client. Never read, `cat`, `grep`, or print `~/.kobiton/.credentials`; the checks script reads it and never prints the API key. Apart from Step 1, which removes the plugin's wrapper links from `~/.kobiton/bin/`, change nothing.
+Check that the Kobiton automate plugin can run: the kobiton CLI, the credentials file, the active profile, its required fields, and the virtualUSB client. Never open, search or print the saved credentials; the checks script never prints the API key. Apart from Step 1, which removes the plugin's wrapper links from `~/.kobiton/bin/`, change nothing.
 
 ## Step 1 (already done): Remove the plugin's links from `~/.kobiton/bin/`
 

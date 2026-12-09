@@ -10,7 +10,7 @@ There is no synthetic action language: the AI host sends raw WebDriver calls thr
 - **Generic mode:** `node appium.js --method <GET|POST|DELETE> --url /session/$SID/<path> [--req-body '<json>' | --req-body @<file>] --session-dir $DIR` — take `<path>` and the body from [`webdriver.md` § Operations](webdriver.md#operations).
 - **Helpers:** `screen` (observe), `actions` and `touch-perform` (gestures whose bodies are too verbose to type), and `control` (end the cycle) — see [Helpers](#helpers).
 
-`appium.js` reads `~/.kobiton/.credentials` (written by `/automate:setup`) on each invocation; there are no credential flags or env vars.
+`appium.js` signs in with the credentials `/automate:setup` saved; it takes no credential flags or env vars.
 It always exits 0.
 
 **Reading the result.** Read it from the call's own output.

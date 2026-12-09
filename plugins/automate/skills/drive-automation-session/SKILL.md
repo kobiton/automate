@@ -5,7 +5,7 @@ allowed-tools: Read, Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
-compatibility: Cross-platform - talks WebDriver HTTP directly via Node's built-in node:https; no platform-specific binary dependency. Requires Node.js 18+, a persistent local filesystem (the observe-decide-act loop passes state through local turn files), and ~/.kobiton/.credentials written by /automate:setup - scripts/appium.js reads that file directly and never calls the MCP getCredential tool, so it is required, not a fallback. An authenticated Kobiton MCP connection is additionally useful for device selection. Uploads a local build with the upload-app skill (same plugin).
+compatibility: Cross-platform - talks WebDriver HTTP directly via Node's built-in node:https; no platform-specific binary dependency. Requires Node.js 18+, a persistent local filesystem (the observe-decide-act loop passes state through local turn files), and /automate:setup run once - scripts/appium.js signs in with the credentials it saves, and an MCP connection does not replace them. An authenticated Kobiton MCP connection is additionally useful for device selection. Uploads a local build with the upload-app skill (same plugin).
 tags: mobile, testing, appium, natural-language, intent, automation, kobiton
 ---
 
@@ -34,9 +34,9 @@ This skill complements — and does NOT replace — `run-interactive-session`. T
 
 ## Prerequisites
 
-**Runs on any OS, but needs two things from the host:** a persistent local filesystem — the observe-decide-act loop passes state between turns through the timestamped artifact files under `.kobiton/sessions/<session-id>/`, so that file handoff *is* the loop — and `~/.kobiton/.credentials`, which `scripts/appium.js` reads directly (see below). A host with a filesystem but no way to run `/automate:setup` still can't finish; route those users to `create-test-run`. Node.js 18+; no native binary (`scripts/appium.js` uses `node:https`). `${CLAUDE_PLUGIN_ROOT}` is the folder this plugin is installed in: this file is `${CLAUDE_PLUGIN_ROOT}/skills/drive-automation-session/SKILL.md`. See the Skill compatibility matrix in `CLAUDE.md`.
+**Runs on any OS, but needs two things from the host:** a persistent local filesystem — the observe-decide-act loop passes state between turns through the timestamped artifact files under `.kobiton/sessions/<session-id>/`, so that file handoff *is* the loop — and the credentials `/automate:setup` saves, which `scripts/appium.js` signs in with (see below). A host with a filesystem but no way to run `/automate:setup` still can't finish; route those users to `create-test-run`. Node.js 18+; no native binary (`scripts/appium.js` uses `node:https`). `${CLAUDE_PLUGIN_ROOT}` is the folder this plugin is installed in: this file is `${CLAUDE_PLUGIN_ROOT}/skills/drive-automation-session/SKILL.md`. See the Skill compatibility matrix in `CLAUDE.md`.
 
-- **Credentials available.** `scripts/appium.js` reads `~/.kobiton/.credentials` (written by `/automate:setup`) directly on every invocation and stops with `no-credentials` if it's missing — this file is **required**, not a fallback, and the script never calls the MCP `getCredential` tool. Reading it directly is deliberate: credentials never pass through argv, env, or the host transcript.
+- **`/automate:setup` has run.** `scripts/appium.js` signs in with the credentials it saves and stops with `no-credentials` when there are none; an authenticated MCP connection does not replace them.
 - **A device.** Either the user provides one (UDID, deviceName, platformVersion) or the skill helps pick + reserve one (see Step 0 below).
 - **An app** (for app testing) — a Kobiton-store reference like `kobiton-store:vXXXXX`, an `.apk` / `.ipa` to upload, or a browser name (for web testing). The skill helps locate it, or upload it with the `upload-app` skill, in Step 0.
 
@@ -93,16 +93,9 @@ Remember the choice; act on it in Step 3 right after the session is created. Do 
 
 ## Steps
 
-### 1. Verify credentials are available
+### 1. Credentials
 
-`appium.js` reads `~/.kobiton/.credentials` directly on every invocation. If the file is missing, tell the user to run `/automate:setup` and stop:
-
-```bash
-if [ ! -s ~/.kobiton/.credentials ]; then
-  echo "Credentials not found. Run /automate:setup first." >&2
-  exit 1
-fi
-```
+`appium.js` signs in with the credentials `/automate:setup` saved. When a call stops with `no-credentials`, tell the user to run `/automate:setup` and stop.
 
 ### 2. Render desired capabilities
 
@@ -126,7 +119,6 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite/scripts/render-capabilit
   > "$CAPS_TMP"
 ```
 
-`appium.js` reads `~/.kobiton/.credentials` on each invocation. No flags, no env vars.
 
 ### 3. Create the session
 
@@ -229,7 +221,7 @@ Each call names everything it writes with one timestamp `<ts>` (epoch seconds; t
 The script always exits 0; a call failed when it printed to stderr (it also wrote `error-<ts>.json`).
 
 ```bash
-# Pick ONE of the three. Credentials come from ~/.kobiton/.credentials (Step 1).
+# Pick ONE of the three.
 
 # Branch A: observe — by default writes source-<ts>.xml (the lean view: only
 #   the elements you can target, with their bounds), source-<ts>.full.xml (the
@@ -321,8 +313,8 @@ The script stops nothing: the turn `warning` from `screen` is a prompt to re-che
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| `No credentials available...` | No `~/.kobiton/.credentials` (an authenticated MCP connection does not substitute — `appium.js` only reads the file) | Run `/automate:setup`, which uses the MCP connection to fetch and write the file |
-| Session create prints `{"status":401}` on stderr | Credentials stale | Re-run `/automate:setup` to refresh `~/.kobiton/.credentials`; check the portal URL |
+| `No credentials available...` | `/automate:setup` has not run on this machine (an authenticated MCP connection does not replace it) | Run `/automate:setup` |
+| Session create prints `{"status":401}` on stderr | Credentials stale | Re-run `/automate:setup` to save fresh credentials; check the portal URL |
 | Session create prints a platform-cap message on stderr | `newCommandTimeout: 1800` rejected by Kobiton | Lower the timeout in `references/capabilities.md` |
 | stderr / `error-<ts>.json` body has `value.error: "no such element"` | Selector matched nothing | Re-plan next turn with a different strategy / selector; after two misses in a row, open the latest `source-<ts>.full.xml` (`references/webdriver.md` § Observe) |
 | stderr / `error-<ts>.json` body has `value.error: "invalid session id"` | Kobiton platform-side session ended | Emit `control --blocked`; trap cleans up |

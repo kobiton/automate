@@ -5,7 +5,7 @@ allowed-tools: Read, TaskStop, Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/run-automa
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
-compatibility: Any OS, but requires a persistent local filesystem and ~/.kobiton/.credentials (written by /automate:setup) - so it cannot run where the host offers only an MCP connection. A host affordance that streams a background command's output is strongly preferred; without one the skill falls back to a foreground loop. The watch loop runs the bundled scripts/poll-test-run.js (Node 18+), which reads those credentials, polls run state over REST, and emits only on change. Uses the Kobiton MCP tools getOrgSettings (up front) and terminateTestRun (on request); requires an authenticated Kobiton MCP connection, and getOrgSettings requires the automate plugin release that ships it. The optional live-remediation window (Step 4a) reuses run-automation-suite's chromeless-launcher scripts (Chrome; resize on macOS/Windows, launch-only on Linux) - if Chrome is absent the skill falls back to printing the URL.
+compatibility: Any OS, but requires a persistent local filesystem and /automate:setup run once - so it cannot run where the host offers only an MCP connection. A host affordance that streams a background command's output is strongly preferred; without one the skill falls back to a foreground loop. The watch loop runs the bundled scripts/poll-test-run.js (Node 18+), which signs in with the saved credentials, polls run state over REST, and emits only on change. Uses the Kobiton MCP tools getOrgSettings (up front) and terminateTestRun (on request); requires an authenticated Kobiton MCP connection, and getOrgSettings requires the automate plugin release that ships it. The optional live-remediation window (Step 4a) reuses run-automation-suite's chromeless-launcher scripts (Chrome; resize on macOS/Windows, launch-only on Linux) - if Chrome is absent the skill falls back to printing the URL.
 tags: testing, test-run, monitoring, live-remediation, blocker, kobiton
 ---
 
@@ -38,17 +38,16 @@ summary), not a value returned to a caller. It changes nothing server-side excep
 
 ## Prerequisites
 
-**Runs on any OS, but needs a local filesystem, Node.js 18+, and `~/.kobiton/.credentials`** — the watch
-is a bundled Node poller that reads that file. Where you can't run a local command at all, tell the user
+**Runs on any OS, but needs a local filesystem, Node.js 18+, and `/automate:setup` run once** — the watch
+is a bundled Node poller that signs in with the credentials setup saves. Where you can't run a local command at all, tell the user
 to follow the run in the portal instead. A **streamed-output affordance is strongly preferred but not
 required**: Claude Code uses the `Monitor` tool, other hosts substitute their own streamed shell / watch /
 loop, and a host with none falls back to the foreground loop in Step 2 — see that per-host table,
 including what NOT to use (a silent detached process misses the blocker window). See the Skill
 compatibility matrix in `CLAUDE.md`.
 
-- **`~/.kobiton/.credentials`** — `scripts/poll-test-run.js` reads it directly on each invocation and
-  has **no MCP fallback**, so this file is required. If it's missing, say so and point at
-  `/automate:setup` rather than starting a poller that will fail on its first REST call.
+- **`/automate:setup` has run** — `scripts/poll-test-run.js` signs in with the credentials it saves and
+  has **no MCP fallback**. When the poller prints `ERROR no-credentials`, point at `/automate:setup`.
 - **An authenticated Kobiton MCP connection.** All three tools resolve the caller's org/user from the
   OAuth context.
 - **A `testRunId`** — usually the one `createTestRun` just returned, or one the user names.
@@ -145,7 +144,7 @@ node ${CLAUDE_PLUGIN_ROOT}/skills/monitor-test-run/scripts/poll-test-run.js --ru
 (`${CLAUDE_PLUGIN_ROOT}` is the folder this plugin is installed in: this file is `${CLAUDE_PLUGIN_ROOT}/skills/monitor-test-run/SKILL.md`. Optional: `--interval <sec>` base cadence (default 3),
 `--max-interval <sec>` backoff cap (default 30), `--max-errors <n>` consecutive-error give-up (default 5),
 `--waiting-heartbeat <sec>` blocked-heartbeat cadence (default 60, `0` disables).) The script reads run
-state via REST using `~/.kobiton/.credentials` (a background process can't call the MCP `getTestRun` tool
+state via REST with the saved credentials (a background process can't call the MCP `getTestRun` tool
 — that's why this is a script). It diffs per execution, backs off during quiet stretches, and exits `0`
 on `DONE`.
 
@@ -165,7 +164,7 @@ value in reporting "no change". The lines:
 
 | Line | Meaning → what you do |
 |------|-----------------------|
-| `READY portal=<base>` | The env-mapped portal base (Step 1b — the script derived it from the credentials' API host). Cache it as `<portal>` for the launch URL; don't derive it yourself. |
+| `READY portal=<base>` | The env-mapped portal base (Step 1b — the script derived it from the API host it signs in to). Cache it as `<portal>` for the launch URL; don't derive it yourself. |
 | `EVENT dispatched exec=… device=… session=… tc=… failure=…` | An execution started running. Quiet — optional one-liner at most; don't narrate every dispatch. |
 | `EVENT blocked exec=… device=… …` | An execution hit a blocker and is paused (flag ON). **Loud** → Step 4. |
 | `EVENT resumed exec=… …` | A previously blocked execution resumed. Post a concise "execution … resumed". |
@@ -314,7 +313,7 @@ execution, report by its terminal kind:
 | Poller prints `ERROR NOT_FOUND` / `ERROR FORBIDDEN` | Run not found / not owned — the poller exits; report and stop. |
 | Poller prints a transient `ERROR poll …` | Informational — the poller is backing off and retrying. Stay quiet unless it escalates to `ERROR UNRECOVERABLE` (it exits after `--max-errors`), then report. |
 | `getOrgSettings` fails or flag missing | Fall back to the flag-OFF branch (`flagOn = false`); tell the user once. Do not abort the watch. |
-| `ERROR no-credentials` from the poller | `~/.kobiton/.credentials` is missing/incomplete — tell the user to run `/automate:setup`, then restart the watch. |
+| `ERROR no-credentials` from the poller | No saved credentials — tell the user to run `/automate:setup`, then restart the watch. |
 | Event line shows `device=-` on a blocker | Device id unexpectedly absent (contract-guaranteed). Surface blocker text without URL; note `INVALID_EXECUTION_STATE`. |
 | Live-remediation launcher fails (exit 2/64) | Inform the user and fall back to the printed URL (or their default browser). Never blocks the watch. |
 

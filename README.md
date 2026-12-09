@@ -111,7 +111,7 @@ Inside Codex:
 2. Select the **kobiton** marketplace, then install the **automate** plugin
 3. The system browser should open for Kobiton OAuth login. After sign-in, tokens are cached in the OS keychain (macOS Keychain / Linux Secret Service / Windows Credential Manager) with automatic refresh.
 4. Run `/mcp` to confirm `kobiton` is **Connected**.
-5. Run the setup skill once to write `~/.kobiton/.credentials`: type `$automate:setup`, pick **automate:setup** from `/skills`, or ask *"Set up my Kobiton credentials"*. Codex has no plugin slash commands, so setup and doctor ship as the skills `automate:setup` and `automate:doctor`. Setup writes under `~/.kobiton/` and calls the Kobiton API, so approve those steps when Codex asks to run them outside its sandbox. Then run `$automate:doctor` to check the install.
+5. Run the setup skill once to save your credentials: type `$automate:setup`, pick **automate:setup** from `/skills`, or ask *"Set up my Kobiton credentials"*. Codex has no plugin slash commands, so setup and doctor ship as the skills `automate:setup` and `automate:doctor`. Setup writes under `~/.kobiton/` and calls the Kobiton API, so approve those steps when Codex asks to run them outside its sandbox. Then run `$automate:doctor` to check the install.
 
 <details>
 <summary><strong>Fallback: manual <code>config.toml</code> setup</strong></summary>
@@ -149,7 +149,7 @@ Then exit and relaunch `agent`. Cursor CLI currently loads plugin skills only at
 
 Run `/mcp list`, select **Kobiton**, and choose **Login** to complete Kobiton OAuth in the browser.
 
-Run `/setup` once to write the `~/.kobiton/.credentials` file the skills read (see [Getting Started](#getting-started)). Cursor registers plugin commands without a namespace prefix, so the plugin's setup and doctor commands appear as `/setup` and `/doctor` — pick the one with the Kobiton description to tell them apart from Cursor's built-ins.
+Run `/setup` once to save your credentials (see [Getting Started](#getting-started)). Cursor registers plugin commands without a namespace prefix, so the plugin's setup and doctor commands appear as `/setup` and `/doctor` — pick the one with the Kobiton description to tell them apart from Cursor's built-ins.
 
 If you also use the Cursor IDE, install the plugin only once. Installs are shared between the CLI and the IDE (see the note in the next section).
 
@@ -264,7 +264,7 @@ For CI/CD pipelines or headless environments that cannot open a browser, use API
 
 > **Note:** OAuth and API key auth cannot coexist in a single `.mcp.json` (the API key config sets an `Authorization` header that OAuth must not have). To switch, replace `.mcp.json` with the appropriate format from `.mcp.apikey-example.json`.
 >
-> **`/automate:setup` works under both OAuth and API key auth.** Either way it writes the dedicated `kobiton-mcp-<host>` key to `~/.kobiton/.credentials`, not the key in your `KOBITON_AUTH` header. Per the [skill compatibility matrix](CLAUDE.md#skill-compatibility-matrix), three skills read that file directly and have no MCP fallback: `run-interactive-session`, `drive-automation-session`, and `monitor-test-run`. Run setup once before using them. The MCP tools, `run-automation-suite` (your script carries its own credentials), and `create-test-run` (pure MCP) don't need the file.
+> **`/automate:setup` works under both OAuth and API key auth.** Either way it writes the dedicated `kobiton-mcp-<host>` key to `~/.kobiton/.credentials`, not the key in your `KOBITON_AUTH` header. Per the [skill compatibility matrix](CLAUDE.md#skill-compatibility-matrix), three skills need it and have no MCP fallback: `run-interactive-session`, `drive-automation-session`, and `monitor-test-run`. Run setup once before using them. The MCP tools, `run-automation-suite` (your script carries its own credentials), and `create-test-run` (pure MCP) don't need it.
 >
 > **Gemini CLI:** API key auth requires editing `gemini-extension.json` instead of `.mcp.json`. Add a `headers` block under `mcpServers.kobiton` with `"Authorization": "${KOBITON_AUTH}"`.
 >
@@ -455,7 +455,7 @@ Every step above uses only what this plugin ships: the `upload-app` skill (the k
 
 | Tool | Description |
 |------|-------------|
-| `getCredential` | Return a single-use setup token (never the API key) that the local setup script redeems to write `~/.kobiton/.credentials` — backs `/automate:setup` |
+| `getCredential` | Return a single-use setup token (never the API key) that the local setup script redeems to save your credentials — backs `/automate:setup` |
 | `listTeams` | List the teams the calling user belongs to (for team-scoped test-management calls) |
 | `getOrgSettings` | Return your organization's feature flags and preferences (e.g. live remediation) — read up front by `create-test-run` and `monitor-test-run` |
 
@@ -477,7 +477,7 @@ Every step above uses only what this plugin ships: the `upload-app` skill (the k
 
 | Command | Description |
 |---------|-------------|
-| `/automate:setup` | Write your Kobiton credentials to `~/.kobiton/.credentials` without passing the API key through the assistant |
+| `/automate:setup` | Save your Kobiton credentials without passing the API key through the assistant |
 | `/automate:doctor` | Offline diagnostic for the kobiton CLI, credentials file, active profile, required fields, and the virtualUSB client, with the build of each installed program |
 
 On Cursor (CLI and IDE) these register without the `automate:` prefix — as `/setup` and `/doctor`, distinguishable from Cursor's built-ins by the Kobiton description. On Codex CLI they ship as the skills `automate:setup` and `automate:doctor` (run `$automate:setup`, or pick it from `/skills`).

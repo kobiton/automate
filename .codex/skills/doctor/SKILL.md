@@ -15,7 +15,7 @@ GitHub Copilot CLI loads this Claude-format `.md`; Gemini CLI loads the bundled 
 
 ## Rules for this command
 
-- Never read, `cat`, `grep`, or print `~/.kobiton/.credentials`; the checks script reads it and never prints the API key.
+- Never open, search or print the saved credentials; the checks script never prints the API key.
 - Apart from Step 1, which removes the plugin's wrapper links from `~/.kobiton/bin/`, this command changes nothing.
 
 ## Step 1: Remove the plugin's links from `~/.kobiton/bin/`
@@ -39,9 +39,9 @@ bash <plugin-root>/scripts/doctor.sh
 It runs five offline, read-only checks and prints one line per check (`✓` pass, `✗` fail, `-` skipped), an indented `→` hint under each failed or skipped check, and a closing `Summary: <passed>/5 checks passed.` line (`Summary: <passed>/5 checks passed, <n> skipped.` when a check was skipped):
 
 1. **kobiton CLI**: on `PATH` or in `~/.local/bin`; its build is reported.
-2. **Credentials file**: `~/.kobiton/.credentials` exists; a file mode other than `600` is named (Windows may show `644` whatever the script set), and the check still passes.
+2. **Credentials file**: the credentials `/automate:setup` saves exist; a file mode other than `600` is named (Windows may show `644` whatever the script set), and the check still passes.
 3. **Active profile**: the `$KOBITON_PROFILE` section (default `default`) exists.
-4. **Required fields**: `KOBITON_USER`, `KOBITON_API_KEY` and `KOBITON_PORTAL` are set.
+4. **Required fields**: the profile has a user, an API key and a portal.
 5. **virtualUSB client**: on `PATH` or where its installer puts it; its build is reported. Skipped when no client is installed: only the `debug-device-over-vusb` skill needs it.
 
 Show the output to the user as-is, in a code block. Then name the next step for each `✗` or `-` line: the install page the hint names for a missing program, or `/automate:setup` for the credentials checks.

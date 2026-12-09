@@ -172,9 +172,10 @@ fi
 # Without --hide the CLI prints the session bearer token, which would land in
 # the agent transcript, so the wrapper adds the flag instead of trusting the
 # agent to, and refuses when the installed CLI does not know it.
-# Global flags may sit before or after `session` (`session -u <udid> create`);
-# their values are skipped, and `create` anywhere after `session` counts, so the
-# value of a flag missing from this list cannot hide it.
+# Global flags may sit before or after the command (`session -u <udid> create`).
+# The values of the CLI's global flags are skipped; the command is the first word
+# that names one of the CLI's commands, and `create` anywhere after `session`
+# counts.
 POSITIONAL=()
 skip=""
 for a in "$@"; do
@@ -186,13 +187,16 @@ for a in "$@"; do
   esac
 done
 IS_CREATE=""
-if [ ${#POSITIONAL[@]} -gt 1 ] && [ "${POSITIONAL[0]}" = "session" ]; then
-  i=1
-  while [ $i -lt ${#POSITIONAL[@]} ]; do
-    [ "${POSITIONAL[$i]}" = "create" ] && IS_CREATE=1
-    i=$((i + 1))
-  done
-fi
+COMMAND=""
+for a in ${POSITIONAL[@]+"${POSITIONAL[@]}"}; do
+  if [ -z "$COMMAND" ]; then
+    case "$a" in
+      app|file|device|organization|org|reservation|session|test|webdriver|wd|long-help) COMMAND="$a" ;;
+    esac
+  elif [ "$COMMAND" = "session" ] && [ "$a" = "create" ]; then
+    IS_CREATE=1
+  fi
+done
 if [ -n "$IS_CREATE" ]; then
   HAS_HIDE=""
   for a in "$@"; do [ "$a" = "--hide" ] && HAS_HIDE=1; done

@@ -32,6 +32,16 @@ The manifest now carries the privacy policy link.
 Each skill and command pre-approves only `Read`, `TaskStop`, its own plugin scripts and a few narrow commands.
 Claude Code now asks you once before other calls, such as `node`, `curl`, `open`, a script by path, or one skill handing off to another.
 
+### Changed: the skills leave the credentials to their scripts
+
+Skill and command text no longer names the credentials file or its keys: the scripts sign in with the profile `/automate:setup` saves and report missing credentials with the `/automate:setup` remedy.
+`debug-device-over-vusb` signs the virtualUSB client in before it picks a device.
+`run-interactive-session` builds the portal link from the MCP server's address.
+
+### Fixed: `--hide` with global flags
+
+The `run-interactive-session` wrapper adds `--hide` to `session create` wherever the CLI's global flags sit, so the session token is never printed.
+
 ### Changed: no install commands in the docs
 
 The README, `AGENTS.md` and the skills link to install pages and to files on GitHub instead of showing `curl` downloads or global npm installs.

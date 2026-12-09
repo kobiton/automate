@@ -107,7 +107,8 @@ describe('run.sh', () => {
     [['session', '-u', 'UDID1', 'create']],
     [['session', '--udid', 'UDID1', 'create']],
     [['--udid=UDID1', 'session', 'create']],
-    [['-l', 'debug', 'session', '-p', 'https://portal.example.com', 'create']]
+    [['-l', 'debug', 'session', '-p', 'https://portal.example.com', 'create']],
+    [['--unknown-flag', 'https://host.example.com', 'session', 'create']]
   ])('adds --hide to %j', (args) => {
     makeFakeCli(bin, VERSION)
     const r = run(args)
@@ -123,7 +124,8 @@ describe('run.sh', () => {
   it.each([
     [['session', 'list']],
     [['-u', 'create', 'session', 'list']],
-    [['device', 'create']]
+    [['device', 'create']],
+    [['webdriver', 'type', 'session', 'create']]
   ])('leaves %j alone', (args) => {
     makeFakeCli(bin, VERSION)
     expect(argsOf(run(args))).toEqual(args)

@@ -11,7 +11,7 @@ tags: testing, test-run, create, monitoring, live-remediation, kobiton
 
 ## Prerequisites
 
-**Needs only an authenticated Kobiton MCP connection** — no local filesystem, no credentials file, no
+**Needs only an authenticated Kobiton MCP connection** — no local filesystem, no `/automate:setup`, no
 binary, no shell. It is the plugin's only pure-MCP skill, so it is the only one that works where the
 host supplies nothing else. **The monitoring hand-off in Step 5 is the exception**: `monitor-test-run`
 runs a local poller, so where you can't run a local command at all, create the run and report its id
@@ -126,7 +126,7 @@ rather than guessing — do not retry the same body.
 ### 5. Offer monitoring — one prompt, then delegate
 
 **First, decide whether monitoring is even possible here.** `monitor-test-run` runs a bundled Node
-poller, so it needs a local filesystem, a shell, and `~/.kobiton/.credentials`. You can't probe for
+poller, so it needs a local filesystem, a shell, and the credentials `/automate:setup` saves. You can't probe for
 those from this skill (it has no shell of its own), so judge from what your host has given you: **if
 you have no way to run a local command, monitoring is out** — don't present the choices below, because
 offering a watch you can't perform is the trap the matrix in `CLAUDE.md` warns about. Close out instead:
@@ -136,7 +136,7 @@ offering a watch you can't perform is the trap the matrix in `CLAUDE.md` warns a
 > from a host with a shell and I'll monitor it for you.
 
 Then stop. If you *can* run local commands, continue below and let `monitor-test-run` handle the rest:
-it checks for the credentials file itself and reports the `/automate:setup` remedy, and it degrades to a
+it reports missing credentials itself, with the `/automate:setup` remedy, and it degrades to a
 foreground loop on hosts without a streamed-output affordance rather than refusing. Don't pre-empt
 either of those decisions here.
 
