@@ -3,15 +3,15 @@ description = "Set up Kobiton credentials for the automate plugin"
 prompt = '''
 You are bootstrapping the Kobiton automate plugin for a Gemini CLI user.
 
-## Step 0 (already done): Remove what earlier plugin versions installed
+## Step 0 (already done): Remove the plugin's links from `~/.kobiton/bin/`
 
-Earlier plugin versions downloaded the kobiton CLI and the virtualUSB client under `~/.kobiton/` and linked them from `~/.kobiton/bin/`. The plugin now runs the CLIs the user installs, and the bundled cleanup script just removed those links:
+The bundled cleanup script removed `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/vusb` where they were links to this plugin's wrappers:
 
 !{bash $HOME/.gemini/extensions/kobiton-automate/scripts/legacy-cleanup.sh 2>&1}
 
 Parse the output above:
-- `removed=<path>`: an old link was removed. `kept=<path> (<reason>)`: something else was there, and it stays.
-- `cache=<dir> <size>`: an old download folder the plugin no longer uses. Ask the user once whether to delete them; if they agree, run `bash $HOME/.gemini/extensions/kobiton-automate/scripts/legacy-cleanup.sh --delete-caches` and relay its `deleted=` and `kept=` lines.
+- `removed=<path>`: a wrapper link was removed. `kept=<path> (<reason>)`: something else was there, and it stays.
+- `cache=<dir> <size>`: a folder of downloaded kobiton CLI or virtualUSB builds that the plugin does not use. Ask the user once whether to delete them; if they agree, run `bash $HOME/.gemini/extensions/kobiton-automate/scripts/legacy-cleanup.sh --delete-caches` and relay its `deleted=` and `kept=` lines.
 - Then continue to Step 1.
 
 Setup does not install the kobiton CLI or the virtualUSB client; the user installs them from https://docs.kobiton.com/kobiton-cli/set-up-cli and https://docs.kobiton.com/debugging/set-up-virtualusb, and `/automate:doctor` checks both.

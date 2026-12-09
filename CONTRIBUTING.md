@@ -12,7 +12,7 @@ Thanks for your interest in contributing! This guide covers how to get started.
 ## Development Setup
 
 You need:
-- Node.js 22.12+ (or 20.19+)
+- Node.js 18+
 - pnpm 9+ (`pnpm-lock.yaml` is the only lockfile)
 
 Tool schemas are YAML files in `tools/`, skills are Markdown files in `skills/`, and the slash commands are in `commands/`.
@@ -20,7 +20,7 @@ Tool schemas are YAML files in `tools/`, skills are Markdown files in `skills/`,
 
 - `build:tools` concatenates `tools/*.yaml` into `dist/tool-definitions.yaml` (gitignored).
 - `build:codex` regenerates `.codex/`, the plugin folder Codex CLI and Copilot CLI install.
-- `build:claude` regenerates `plugins/automate/`, the plugin folder Claude Code installs: the skills without their tests and fixtures, the Markdown commands, the scripts the commands run, `.mcp.json` and `LICENSE`. It has no `package.json`, so nothing is npm-installed, and its scripts need Node.js 22.12+ (or 20.19+).
+- `build:claude` regenerates `plugins/automate/`, the plugin folder Claude Code installs: the skills without their tests and fixtures, the Markdown commands, the scripts the commands run, `.mcp.json` and `LICENSE`, plus a `package.json` holding only `"type": "module"` (no dependencies, so nothing is npm-installed). It writes `<plugin-root>` as `${CLAUDE_PLUGIN_ROOT}` in SKILL.md and command files.
 - `build:version` writes the `version` from `package.json` into every host manifest.
 
 Cursor and Gemini CLI read the repo root.
@@ -79,11 +79,11 @@ Each skill file must have YAML frontmatter with `name` and `description`.
 Write every frontmatter line, in skills and commands, as a plain one-line `key: value`: no quotes, block scalars or lists.
 
 **`allowed-tools`** pre-approves only `Read`, `Glob`, `Grep`, `TaskStop` and narrow `Bash(...)` entries.
-Pre-approve a plugin script as `Bash(bash ${CLAUDE_PLUGIN_ROOT}/<path>.sh)`, optionally with fixed plain arguments (`run.sh app upload`) and ending in ` *`.
+Pre-approve a plugin script as `Bash(bash <plugin-root>/<path>.sh)`, optionally with fixed plain arguments (`run.sh app upload`) and ending in ` *`.
 Any other `Bash(...)` entry names one command from `ALLOWED_COMMANDS` in `scripts/validate.js`, with no shell operator (`;`, `&`, `|`, `>`, `$(`).
 Never pre-approve a shell, an interpreter (`node`, `python`, `pwsh`, ...), a wrapper (`timeout`, `nohup`, ...), a package manager, a build tool, an opener (`open`, `xdg-open`), a network client (`curl`, ...), `Edit`, `Skill` or `Monitor`: Claude Code asks the user once for those calls.
 
-**Plugin scripts:** call them as `bash ${CLAUDE_PLUGIN_ROOT}/<path>.sh`. Claude Code fills in the variable, and `build:codex` rewrites it to `<plugin-root>` for Codex.
+**Plugin scripts:** call them as `bash <plugin-root>/<path>.sh`, and say once per file that `<plugin-root>` is the folder the plugin is installed in. `build:claude` writes it as `${CLAUDE_PLUGIN_ROOT}` in SKILL.md and command files, which Claude Code fills in.
 
 **No install commands:** shipped Markdown (`skills/**/*.md`, `commands/*.md`, `AGENTS.md`, `README.md`) never shows a command that installs or downloads software: a download piped into a shell, a global npm install, a Homebrew or pip install, `curl -o` / `-O`, `wget`, or `irm ... | iex`.
 Link to the install page, or to the file on GitHub, instead.

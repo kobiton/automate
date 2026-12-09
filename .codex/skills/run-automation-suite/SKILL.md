@@ -5,7 +5,7 @@ allowed-tools: Read, Bash(bash <plugin-root>/skills/run-automation-suite/scripts
 version: 1.0.2
 author: Kobiton Inc.
 license: MIT
-compatibility: Any OS, but requires a persistent local filesystem - it runs the user's own Appium script from a local directory, so it cannot work where the host offers only an MCP connection. Requires Node.js 22.12+ (or 20.19+) for the plugin's capability renderer, Appium 2.x, and whichever language runtime the test script uses. Test scripts must use the Appium WebDriver protocol. Uploads a new app build with the upload-app skill (same plugin).
+compatibility: Any OS, but requires a persistent local filesystem - it runs the user's own Appium script from a local directory, so it cannot work where the host offers only an MCP connection. Requires Node.js 18+ for the plugin's capability renderer, Appium 2.x, and whichever language runtime the test script uses. Test scripts must use the Appium WebDriver protocol. Uploads a new app build with the upload-app skill (same plugin).
 tags: mobile, testing, appium, automation, devices, kobiton
 ---
 

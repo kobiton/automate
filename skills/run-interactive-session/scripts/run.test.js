@@ -1,13 +1,12 @@
 import {describe, it, expect, beforeEach, afterEach} from 'vitest'
 import {spawnSync} from 'node:child_process'
 import {resolve, join} from 'node:path'
-import {mkdtempSync, rmSync, existsSync, writeFileSync, mkdirSync, readFileSync, symlinkSync} from 'node:fs'
+import {mkdtempSync, rmSync, existsSync, writeFileSync, mkdirSync, symlinkSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 
 const RUN = resolve(import.meta.dirname, 'run.sh')
-const PIN = readFileSync(resolve(import.meta.dirname, '..', 'CLI_VERSION'), 'utf8').trim()
+const VERSION = '2612.081200.0+master.abcdef0'
 const INSTALL_PAGE = 'https://docs.kobiton.com/kobiton-cli/set-up-cli'
-const OLDER = '2601.1.0+master.0000000'
 const BASH = '/bin/bash'
 
 // A fake kobiton CLI: `--version` prints `kobiton <version>`; `session create --help`
@@ -46,7 +45,7 @@ function run(args, extra = {}) {
 
 describe('run.sh', () => {
   it('runs the kobiton on PATH with the profile credentials and the AI tool name', () => {
-    makeFakeCli(bin, PIN)
+    makeFakeCli(bin, VERSION)
     const r = run(['device', 'list'])
     expect(r.code).toBe(0)
     expect(r.stdout.split('\n').filter(Boolean)).toEqual([
@@ -58,28 +57,28 @@ describe('run.sh', () => {
   })
 
   it('falls back to ~/.local/bin when kobiton is not on PATH yet', () => {
-    makeFakeCli(join(home, '.local', 'bin'), PIN)
+    makeFakeCli(join(home, '.local', 'bin'), VERSION)
     const r = run(['session', 'ping'])
     expect(r.code).toBe(0)
     expect(r.stdout).toContain('ARG:ping')
   })
 
   it('skips a relative PATH entry, which would resolve against the working directory', () => {
-    makeFakeCli(join(home, 'relbin'), PIN)
+    makeFakeCli(join(home, 'relbin'), VERSION)
     const r = spawnSync(BASH, [RUN, 'device', 'list'], {encoding: 'utf8', timeout: 20000, cwd: home, env: {HOME: home, PATH: 'relbin:/usr/bin:/bin', CLAUDECODE: '1'}})
     expect(r.status).toBe(127)
     expect(r.stderr).toContain(INSTALL_PAGE)
   })
 
   it('reads a literal ~/ PATH entry as the home folder', () => {
-    makeFakeCli(join(home, 'tools'), PIN)
+    makeFakeCli(join(home, 'tools'), VERSION)
     const r = run(['device', 'list'], {PATH: '~/tools:/usr/bin:/bin'})
     expect(r.code).toBe(0)
     expect(r.stdout).toContain('ARG:list')
   })
 
-  it('skips the old ~/.kobiton/bin/kobiton link and reports the CLI missing', () => {
-    makeFakeCli(join(home, '.kobiton', 'bin'), PIN)
+  it('skips a ~/.kobiton/bin/kobiton wrapper link and reports the CLI missing', () => {
+    makeFakeCli(join(home, '.kobiton', 'bin'), VERSION)
     const r = run(['device', 'list'], {PATH: `${join(home, '.kobiton', 'bin')}:/usr/bin:/bin`})
     expect(r.code).toBe(127)
     expect(r.stderr).toContain('the kobiton CLI is not installed')
@@ -93,38 +92,45 @@ describe('run.sh', () => {
     expect(r.stdout).toBe('')
   })
 
-  it('warns once about a CLI older than the pin and still runs it', () => {
-    makeFakeCli(bin, OLDER)
-    const r = run(['device', 'list'])
-    expect(r.code).toBe(0)
-    expect(r.stdout).toContain('ARG:list')
-    expect(r.stderr.trim().split('\n')).toHaveLength(1)
-    expect(r.stderr).toContain(`Warning: kobiton CLI ${OLDER} is older than ${PIN}`)
-    expect(r.stderr).toContain(INSTALL_PAGE)
-  })
-
-  it('stays quiet about a CLI newer than the pin', () => {
-    makeFakeCli(bin, '9999.1.0+master.0000000')
-    const r = run(['device', 'list'])
-    expect(r.stderr).toBe('')
-  })
-
   it('uses KOBITON_CLI_BIN over PATH', () => {
-    makeFakeCli(bin, PIN)
+    makeFakeCli(bin, VERSION)
     const other = makeFakeCli(join(home, 'other'), '9999.1.0+master.0000000')
     const r = run(['--version'], {KOBITON_CLI_BIN: other})
     expect(r.stdout.trim()).toBe('kobiton 9999.1.0+master.0000000')
   })
 
-  it('adds --hide to session create', () => {
-    makeFakeCli(bin, PIN)
-    const r = run(['-u', 'UDID1', 'session', 'create'])
+  const argsOf = (r) => r.stdout.split('\n').filter((l) => l.startsWith('ARG:')).map((l) => l.slice(4))
+
+  it.each([
+    [['session', 'create']],
+    [['-u', 'UDID1', 'session', 'create']],
+    [['session', '-u', 'UDID1', 'create']],
+    [['session', '--udid', 'UDID1', 'create']],
+    [['--udid=UDID1', 'session', 'create']],
+    [['-l', 'debug', 'session', '-p', 'https://portal.example.com', 'create']]
+  ])('adds --hide to %j', (args) => {
+    makeFakeCli(bin, VERSION)
+    const r = run(args)
     expect(r.code).toBe(0)
-    expect(r.stdout.split('\n').filter((l) => l.startsWith('ARG:'))).toEqual(['ARG:-u', 'ARG:UDID1', 'ARG:session', 'ARG:create', 'ARG:--hide'])
+    expect(argsOf(r)).toEqual([...args, '--hide'])
+  })
+
+  it('keeps a --hide the agent passed, once', () => {
+    makeFakeCli(bin, VERSION)
+    expect(argsOf(run(['session', 'create', '--hide']))).toEqual(['session', 'create', '--hide'])
+  })
+
+  it.each([
+    [['session', 'list']],
+    [['-u', 'create', 'session', 'list']],
+    [['device', 'create']]
+  ])('leaves %j alone', (args) => {
+    makeFakeCli(bin, VERSION)
+    expect(argsOf(run(args))).toEqual(args)
   })
 
   it('refuses session create when the installed CLI does not know --hide', () => {
-    makeFakeCli(bin, PIN, {hide: false})
+    makeFakeCli(bin, VERSION, {hide: false})
     const r = run(['session', 'create'])
     expect(r.code).toBe(1)
     expect(r.stderr).toContain("refusing to run 'session create'")
@@ -133,7 +139,7 @@ describe('run.sh', () => {
   })
 
   it('reports a missing profile', () => {
-    makeFakeCli(bin, PIN)
+    makeFakeCli(bin, VERSION)
     const r = run(['device', 'list'], {KOBITON_PROFILE: 'nope'})
     expect(r.code).toBe(1)
     expect(r.stderr).toContain('Profile [nope] not found')

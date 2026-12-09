@@ -1,6 +1,5 @@
-# Shared by run.sh and the plugin's doctor, which source it; not run on its own.
-# Finds the kobiton CLI the user installed. Nothing here downloads or installs
-# anything.
+# Finds the kobiton CLI the user installed. Sourced by run.sh and the plugin's
+# doctor.
 #
 # Environment override (tests): KOBITON_CLI_BIN, the CLI to use, skipping the lookup.
 
@@ -9,8 +8,8 @@ KOBITON_CLI_INSTALL_PAGE="https://docs.kobiton.com/kobiton-cli/set-up-cli"
 # find_kobiton <wrapper-dir> -> prints the CLI's path, or nothing.
 # KOBITON_CLI_BIN, else the first kobiton on PATH, else the installer's own
 # folder (~/.local/bin, for a shell whose PATH predates the install).
-# ~/.kobiton/bin and the wrapper's own folder are skipped: earlier plugin
-# versions linked kobiton there to the wrapper.
+# ~/.kobiton/bin and the wrapper's own folder are skipped: a kobiton there can be
+# a link back to this wrapper (see scripts/legacy-cleanup.sh).
 find_kobiton() {
   local self="$1" name=kobiton d
   if [ -n "${KOBITON_CLI_BIN:-}" ]; then
@@ -37,11 +36,4 @@ find_kobiton() {
 # kobiton_version <cli-path> -> the build `kobiton --version` prints ("kobiton <build>"), or nothing
 kobiton_version() {
   "$1" --version 2>/dev/null | awk '{print $NF; exit}' || true
-}
-
-# is_older <a> <b> -> 0 when build <a> is older than <b> (numeric part before "+")
-is_older() {
-  local a="${1%%+*}" b="${2%%+*}"
-  [ -n "$1" ] && [ -n "$2" ] && [ "$a" != "$b" ] \
-    && [ "$(printf '%s\n%s\n' "$a" "$b" | sort -V | head -1)" = "$a" ]
 }

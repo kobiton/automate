@@ -7,24 +7,22 @@ description: Fetch Kobiton credentials from the authenticated MCP server and wri
 
 # Kobiton Automate Setup
 
-Set up the plugin: remove what earlier plugin versions installed under `~/.kobiton/`, then have the bundled `write-credentials.js` script fetch the user's Kobiton credentials and write them to `~/.kobiton/.credentials`. The API key goes straight from Kobiton to the file: it never appears in a tool result, a command you run, or your replies. After writing, recommend running `/automate:doctor` to verify.
+Set up the plugin: remove the plugin's wrapper links from `~/.kobiton/bin/`, then have the bundled `write-credentials.js` script fetch the user's Kobiton credentials and write them to `~/.kobiton/.credentials`. The API key goes straight from Kobiton to the file: it never appears in a tool result, a command you run, or your replies. After writing, recommend running `/automate:doctor` to verify.
 
 `<plugin-root>` is the folder this plugin is installed in: this file is `<plugin-root>/skills/setup/SKILL.md`.
 
 Every host runs this command once after install. GitHub Copilot CLI and Gemini CLI load it too (Copilot via this Claude-format `.md`, Gemini via the bundled TOML at `commands/automate/setup.toml`). Cursor CLI loads this same `.md` via the `commands` field in `.cursor-plugin/plugin.json`, but registers it without the plugin namespace (it appears as `/setup`, distinguishable from Cursor's built-in `/setup` by its Kobiton description). Codex CLI has no plugin slash commands: there this file ships as the plugin skill `automate:setup`. On Codex, read every `/automate:setup` / `/automate:doctor` mention as the `automate:setup` / `automate:doctor` skill.
 
-## Step 0: Remove what earlier plugin versions installed
-
-Earlier plugin versions downloaded the kobiton CLI and the virtualUSB client under `~/.kobiton/` and linked them from `~/.kobiton/bin/`. The plugin now runs the CLIs the user installs, so remove those links:
+## Step 0: Remove the plugin's links from `~/.kobiton/bin/`
 
 ```bash
 bash <plugin-root>/scripts/legacy-cleanup.sh
 ```
 
-It removes `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/vusb` only when they are this plugin's old links (`removed=<path>`; anything else stays, with a `kept=<path> (<reason>)` line), and prints `cache=<dir> <size>` for each old download folder still on disk.
+It removes `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/vusb` only when they are links to this plugin's wrappers (`removed=<path>`; anything else stays, with a `kept=<path> (<reason>)` line), and prints `cache=<dir> <size>` for each folder of downloaded kobiton CLI or virtualUSB builds under `~/.kobiton/`.
 
 - **No `cache=` line**: continue to Step 1.
-- **`cache=` lines**: ask the user once: "Earlier plugin versions left downloads in <dirs> (<sizes>), which the plugin no longer uses. Delete them?" If they agree, run `bash <plugin-root>/scripts/legacy-cleanup.sh --delete-caches` and relay its `deleted=` and `kept=` lines. Either way, continue to Step 1.
+- **`cache=` lines**: ask the user once: "<dirs> hold kobiton CLI and virtualUSB builds (<sizes>) that the plugin does not use. Delete them?" If they agree, run `bash <plugin-root>/scripts/legacy-cleanup.sh --delete-caches` and relay its `deleted=` and `kept=` lines. Either way, continue to Step 1.
 
 Setup does not install the kobiton CLI or the virtualUSB client; the user installs them from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli) and [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb), and `/automate:doctor` checks both.
 

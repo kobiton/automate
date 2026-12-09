@@ -1,15 +1,14 @@
 import {describe, it, expect, beforeEach, afterEach} from 'vitest'
 import {spawnSync} from 'node:child_process'
 import {resolve, join} from 'node:path'
-import {mkdtempSync, rmSync, existsSync, writeFileSync, mkdirSync, readFileSync, symlinkSync} from 'node:fs'
+import {mkdtempSync, rmSync, existsSync, writeFileSync, mkdirSync, symlinkSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 
 const PREFLIGHT = resolve(import.meta.dirname, 'vusb-preflight.sh')
 const WRAPPER = resolve(import.meta.dirname, 'vusb.sh')
-const PIN = readFileSync(resolve(import.meta.dirname, '..', 'VUSB_VERSION'), 'utf8').trim()
+const VERSION = '2609.111336.0+master.a033b54'
 const INSTALL_PAGE = 'https://docs.kobiton.com/debugging/set-up-virtualusb'
-const OLDER = '2601.1.0+master.0000000'
-const NEWER = '9999.1.0+master.0000000'
+const OTHER = '2612.1.0+master.1111111'
 
 // Use /bin/bash absolute so PATH games in the environment can't break bash resolution.
 const BASH = '/bin/bash'
@@ -86,19 +85,18 @@ describe('vusb-preflight.sh', () => {
     expect(r.code).toBe(0)
     const kv = parse(r.stdout)
     expect(kv.platform).toBe('unknown')
-    expect(kv.pin).toBe(PIN)
     expect(lastLine(r.stdout)).toBe('outcome=redirected (limitation)')
     expect(r.stderr).toMatch(/unsupported platform 'Plan9'/)
     expectNothingDownloadedOrCached()
   })
 
-  it('supports Linux: the vusb on PATH at the pin needs no action', () => {
-    const vusb = makeFakeVusb(bin, PIN)
+  it('supports Linux: the vusb on PATH needs no action', () => {
+    const vusb = makeFakeVusb(bin, VERSION)
     const r = run(PREFLIGHT, [], env({KOBITON_VUSB_PLATFORM_OVERRIDE: 'Linux'}))
     expect(r.code).toBe(0)
     const kv = parse(r.stdout)
     expect(kv.platform).toBe('linux')
-    expect(kv.installed).toBe(PIN)
+    expect(kv.installed).toBe(VERSION)
     expect(kv.vusb).toBe(vusb)
     expect(lastLine(r.stdout)).toBe('outcome=no action needed')
     expect(r.stderr).toBe('')
@@ -106,23 +104,23 @@ describe('vusb-preflight.sh', () => {
   })
 
   it('macOS: uses the vusb on PATH and reports the contract keys in order', () => {
-    const vusb = makeFakeVusb(bin, PIN)
+    const vusb = makeFakeVusb(bin, VERSION)
     const r = run(PREFLIGHT, [], darwin())
     expect(r.code).toBe(0)
-    expect(r.stdout.trimEnd().split('\n').map((l) => l.split('=')[0])).toEqual(['platform', 'pin', 'installed', 'vusb', 'outcome'])
-    expect(parse(r.stdout)).toMatchObject({platform: 'darwin', installed: PIN, vusb, outcome: 'no action needed'})
+    expect(r.stdout.trimEnd().split('\n').map((l) => l.split('=')[0])).toEqual(['platform', 'installed', 'vusb', 'outcome'])
+    expect(parse(r.stdout)).toMatchObject({platform: 'darwin', installed: VERSION, vusb, outcome: 'no action needed'})
     expectNothingDownloadedOrCached()
   })
 
   it('macOS: falls back to the app bundle when vusb is not on PATH yet', () => {
     const app = join(home, 'Applications', 'virtualUSB.app')
-    const vusb = makeFakeVusb(join(app, 'Contents', 'MacOS'), PIN)
+    const vusb = makeFakeVusb(join(app, 'Contents', 'MacOS'), VERSION)
     const r = run(PREFLIGHT, [], darwin({KOBITON_VUSB_SYSTEM_APP: app}))
-    expect(parse(r.stdout)).toMatchObject({installed: PIN, vusb, outcome: 'no action needed'})
+    expect(parse(r.stdout)).toMatchObject({installed: VERSION, vusb, outcome: 'no action needed'})
   })
 
-  it('ignores the old ~/.kobiton/bin/vusb wrapper link and hands off with the install page', () => {
-    makeFakeVusb(join(home, '.kobiton', 'bin'), PIN)
+  it('skips a ~/.kobiton/bin/vusb wrapper link and hands off with the install page', () => {
+    makeFakeVusb(join(home, '.kobiton', 'bin'), VERSION)
     const r = run(PREFLIGHT, [], darwin({PATH: `${shim}:${join(home, '.kobiton', 'bin')}:/usr/bin:/bin`}))
     expect(r.code).toBe(0)
     expect(parse(r.stdout)).toMatchObject({installed: '', vusb: '', outcome: 'handed off to human'})
@@ -131,24 +129,8 @@ describe('vusb-preflight.sh', () => {
     expect(existsSync(join(home, 'curl.log'))).toBe(false)
   })
 
-  it('warns, and continues, when the client is older than the pin', () => {
-    makeFakeVusb(bin, OLDER)
-    const r = run(PREFLIGHT, [], darwin())
-    expect(parse(r.stdout)).toMatchObject({installed: OLDER, outcome: 'no action needed'})
-    expect(r.stderr).toContain(`virtualUSB ${OLDER}`)
-    expect(r.stderr).toContain(`older than ${PIN}`)
-    expect(r.stderr).toContain(INSTALL_PAGE)
-  })
-
-  it('says nothing about a newer client', () => {
-    makeFakeVusb(bin, NEWER)
-    const r = run(PREFLIGHT, [], darwin())
-    expect(parse(r.stdout).outcome).toBe('no action needed')
-    expect(r.stderr).toBe('')
-  })
-
   it('hands off when a running daemon (dcb) is another version than the client', () => {
-    makeFakeVusb(bin, PIN)
+    makeFakeVusb(bin, VERSION)
     runningDcb('1.0.0')
     const r = run(PREFLIGHT, [], darwin())
     expect(parse(r.stdout).outcome).toBe('handed off to human')
@@ -156,8 +138,8 @@ describe('vusb-preflight.sh', () => {
   })
 
   it('accepts a running daemon at the version of the client', () => {
-    makeFakeVusb(bin, PIN)
-    runningDcb(PIN)
+    makeFakeVusb(bin, VERSION)
+    runningDcb(VERSION)
     const r = run(PREFLIGHT, [], darwin())
     expect(parse(r.stdout).outcome).toBe('no action needed')
   })
@@ -189,31 +171,31 @@ describe('vusb-preflight.sh', () => {
   })
 
   it('Windows: finds vusb.exe on PATH', () => {
-    const vusb = makeFakeVusb(bin, PIN, 'vusb.exe')
+    const vusb = makeFakeVusb(bin, VERSION, 'vusb.exe')
     const r = run(PREFLIGHT, [], env({KOBITON_VUSB_PLATFORM_OVERRIDE: 'MINGW64_NT-10.0'}))
-    expect(parse(r.stdout)).toMatchObject({installed: PIN, vusb, outcome: 'no action needed'})
+    expect(parse(r.stdout)).toMatchObject({installed: VERSION, vusb, outcome: 'no action needed'})
   })
 })
 
 describe('vusb.sh wrapper', () => {
   it('runs the vusb on PATH and passes --version through', () => {
-    makeFakeVusb(bin, PIN)
+    makeFakeVusb(bin, VERSION)
     const r = run(WRAPPER, ['--version'], darwin())
     expect(r.code).toBe(0)
-    expect(r.stdout.trim()).toBe(`virtualUSB ${PIN}`)
+    expect(r.stdout.trim()).toBe(`virtualUSB ${VERSION}`)
     expect(r.stderr).toBe('')
     expectNothingDownloadedOrCached()
   })
 
   it('runs on Linux', () => {
-    makeFakeVusb(bin, PIN)
+    makeFakeVusb(bin, VERSION)
     const r = run(WRAPPER, ['status'], env({KOBITON_VUSB_PLATFORM_OVERRIDE: 'Linux'}))
     expect(r.code).toBe(0)
     expect(r.stdout.trim()).toBe('ARG:status')
   })
 
   it('injects --apibaseurl/--username/--apikey from the credentials profile on login', () => {
-    makeFakeVusb(bin, PIN)
+    makeFakeVusb(bin, VERSION)
     mkdirSync(join(home, '.kobiton'))
     writeFileSync(join(home, '.kobiton', '.credentials'),
       '[default]\nKOBITON_USER = alice\nKOBITON_API_KEY = secret-key\nKOBITON_PORTAL = https://portal.example.com/\n')
@@ -226,7 +208,7 @@ describe('vusb.sh wrapper', () => {
   })
 
   it('leaves login untouched when --apikey is given explicitly', () => {
-    makeFakeVusb(bin, PIN)
+    makeFakeVusb(bin, VERSION)
     const r = run(WRAPPER, ['login', '--apikey', 'k', '--username', 'u', '--apibaseurl', 'https://api.example.com'], darwin())
     expect(r.code).toBe(0)
     expect(r.stdout.split('\n').filter(Boolean)).toEqual([
@@ -234,21 +216,11 @@ describe('vusb.sh wrapper', () => {
     ])
   })
 
-  it('warns once about a client older than the pin and still runs it', () => {
-    makeFakeVusb(bin, OLDER)
-    const r = run(WRAPPER, ['status'], darwin())
-    expect(r.code).toBe(0)
-    expect(r.stdout.trim()).toBe('ARG:status')
-    expect(r.stderr.trim().split('\n')).toHaveLength(1)
-    expect(r.stderr).toContain(`Warning: virtualUSB ${OLDER} is older than ${PIN}`)
-    expect(r.stderr).toContain(INSTALL_PAGE)
-  })
-
   it('uses KOBITON_VUSB_BIN over PATH', () => {
-    makeFakeVusb(bin, PIN)
-    const other = makeFakeVusb(join(home, 'other'), NEWER)
+    makeFakeVusb(bin, VERSION)
+    const other = makeFakeVusb(join(home, 'other'), OTHER)
     const r = run(WRAPPER, ['--version'], darwin({KOBITON_VUSB_BIN: other}))
-    expect(r.stdout.trim()).toBe(`virtualUSB ${NEWER}`)
+    expect(r.stdout.trim()).toBe(`virtualUSB ${OTHER}`)
   })
 
   it('exits 127 with the install page when no client is installed', () => {

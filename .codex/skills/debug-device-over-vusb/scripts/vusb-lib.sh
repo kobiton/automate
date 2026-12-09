@@ -1,6 +1,5 @@
-# Shared by vusb.sh and vusb-preflight.sh, which source it; not run on its own.
-# Finds the virtualUSB client the user installed. Nothing here downloads or
-# installs anything.
+# Finds the virtualUSB client the user installed. Sourced by vusb.sh and
+# vusb-preflight.sh.
 #
 # Environment overrides (tests):
 #   KOBITON_VUSB_BIN                the client to use, skipping the lookup
@@ -22,7 +21,8 @@ vusb_platform() {
 # find_vusb <platform> <wrapper-dir> -> prints the client's path, or nothing.
 # KOBITON_VUSB_BIN, else the first vusb on PATH, else where the installer puts
 # it when its folder is not on PATH yet. ~/.kobiton/bin and the wrapper's own
-# folder are skipped: earlier plugin versions linked vusb there to the wrapper.
+# folder are skipped: a vusb there can be a link back to this wrapper (see
+# scripts/legacy-cleanup.sh).
 find_vusb() {
   local platform="$1" self="$2" name=vusb d c
   if [ -n "${KOBITON_VUSB_BIN:-}" ]; then
@@ -57,14 +57,4 @@ find_vusb() {
 # `vusb --version` ("virtualUSB 2609.111336.0+master.a033b54"), or nothing
 version_token() {
   "$1" --version 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i == "virtualUSB") {print $(i + 1); exit}}' || true
-}
-
-# version_relation <a> <b> -> "newer", "older" or "the same build" for <a>
-# relative to <b> (compares the numeric part before "+"), or "of unknown
-# version" when <a> is empty
-version_relation() {
-  local a="${1%%+*}" b="${2%%+*}"
-  if [ -z "$1" ]; then echo "of unknown version"; return; fi
-  if [ "$a" = "$b" ]; then echo "the same build"; return; fi
-  if [ "$(printf '%s\n%s\n' "$a" "$b" | sort -V | tail -1)" = "$a" ]; then echo "newer"; else echo "older"; fi
 }

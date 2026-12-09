@@ -5,7 +5,7 @@ allowed-tools: Read, TaskStop, Bash(bash <plugin-root>/skills/debug-device-over-
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
-compatibility: macOS (any architecture; the first connect installs a background daemon via one administrator dialog in the GUI session), Windows (x64, under Git Bash; the client is installed once with administrator rights, then vusb setup-adb) and Linux. The user installs the virtualUSB client from its install page; the plugin never downloads it. iOS devices are list-only on Windows hosts; iOS 17.0-17.3 is unsupported. Needs a persistent local filesystem, ~/.kobiton/.credentials written by /automate:setup (the wrapper signs in with the API key from it), adb for Android, Xcode command line tools for iOS, and a Kobiton organization with the virtualUSB add-on and at least one private device whose host machine has virtualUSB enabled.
+compatibility: macOS (any architecture; the first connect installs a background daemon via one administrator dialog in the GUI session), Windows (x64, under Git Bash; the client is installed once with administrator rights, then vusb setup-adb) and Linux. The user installs the virtualUSB client from its install page. iOS devices are list-only on Windows hosts; iOS 17.0-17.3 is unsupported. Needs a persistent local filesystem, ~/.kobiton/.credentials written by /automate:setup (the wrapper signs in with the API key from it), adb for Android, Xcode command line tools for iOS, and a Kobiton organization with the virtualUSB add-on and at least one private device whose host machine has virtualUSB enabled.
 tags: mobile, debugging, virtualusb, adb, xcode, devices, kobiton
 ---
 
@@ -23,7 +23,7 @@ Use it when the user wants to debug or reproduce a problem *locally against a re
 
 Before the flow can succeed:
 
-- **virtualUSB client** - installed by the user from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb); the plugin never downloads or installs it. `skills/debug-device-over-vusb/VUSB_VERSION` names the oldest client build this plugin release supports. The Step 1 preflight finds the installed client and compares it with that pin; on Windows it also prints the one-time `vusb setup-adb` steps for an administrator terminal.
+- **virtualUSB client** - installed by the user from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb). The Step 1 preflight finds the installed client; on Windows it also prints the one-time `vusb setup-adb` steps for an administrator terminal.
 - **Credentials file** - `~/.kobiton/.credentials` with `KOBITON_USER`, `KOBITON_API_KEY`, `KOBITON_PORTAL` in the active profile (`$KOBITON_PROFILE`, default `default`), written by `/automate:setup`. The wrapper's `login` reads it and signs the client in with the API key; the key never appears in the transcript.
 - **Kobiton MCP connection** - `listDevices({virtualUsb: true, …})` is how vUSB-ready devices are found. MCP tool names below are bare (`listDevices`); the host resolves its registered prefix.
 - **Local tooling** - `adb` on `PATH` for Android; Xcode command line tools (`xcrun devicectl`) on macOS for iOS. On Windows, adb must be installed before the one-time `vusb setup-adb`, and an administrator terminal that runs as another account needs adb's folder added to its own `PATH` (the preflight's hand-off names it).
@@ -35,7 +35,7 @@ Before the flow can succeed:
 `<plugin-root>` is the folder this plugin is installed in: this file is `<plugin-root>/skills/debug-device-over-vusb/SKILL.md`.
 Every client call goes through the plugin's wrapper `<plugin-root>/skills/debug-device-over-vusb/scripts/vusb.sh`, which:
 
-- **finds the client** - the first `vusb` on `PATH` (`vusb.exe` on Windows), else where the installer puts it: `/Applications/virtualUSB.app/Contents/MacOS/vusb`, `/opt/kobiton/bin/vusb`, `C:\Program Files\virtualUSB\vusb.exe`. No client → exit 127 with the install page; a client older than the pin → one warning line on stderr, then the command runs;
+- **finds the client** - the first `vusb` on `PATH` (`vusb.exe` on Windows), else where the installer puts it: `/Applications/virtualUSB.app/Contents/MacOS/vusb`, `/opt/kobiton/bin/vusb`, `C:\Program Files\virtualUSB\vusb.exe`. No client → exit 127 with the install page;
 - **signs in from the credentials file** - `login` without `--apikey` gets `--apibaseurl`, `--username`, `--apikey` injected from `~/.kobiton/.credentials`;
 - **passes everything else through verbatim** - the exit code is the client's own.
 
@@ -66,7 +66,7 @@ Run, once:
 
 Read the `key=value` lines on stdout (contract in [`references/cli-reference.md`](references/cli-reference.md#preflight-keyvalue-contract)); the last line is `outcome=`:
 
-- `no action needed` → record `vusb=<path>` and continue. When stderr says the client is older than the pin, relay that line once (it names the update page) before continuing.
+- `no action needed` → record `vusb=<path>` and continue.
 - `handed off to human` → print the script's stderr verbatim (the install page when no client is installed, the Windows `setup-adb` steps, or a virtualUSB daemon from another install) and **STOP**. When the user reports they finished the manual step, run the preflight once more - not before.
 - `redirected (limitation)` → print stderr verbatim (a host OS virtualUSB does not support) and **STOP**; offer `run-interactive-session` for device access from this host.
 - Exit code 1 (no `outcome=` line) → print stderr verbatim (the plugin's pin file is missing; reinstall the plugin) and **STOP**.
@@ -180,10 +180,9 @@ Every failure surfaces as `<plain-language meaning> → <next step>` from [`refe
 - **`Failed to connect to dcb app server`** - the daemon is not running: on macOS the first `connect` installs it via the administrator dialog (ask the user to approve it; do not loop); on Windows `vusb setup-adb` in an administrator terminal. Over SSH it cannot be installed - hand off.
 - **Already retained / in use** - another session holds the device: pick another ready device or ask the holder / a Portal admin to release it. Do not wait on it.
 - **Host unreachable / timeout** - VPN or proxy on this machine, or the device's host machine routing (Portal → Device Management); one retry after the network changes.
-- **Client older than the pin** (wrapper warning) - the command still ran; relay the warning once, which names the update page.
+- **`A newer virtualUSB build is available`** (stderr, at most once a day) - the command still ran; relay the line once and leave the update to the user.
 - **iOS device on a Windows host** - list-only; redirect to a macOS host.
 - **Connected but `adb devices` empty** - `adb kill-server` and re-check once, then disconnect + connect once, then report.
-- **Preflight exit 1** - the plugin's `VUSB_VERSION` pin file is missing; reinstall the automate plugin.
 - **Preflight `redirected (limitation)`** - a host OS virtualUSB does not support; offer `run-interactive-session` from this host or a macOS / Windows / Linux machine.
 - **Missing credentials** - `/automate:doctor`, then `/automate:setup`.
 

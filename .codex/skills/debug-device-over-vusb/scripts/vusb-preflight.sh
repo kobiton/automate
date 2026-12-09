@@ -1,10 +1,8 @@
 #!/bin/bash
 # Checks that this machine can run the debug-device-over-vusb skill: the
-# virtualUSB client is installed (see vusb-lib.sh for where it is looked up),
-# it is not older than skills/debug-device-over-vusb/VUSB_VERSION, and no
-# virtualUSB daemon from another install is running. It never downloads or
-# installs anything: a missing or outdated client is handed to the user with
-# the install page.
+# virtualUSB client is installed (see vusb-lib.sh for where it is looked up)
+# and no virtualUSB daemon from another install is running. A missing client is
+# handed to the user with the install page.
 #
 # Invoked by Step 1 of the skill, or by hand:
 #   bash <plugin-root>/skills/debug-device-over-vusb/scripts/vusb-preflight.sh
@@ -12,13 +10,12 @@
 # Output contract:
 #   stdout - machine-readable `key=value` lines, in order:
 #              platform=<darwin|windows|linux|unknown>
-#              pin=<oldest supported version>
 #              installed=<version token of the client, or empty>
 #              vusb=<absolute path of the client, or empty>
 #              outcome=<label>             (always the last line on exit 0)
 #            labels: no action needed | handed off to human | redirected (limitation)
-#   stderr - human-readable messages (install steps, warnings).
-#   exit   - 0 on every outcome; 1 only when the VUSB_VERSION pin file is missing.
+#   stderr - human-readable messages (install steps, conflicts).
+#   exit   - 0 on every outcome.
 #
 # Environment overrides (tests): see vusb-lib.sh. pgrep and ps are resolved
 # through PATH (tests put shims first).
@@ -26,18 +23,13 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SKILL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-PIN_FILE="$SKILL_DIR/VUSB_VERSION"
 
 # shellcheck source=vusb-lib.sh
 . "$SCRIPT_DIR/vusb-lib.sh"
 
-PIN=""
-[ -f "$PIN_FILE" ] && PIN="$(tr -d '[:space:]' < "$PIN_FILE")"
 PLATFORM="$(vusb_platform)"
 
 echo "platform=$PLATFORM"
-echo "pin=$PIN"
 
 if [ "$PLATFORM" = "unknown" ]; then
   echo "virtualUSB client: unsupported platform '${KOBITON_VUSB_PLATFORM_OVERRIDE:-$(uname -s)}'." >&2
@@ -46,11 +38,6 @@ if [ "$PLATFORM" = "unknown" ]; then
   echo "vusb="
   echo "outcome=redirected (limitation)"
   exit 0
-fi
-
-if [ -z "$PIN" ]; then
-  echo "virtualUSB client: no VUSB_VERSION pin found at $PIN_FILE - re-install the automate plugin; the pin file ships with it." >&2
-  exit 1
 fi
 
 # running_dcb_version -> version of a running virtualUSB daemon (dcb), or
@@ -107,9 +94,6 @@ if [ -z "$VUSB" ]; then
   OUTCOME="handed off to human"
 else
   INSTALLED="$(version_token "$VUSB")"
-  if [ "$(version_relation "$INSTALLED" "$PIN")" = "older" ]; then
-    echo "virtualUSB $INSTALLED ($VUSB) is older than $PIN, the oldest build this plugin supports. Continuing with it - update it for the supported build: $VUSB_INSTALL_PAGE" >&2
-  fi
   # A running daemon must belong to the client in use: two virtualUSB installs cannot coexist.
   if [ "$PLATFORM" = "darwin" ] && [ -n "$INSTALLED" ]; then
     DCB_VERSION="$(running_dcb_version)"

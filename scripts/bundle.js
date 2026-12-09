@@ -4,7 +4,7 @@
 // A pair copies one source folder: {src, dest, include, exclude, markdown}
 //  - include: source-relative paths; only these are copied, and each must exist
 //  - exclude(path): true leaves that source-relative path out
-//  - markdown(text): the text a .md file has in the bundle
+//  - markdown(text, path): the text the .md file at source-relative `path` has in the bundle
 // A generated file is {src, dest, content, origin}: content written as-is; `origin` names what it is a copy of.
 
 import {existsSync, lstatSync, rmSync, copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync} from 'node:fs'
@@ -46,7 +46,7 @@ function pairFiles(srcPath, {include, exclude}) {
 
 function bundledBytes(srcPath, rel, markdown) {
   const bytes = readFileSync(join(srcPath, rel))
-  return markdown && rel.endsWith('.md') ? Buffer.from(markdown(bytes.toString('utf8'))) : bytes
+  return markdown && rel.endsWith('.md') ? Buffer.from(markdown(bytes.toString('utf8'), rel)) : bytes
 }
 
 function checkPair(rootDir, {src, dest, include, exclude, markdown}, ignore, buildCommand) {

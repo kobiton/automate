@@ -128,15 +128,13 @@ describe('syncCodexArtifacts', () => {
       expect(existsSync(join(dir, '.codex/hooks'))).toBe(false)
     })
 
-    it('writes ${CLAUDE_PLUGIN_ROOT} in skill and command Markdown as <plugin-root>, leaving other files alone', () => {
+    it('keeps <plugin-root> in skill and command Markdown as written', () => {
       setupFixture(dir)
-      writeFileSync(join(dir, 'skills/run-foo/SKILL.md'), 'Run `bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh`.')
-      writeFileSync(join(dir, 'skills/run-foo/run.sh'), 'echo ${CLAUDE_PLUGIN_ROOT}')
-      writeFileSync(join(dir, 'commands/doctor.md'), DOCTOR_COMMAND.replace('# Doctor', '# Doctor\n\nRun `bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh`.'))
+      writeFileSync(join(dir, 'skills/run-foo/SKILL.md'), 'Run `bash <plugin-root>/scripts/doctor.sh`.')
+      writeFileSync(join(dir, 'commands/doctor.md'), DOCTOR_COMMAND.replace('# Doctor', '# Doctor\n\nRun `bash <plugin-root>/scripts/doctor.sh`.'))
       expect(syncCodexArtifacts(dir)).toEqual([])
 
       expect(readFileSync(join(dir, '.codex/skills/run-foo/SKILL.md'), 'utf8')).toBe('Run `bash <plugin-root>/scripts/doctor.sh`.')
-      expect(readFileSync(join(dir, '.codex/skills/run-foo/run.sh'), 'utf8')).toBe('echo ${CLAUDE_PLUGIN_ROOT}')
       expect(readFileSync(join(dir, '.codex/skills/doctor/SKILL.md'), 'utf8')).toContain('Run `bash <plugin-root>/scripts/doctor.sh`.')
       expect(syncCodexArtifacts(dir, {check: true})).toEqual([])
     })
@@ -185,9 +183,9 @@ describe('syncCodexArtifacts', () => {
       ])
     })
 
-    it('reports a script a skill runs by ${CLAUDE_PLUGIN_ROOT} that the mirror leaves out', () => {
+    it('reports a script a skill runs that the mirror leaves out', () => {
       setupFixture(dir)
-      writeFileSync(join(dir, 'skills/run-foo/SKILL.md'), 'Run `bash ${CLAUDE_PLUGIN_ROOT}/scripts/missing.sh`.')
+      writeFileSync(join(dir, 'skills/run-foo/SKILL.md'), 'Run `bash <plugin-root>/scripts/missing.sh`.')
       const errors = syncCodexArtifacts(dir)
       expect(errors).toEqual([
         '.codex/skills/run-foo/SKILL.md references <plugin-root>/scripts/missing.sh, which .codex/ does not ship — add it to the Codex mirror in scripts/sync-codex-artifacts.js'

@@ -1,7 +1,7 @@
 ---
 name: upload-app
 description: Upload a local app build (.apk, .aab, .ipa, .app or .zip) to the Kobiton app repository and return the `kobiton-store:v<Version ID>` reference a session installs. Uses the kobiton CLI when it is installed and the Kobiton MCP upload tools otherwise, and waits until the build is parsed. Use when the user asks to upload an app or build to Kobiton, or when another Kobiton skill needs a local build in the app repository.
-allowed-tools: Read, Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/run-interactive-session/scripts/run.sh --version), Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/run-interactive-session/scripts/run.sh app upload *)
+allowed-tools: Read, Bash(bash <plugin-root>/skills/run-interactive-session/scripts/run.sh --version), Bash(bash <plugin-root>/skills/run-interactive-session/scripts/run.sh app upload *)
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
@@ -20,13 +20,13 @@ A session installs the build as `kobiton-store:v<Version ID>`.
 - The user has chosen to upload a new build rather than reuse one already in the app repository.
 - Either the [kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli) and the login details `/automate:setup` writes, or an authenticated Kobiton MCP connection and `curl`. See the Skill compatibility matrix in `CLAUDE.md`.
 
-`${CLAUDE_PLUGIN_ROOT}` is the folder this plugin is installed in: this file is `${CLAUDE_PLUGIN_ROOT}/skills/upload-app/SKILL.md`.
+`<plugin-root>` is the folder this plugin is installed in: this file is `<plugin-root>/skills/upload-app/SKILL.md`.
 
 ## Step 1: Pick the path
 
-Run `bash ${CLAUDE_PLUGIN_ROOT}/skills/run-interactive-session/scripts/run.sh --version`.
+Run `bash <plugin-root>/skills/run-interactive-session/scripts/run.sh --version`.
 
-- Exit 0: upload with the CLI. Run `bash ${CLAUDE_PLUGIN_ROOT}/skills/run-interactive-session/scripts/run.sh app upload <path>` and read its output as in [references/cli.md](references/cli.md).
+- Exit 0: upload with the CLI. Run `bash <plugin-root>/skills/run-interactive-session/scripts/run.sh app upload <path>` and read its output as in [references/cli.md](references/cli.md).
 - Any other result: upload with the MCP tools, as in [references/mcp.md](references/mcp.md).
   The wrapper exits 127 when no kobiton CLI is installed, and 1 when the login details that `/automate:setup` writes are missing.
 

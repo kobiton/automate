@@ -4,8 +4,8 @@
 #
 # Usage: bash <plugin-root>/scripts/doctor.sh
 #
-# stdout: one line per check - `✓` passed, `✗` failed, `-` skipped (not counted) -
-# with the next step on an indented `→` line, then `Summary: <passed>/5 checks passed.`
+# stdout: one line per check - `✓` passed, `✗` failed, `-` skipped - with the next
+# step on an indented `→` line, then `Summary: <passed>/5 checks passed[, <n> skipped].`
 # and a closing line. Exit 0.
 
 set -uo pipefail
@@ -20,25 +20,20 @@ VUSB_SKILL="$ROOT/skills/debug-device-over-vusb"
 
 PASSED=0
 FAILED=0
+SKIPPED=0
 ok()   { echo "✓ $1"; PASSED=$((PASSED + 1)); }
 fail() { echo "✗ $1"; echo "    → $2"; FAILED=$((FAILED + 1)); }
-skip() { echo "- $1"; [ -z "${2:-}" ] || echo "    → $2"; }
-pin_of() { [ -f "$1" ] && tr -d '[:space:]' < "$1"; }
+skip() { echo "- $1"; [ -z "${2:-}" ] || echo "    → $2"; SKIPPED=$((SKIPPED + 1)); }
 
 # --- 1. kobiton CLI -----------------------------------------------------------
-CLI_PIN="$(pin_of "$CLI_SKILL/CLI_VERSION")"
 CLI="$(find_kobiton "$CLI_SKILL/scripts")"
 if [ -z "$CLI" ]; then
   fail "kobiton CLI (not installed)" "Install it: $KOBITON_CLI_INSTALL_PAGE - run-interactive-session needs it; upload-app uses it when present."
 else
   CLI_VER="$(kobiton_version "$CLI")"
-  if is_older "$CLI_VER" "$CLI_PIN"; then
-    fail "kobiton CLI $CLI_VER ($CLI) is older than $CLI_PIN" "Update it: $KOBITON_CLI_INSTALL_PAGE"
-  else
-    ok "kobiton CLI ${CLI_VER:-(unknown version)} ($CLI)"
-    if ! command -v kobiton >/dev/null 2>&1 && [ -z "${KOBITON_CLI_BIN:-}" ]; then
-      echo "    → Its folder is not on PATH in this shell yet; open a new terminal to run kobiton yourself. The plugin finds it anyway."
-    fi
+  ok "kobiton CLI ${CLI_VER:-(unknown version)} ($CLI)"
+  if ! command -v kobiton >/dev/null 2>&1 && [ -z "${KOBITON_CLI_BIN:-}" ]; then
+    echo "    → Its folder is not on PATH in this shell yet; open a new terminal to run kobiton yourself. The plugin finds it anyway."
   fi
 fi
 
@@ -99,7 +94,6 @@ else
 fi
 
 # --- 5. virtualUSB client (only debug-device-over-vusb needs it) --------------
-VUSB_PIN="$(pin_of "$VUSB_SKILL/VUSB_VERSION")"
 PLATFORM="$(vusb_platform)"
 if [ "$PLATFORM" = "unknown" ]; then
   skip "vUSB client (skipped - virtualUSB has no build for this platform)"
@@ -109,18 +103,20 @@ else
     skip "vUSB client (skipped - not installed; only debug-device-over-vusb needs it)" "To debug on a real device over virtualUSB, install it: $VUSB_INSTALL_PAGE"
   else
     VUSB_VER="$(version_token "$VUSB")"
-    if [ "$(version_relation "$VUSB_VER" "$VUSB_PIN")" = "older" ]; then
-      fail "vUSB client $VUSB_VER ($VUSB) is older than $VUSB_PIN" "Update it: $VUSB_INSTALL_PAGE"
-    else
-      ok "vUSB client ${VUSB_VER:-(unknown version)} ($VUSB)"
-    fi
+    ok "vUSB client ${VUSB_VER:-(unknown version)} ($VUSB)"
   fi
 fi
 
 echo
-echo "Summary: $PASSED/5 checks passed."
+if [ "$SKIPPED" -gt 0 ]; then
+  echo "Summary: $PASSED/5 checks passed, $SKIPPED skipped."
+else
+  echo "Summary: $PASSED/5 checks passed."
+fi
 if [ "$FAILED" -gt 0 ]; then
   echo "Fix the issues above and rerun /automate:doctor."
+elif [ "$SKIPPED" -gt 0 ]; then
+  echo "No check failed. You're ready to use the plugin; a skipped check matters only for the skill it names."
 else
   echo "All checks passed. You're ready to use the plugin."
 fi

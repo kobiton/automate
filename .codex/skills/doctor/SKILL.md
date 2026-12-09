@@ -16,18 +16,18 @@ GitHub Copilot CLI loads this Claude-format `.md`; Gemini CLI loads the bundled 
 ## Rules for this command
 
 - Never read, `cat`, `grep`, or print `~/.kobiton/.credentials`; the checks script reads it and never prints the API key.
-- Apart from Step 1, which removes links that earlier plugin versions created, this command changes nothing.
+- Apart from Step 1, which removes the plugin's wrapper links from `~/.kobiton/bin/`, this command changes nothing.
 
-## Step 1: Remove what earlier plugin versions installed
+## Step 1: Remove the plugin's links from `~/.kobiton/bin/`
 
 ```bash
 bash <plugin-root>/scripts/legacy-cleanup.sh
 ```
 
-It removes `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/vusb` only when they are this plugin's old links (`removed=<path>`; anything else stays, with a `kept=<path> (<reason>)` line), and prints `cache=<dir> <size>` for each old download folder still on disk.
+It removes `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/vusb` only when they are links to this plugin's wrappers (`removed=<path>`; anything else stays, with a `kept=<path> (<reason>)` line), and prints `cache=<dir> <size>` for each folder of downloaded kobiton CLI or virtualUSB builds under `~/.kobiton/`.
 
 - **`removed=` or `kept=` lines**: mention them in one sentence after the report.
-- **`cache=` lines**: after the report, ask the user once: "Earlier plugin versions left downloads in <dirs> (<sizes>), which the plugin no longer uses. Delete them?" If they agree, run `bash <plugin-root>/scripts/legacy-cleanup.sh --delete-caches` and relay its `deleted=` and `kept=` lines.
+- **`cache=` lines**: after the report, ask the user once: "<dirs> hold kobiton CLI and virtualUSB builds (<sizes>) that the plugin does not use. Delete them?" If they agree, run `bash <plugin-root>/scripts/legacy-cleanup.sh --delete-caches` and relay its `deleted=` and `kept=` lines.
 - **`nothing to clean up`**: say nothing about it.
 
 ## Step 2: Run the checks
@@ -36,12 +36,12 @@ It removes `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/vusb` only when they are
 bash <plugin-root>/scripts/doctor.sh
 ```
 
-It runs five offline, read-only checks and prints one line per check (`✓` pass, `✗` fail, `-` skipped), an indented `→` hint under each failed or skipped check, and a closing `Summary: <passed>/5 checks passed.` line:
+It runs five offline, read-only checks and prints one line per check (`✓` pass, `✗` fail, `-` skipped), an indented `→` hint under each failed or skipped check, and a closing `Summary: <passed>/5 checks passed.` line (`Summary: <passed>/5 checks passed, <n> skipped.` when a check was skipped):
 
-1. **kobiton CLI**: on `PATH` or in `~/.local/bin`, and not older than the build in `skills/run-interactive-session/CLI_VERSION`.
-2. **Credentials file**: `~/.kobiton/.credentials` exists (its file mode is reported; Windows may show `644` whatever the script set).
+1. **kobiton CLI**: on `PATH` or in `~/.local/bin`; its build is reported.
+2. **Credentials file**: `~/.kobiton/.credentials` exists; a file mode other than `600` is named (Windows may show `644` whatever the script set), and the check still passes.
 3. **Active profile**: the `$KOBITON_PROFILE` section (default `default`) exists.
 4. **Required fields**: `KOBITON_USER`, `KOBITON_API_KEY` and `KOBITON_PORTAL` are set.
-5. **virtualUSB client**: on `PATH` or where its installer puts it, and not older than `skills/debug-device-over-vusb/VUSB_VERSION`. Skipped when no client is installed: only the `debug-device-over-vusb` skill needs it.
+5. **virtualUSB client**: on `PATH` or where its installer puts it; its build is reported. Skipped when no client is installed: only the `debug-device-over-vusb` skill needs it.
 
-Show the output to the user as-is, in a code block. Then name the next step for each `✗` or `-` line: the install page the hint names for a missing or older CLI, or `/automate:setup` for the credentials checks.
+Show the output to the user as-is, in a code block. Then name the next step for each `✗` or `-` line: the install page the hint names for a missing program, or `/automate:setup` for the credentials checks.

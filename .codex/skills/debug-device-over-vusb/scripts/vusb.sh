@@ -4,8 +4,7 @@
 #
 # What it does:
 #   1. Runs the vusb client the user installed (PATH, else the installer's own
-#      folder; see vusb-lib.sh). It never downloads or installs one: install
-#      it from https://docs.kobiton.com/debugging/set-up-virtualusb
+#      folder; see vusb-lib.sh).
 #   2. On `login` without an explicit --apikey, injects --apibaseurl,
 #      --username and --apikey from ~/.kobiton/.credentials so the API key
 #      never appears in the agent transcript.
@@ -35,8 +34,6 @@ PROJECT_ROOT="$SKILL_DIR/../.."
 . "$SCRIPT_DIR/vusb-lib.sh"
 
 # --- 1. Find the installed client ---
-# VUSB_VERSION is the oldest build this plugin release supports: an older one
-# still runs, after one line saying how to update.
 if [ -n "${KOBITON_VUSB_WRAPPER:-}" ]; then
   echo "Error: a vusb on PATH runs this plugin's wrapper again instead of the virtualUSB client. Remove it, then install the client: $VUSB_INSTALL_PAGE" >&2
   exit 127
@@ -47,20 +44,12 @@ if [ -z "$BINARY" ] || [ ! -x "$BINARY" ]; then
   echo "Error: the virtualUSB client is not installed (no vusb on PATH). Install it: $VUSB_INSTALL_PAGE" >&2
   exit 127
 fi
-PIN=""
-[ -f "$SKILL_DIR/VUSB_VERSION" ] && PIN="$(tr -d '[:space:]' < "$SKILL_DIR/VUSB_VERSION")"
-if [ -n "$PIN" ]; then
-  INSTALLED="$(version_token "$BINARY")"
-  if [ -n "$INSTALLED" ] && [ "$(version_relation "$INSTALLED" "$PIN")" = "older" ]; then
-    echo "Warning: virtualUSB $INSTALLED is older than $PIN, the oldest build this plugin supports. Update it: $VUSB_INSTALL_PAGE" >&2
-  fi
-fi
 
 # --- 2. `login`: inject credentials from ~/.kobiton/.credentials -------------
 # Only when the caller did not pass --apikey. Flags already present are kept.
-# The INI profile parser below is a COPY of the one in
-# run-interactive-session/scripts/run.sh §2 - each skill's scripts stay
-# standalone. Keep in lock-step with run-interactive-session/scripts/run.sh §2.
+# The INI profile parser below is a copy of the one in
+# run-interactive-session/scripts/run.sh §2, so each skill's scripts stay
+# standalone; change both together.
 if [ "${1:-}" = "login" ]; then
   HAS_KEY=""; HAS_USER=""; HAS_BASE=""
   for a in "$@"; do

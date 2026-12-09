@@ -1,21 +1,20 @@
 #!/bin/bash
-# Removes what earlier versions of this plugin installed under ~/.kobiton: the
-# ~/.kobiton/bin/kobiton and ~/.kobiton/bin/vusb links to the plugin's
-# wrappers, and - only with --delete-caches - the builds they downloaded into
+# Removes the ~/.kobiton/bin/kobiton and ~/.kobiton/bin/vusb links to this
+# plugin's wrappers and lists the CLI builds downloaded into
 # ~/.kobiton/cli/<version>/ and ~/.kobiton/vusb/<version>/ (and unfinished
-# .download.* folders). Anything else there - credentials, sessions, a skill's
-# .kobiton/vusb/<udid>/ artifacts when the workspace is the home folder - is
-# never touched.
+# .download.* folders); --delete-caches deletes those builds. Everything else
+# under ~/.kobiton stays: credentials, sessions, and a skill's
+# .kobiton/vusb/<udid>/ artifacts when the workspace is the home folder.
 #
 # Usage (run by /automate:setup and /automate:doctor):
-#   bash <plugin-root>/scripts/legacy-cleanup.sh                  remove the old links; list the old caches
-#   bash <plugin-root>/scripts/legacy-cleanup.sh --delete-caches  also delete the old caches
+#   bash <plugin-root>/scripts/legacy-cleanup.sh                  remove the links; list the downloads
+#   bash <plugin-root>/scripts/legacy-cleanup.sh --delete-caches  also delete the downloads
 #
 # stdout, one line per item:
-#   removed=<path>               an old wrapper link, removed
-#   kept=<path> (<reason>)       found at an old path but not the plugin's, or in use; left in place
-#   cache=<dir> <size>           old downloads in <dir>, still on disk
-#   deleted=<dir>                old downloads in <dir>, deleted (--delete-caches)
+#   removed=<path>               a wrapper link, removed
+#   kept=<path> (<reason>)       not a link to the plugin's wrapper, or in use; left in place
+#   cache=<dir> <size>           downloaded builds in <dir>
+#   deleted=<dir>                downloaded builds in <dir>, deleted (--delete-caches)
 #   nothing to clean up          when there was none of the above
 # exit 0 unless an argument is unknown.
 
@@ -31,9 +30,9 @@ esac
 KDIR="$HOME/.kobiton"
 FOUND=""
 
-# old_wrapper <path> <wrapper-suffix> -> 0 when <path> is a link to, or the
+# is_wrapper_link <path> <wrapper-suffix> -> 0 when <path> is a link to, or the
 # Windows exec shim for, a file ending in <wrapper-suffix>
-old_wrapper() {
+is_wrapper_link() {
   local path="$1" suffix="$2"
   if [ -L "$path" ]; then
     case "$(readlink "$path")" in *"$suffix") return 0 ;; esac
@@ -49,28 +48,32 @@ for item in "kobiton:skills/run-interactive-session/scripts/run.sh" "vusb:skills
   path="$KDIR/bin/$name"
   [ -e "$path" ] || [ -L "$path" ] || continue
   FOUND=1
-  if old_wrapper "$path" "${item#*:}"; then
+  if is_wrapper_link "$path" "${item#*:}"; then
     rm -f "$path"
     echo "removed=$path"
   else
     echo "kept=$path (not a link to this plugin's wrapper)"
   fi
 done
-# The folder held only those two links.
 rmdir "$KDIR/bin" 2>/dev/null || true
 
-# old_downloads <dir> -> one line per folder an earlier version downloaded into <dir>
-old_downloads() {
-  local e
+# downloaded_builds <dir> -> one line per downloaded build (`<n>.<n>.<n>[+<tag>]`) or
+# unfinished download in <dir>; other folders, such as a device's
+# `192.168.1.5:5555` artifacts, are not listed.
+downloaded_builds() {
+  local e name
   for e in "$1"/*/ "$1"/.download.*/; do
     [ -d "$e" ] || continue
     e="${e%/}"
-    case "${e##*/}" in [0-9]*.[0-9]*.[0-9]*|.download.*) printf '%s\n' "$e" ;; esac
+    name="${e##*/}"
+    if [[ "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\+[A-Za-z0-9._-]+)?$ || "$name" == .download.* ]]; then
+      printf '%s\n' "$e"
+    fi
   done
 }
 
 for dir in "$KDIR/cli" "$KDIR/vusb"; do
-  entries="$(old_downloads "$dir")"
+  entries="$(downloaded_builds "$dir")"
   [ -n "$entries" ] || continue
   FOUND=1
   if [ -z "$DELETE_CACHES" ]; then

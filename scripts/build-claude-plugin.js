@@ -1,17 +1,18 @@
 // Build plugins/automate/, the folder Claude Code installs, from the repo-root sources as real files.
 //
 // .claude-plugin/marketplace.json points its plugin entry at this folder, so a Claude Code install gets the plugin
-// and nothing else: no package.json or lockfile (nothing to npm install), no tests, fixtures or contributor docs.
-// It holds:
+// and nothing else: no dependencies or lockfile, no tests, fixtures or contributor docs. It holds:
 //  - skills/ without tests (*.test.js) and test fixtures (__fixtures__/)
 //  - the top-level commands/*.md (Gemini's commands/automate/*.toml stay out)
 //  - the scripts in scripts/ that the commands run (the `include` list)
 //  - copies of .mcp.json and LICENSE
+//  - a package.json holding only `"type": "module"`, so Node loads the scripts as ES modules whatever package.json
+//    sits in a folder above the install
 // .claude-plugin/plugin.json inside it is hand-written and left alone.
 //
-// The folder has no package.json: Node loads its ES-module scripts by module syntax detection (Node 22.12+ or 20.19+).
-// The build fails when the folder holds a file it does not generate, when its non-image files total more than
-// SIZE_LIMIT bytes, or when a shipped file names a `${CLAUDE_PLUGIN_ROOT}/<path>` the folder lacks.
+// SKILL.md and command files get `<plugin-root>` written as `${CLAUDE_PLUGIN_ROOT}`, which Claude Code fills in there
+// (and only there). The build fails when the folder holds a file it does not generate, when its non-image files total
+// more than SIZE_LIMIT bytes, or when a shipped file names a `<plugin-root>/<path>` the folder lacks.
 // Run in:
 //  --write mode to refresh it
 //  --check mode (used by validate / CI) to fail if it drifts
@@ -26,13 +27,28 @@ const BUILD_COMMAND = 'pnpm run build:claude'
 const MANIFEST = '.claude-plugin/plugin.json'
 const COPIES = ['.mcp.json', 'LICENSE']
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.ico'])
-const PLUGIN_ROOT_REF = /\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]*[\w/])/g
+const PACKAGE_JSON = '{\n  "type": "module"\n}\n'
+const PLUGIN_ROOT_REF = /(?:<plugin-root>|\$\{CLAUDE_PLUGIN_ROOT\})\/([\w./-]*[\w/])/g
 
 const isTestFile = (path) => path.endsWith('.test.js') || path.split('/').includes('__fixtures__')
 
+export function claudePluginRoot(text) {
+  return text.split('<plugin-root>').join('${CLAUDE_PLUGIN_ROOT}')
+}
+
 const PAIRS = [
-  {src: 'skills', dest: `${PLUGIN_DIR}/skills`, exclude: isTestFile},
-  {src: 'commands', dest: `${PLUGIN_DIR}/commands`, exclude: (path) => path.includes('/') || !path.endsWith('.md')},
+  {
+    src: 'skills',
+    dest: `${PLUGIN_DIR}/skills`,
+    exclude: isTestFile,
+    markdown: (text, path) => (path.endsWith('/SKILL.md') ? claudePluginRoot(text) : text)
+  },
+  {
+    src: 'commands',
+    dest: `${PLUGIN_DIR}/commands`,
+    exclude: (path) => path.includes('/') || !path.endsWith('.md'),
+    markdown: claudePluginRoot
+  },
   {src: 'scripts', dest: `${PLUGIN_DIR}/scripts`, include: ['write-credentials.js', 'doctor.sh', 'legacy-cleanup.sh']}
 ]
 
@@ -47,12 +63,13 @@ function generatedFiles(rootDir) {
       errors.push(`source ${file} does not exist`)
     }
   }
+  files.push({src: null, dest: `${PLUGIN_DIR}/package.json`, content: PACKAGE_JSON, origin: 'its generated content'})
   return {files, errors}
 }
 
 // Files in the folder that the build neither generates nor leaves alone, as folder-relative paths
 function strayFiles(bundleDir) {
-  const owned = new Set([MANIFEST, ...COPIES])
+  const owned = new Set([MANIFEST, ...COPIES, 'package.json'])
   const pairRoots = PAIRS.map(({dest}) => `${dest.slice(PLUGIN_DIR.length + 1)}/`)
   return listFiles(bundleDir).filter((f) => !owned.has(f) && !pairRoots.some((root) => f.startsWith(root)))
 }
@@ -87,7 +104,7 @@ export function buildClaudePlugin(rootDir, {check = false} = {}) {
 
     errors.push(...findMissingRefs(rootDir, bundleDir, files.filter((f) => /\.(md|json)$/.test(f)).map((f) => join(bundleDir, f)), {
       pattern: PLUGIN_ROOT_REF,
-      shown: '${CLAUDE_PLUGIN_ROOT}',
+      shown: '<plugin-root>',
       hint: 'add it to the bundle in scripts/build-claude-plugin.js'
     }))
   }

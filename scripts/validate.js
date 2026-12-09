@@ -22,7 +22,7 @@ const ALLOWED_COMMANDS = new Map([
 ])
 
 // Commands named in the message when an entry pre-approves them: each runs arbitrary code, installs software, opens
-// other programs or reaches the network. A plugin shell script is pre-approved only as `bash ${CLAUDE_PLUGIN_ROOT}/<path>.sh`.
+// other programs or reaches the network. A plugin shell script is pre-approved only as `bash <plugin-root>/<path>.sh`.
 const DENIED_COMMANDS = new Map(Object.entries({
   shell: ['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'csh', 'tcsh', 'pwsh', 'powershell', 'cmd', 'cmd.exe'],
   interpreter: ['node', 'nodejs', 'deno', 'bun', 'python', 'python2', 'python3', 'py', 'ruby', 'perl', 'php', 'lua', 'java', 'osascript', 'Rscript'],
@@ -34,7 +34,7 @@ const DENIED_COMMANDS = new Map(Object.entries({
 }).flatMap(([kind, names]) => names.map((name) => [name, kind])))
 
 // A plugin script, optionally with fixed plain arguments (`run.sh app upload`), optionally ending in ` *`
-const PLUGIN_SCRIPT = /^bash \$\{CLAUDE_PLUGIN_ROOT\}\/(\S+\.sh)((?: -{0,2}[a-z0-9][a-z0-9-]*)*)( \*)?$/
+const PLUGIN_SCRIPT = /^bash <plugin-root>\/(\S+\.sh)((?: -{0,2}[a-z0-9][a-z0-9-]*)*)( \*)?$/
 
 // Lines in shipped Markdown that install or download software; link to the install page or file instead
 const INSTALL_COMMANDS = [
@@ -83,17 +83,17 @@ export function allowedToolProblem(entry, rootDir) {
     if (path.includes('*') || path.split('/').includes('..')) return 'a plugin script path may not hold a wildcard or ..'
     return existsSync(join(rootDir, path)) ? null : `${path} does not exist`
   }
-  if (/[;&|`<>\n]|\$\(/.test(command)) return 'it holds a shell operator; pre-approve one command per entry'
+  if (/[;&|`<>\n]|\$\(/.test(command.split('<plugin-root>').join(''))) return 'it holds a shell operator; pre-approve one command per entry'
   // `cmd:*` is the older prefix syntax for `cmd *`
   const [first, second] = command.split(/[\s:]+/)
   if (first === '' || first === '*') return 'it pre-approves every command'
   if (first.includes('/') || first.includes('\\') || first.startsWith('~') || first.startsWith('$')) {
-    return 'it runs a file by path; pre-approve a plugin script as Bash(bash ${CLAUDE_PLUGIN_ROOT}/<path>.sh)'
+    return 'it runs a file by path; pre-approve a plugin script as Bash(bash <plugin-root>/<path>.sh)'
   }
   const kind = DENIED_COMMANDS.get(first)
   if (kind) {
     return first === 'bash'
-      ? 'a shell may run only a plugin script, as Bash(bash ${CLAUDE_PLUGIN_ROOT}/<path>.sh) with optional plain arguments and an optional " *"'
+      ? 'a shell may run only a plugin script, as Bash(bash <plugin-root>/<path>.sh) with optional plain arguments and an optional " *"'
       : `${first} is ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind}`
   }
   if (!/^[a-z][a-z0-9_-]*$/.test(first)) return 'the command must be a plain lowercase name, with no wildcard, quote, "=" or "."'
@@ -223,7 +223,7 @@ export function validateProject(rootDir) {
   }
 
   // Claude Code installs each marketplace entry's source folder: it must be the plugin folder, not the repo with its
-  // package.json, lockfile and tests
+  // dependencies, lockfile and tests. Its package.json only marks the scripts as ES modules.
   const marketplacePath = join(rootDir, '.claude-plugin/marketplace.json')
   if (existsSync(marketplacePath)) {
     try {
@@ -234,8 +234,18 @@ export function validateProject(rootDir) {
         if (!existsSync(join(source, '.claude-plugin/plugin.json'))) {
           fail(`.claude-plugin/marketplace.json plugin "${entry.name}" source ${entry.source} has no .claude-plugin/plugin.json`)
         }
-        if (existsSync(join(source, 'package.json'))) {
-          fail(`.claude-plugin/marketplace.json plugin "${entry.name}" source ${entry.source} holds a package.json; point it at ${CLAUDE_PLUGIN_DIR}`)
+        const packagePath = join(source, 'package.json')
+        if (existsSync(packagePath)) {
+          let pkg = null
+          try {
+            pkg = JSON.parse(readFileSync(packagePath, 'utf8'))
+          }
+          catch {
+            // reported below
+          }
+          if (!pkg || Object.keys(pkg).join() !== 'type' || pkg.type !== 'module') {
+            fail(`.claude-plugin/marketplace.json plugin "${entry.name}" source ${entry.source} holds a package.json with more than "type": "module"; point it at ${CLAUDE_PLUGIN_DIR}`)
+          }
         }
       }
     }
@@ -468,9 +478,15 @@ export function validateProject(rootDir) {
     }
   }
 
-  // Shipped Markdown links to install pages instead of showing install or download commands
+  // Shipped Markdown links to install pages instead of showing install or download commands. Skills and commands name
+  // the plugin folder as <plugin-root>, which Cursor, Gemini and Codex read as text; the Claude build writes
+  // ${CLAUDE_PLUGIN_ROOT}, which Claude Code fills in.
   for (const file of shippedMarkdown(rootDir)) {
-    const lines = readFileSync(join(rootDir, file), 'utf8').split('\n')
+    const content = readFileSync(join(rootDir, file), 'utf8')
+    if (content.includes('${CLAUDE_PLUGIN_ROOT}')) {
+      fail(`${file} names \${CLAUDE_PLUGIN_ROOT}; write <plugin-root>`)
+    }
+    const lines = content.split('\n')
     lines.forEach((line, i) => {
       for (const {pattern, what} of INSTALL_COMMANDS) {
         if (pattern.test(line)) {

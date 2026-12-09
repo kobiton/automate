@@ -1,6 +1,6 @@
 # virtualUSB client reference
 
-Everything here was captured from client build `2609.111336.0+master.a033b54` (the pin in `VUSB_VERSION`). Always call the client through the plugin's wrapper, written `$VUSB` here as in SKILL.md (§ How It Works gives the full command).
+Everything here was captured from client build `2609.111336.0+master.a033b54`. Always call the client through the plugin's wrapper, written `$VUSB` here as in SKILL.md (§ How It Works gives the full command).
 
 ## Command surface
 
@@ -45,20 +45,18 @@ The Step 1 preflight (`scripts/vusb-preflight.sh`) prints, on stdout and in this
 | Key | Value |
 |---|---|
 | `platform=` | `darwin` \| `windows` \| `linux` \| `unknown` |
-| `pin=` | the version in `VUSB_VERSION`: the oldest client build this plugin release supports |
 | `installed=` | the `--version` token of the installed client, or empty |
 | `vusb=` | absolute path of the installed client (Windows paths as `/c/Program Files/virtualUSB/vusb.exe`), or empty |
 | `outcome=` | last line: `no action needed` \| `handed off to human` \| `redirected (limitation)` |
 
-Exit codes: `0` for every outcome above. `1` only when the plugin's `VUSB_VERSION` file is missing - then no `outcome=` line is printed and stderr carries the reason. Human-readable messages (install steps, warnings) always go to stderr. The preflight never downloads or installs anything.
+Exit code: `0` for every outcome above. Human-readable messages (install steps, conflicts) go to stderr.
 
 | Situation | `outcome=` | stderr |
 |---|---|---|
-| Client installed, at or newer than the pin | `no action needed` | nothing |
-| Client older than the pin | `no action needed` | one line naming the update page |
+| Client installed | `no action needed` | nothing |
 | No client | `handed off to human` | the [install page](https://docs.kobiton.com/debugging/set-up-virtualusb); on Windows also the `setup-adb` steps; on macOS a note when a daemon from another install is running |
 | Windows client found, adb not set up for it | `handed off to human` | the `setup-adb` steps for an administrator terminal |
 | A virtualUSB daemon (dcb) from another install is running (macOS) | `handed off to human` | which install to quit or remove |
 | Host OS virtualUSB does not support | `redirected (limitation)` | where to go instead |
 
-Wrapper resolution order (`scripts/vusb.sh`): the first `vusb` on `PATH` (`vusb.exe` on Windows), skipping `~/.kobiton/bin` and the wrapper's own folder; else where the installer puts it - `/Applications/virtualUSB.app/Contents/MacOS/vusb` (macOS), `/opt/kobiton/bin/vusb` (Linux), `C:\Program Files\virtualUSB\vusb.exe` (Windows). None → exit 127 with the install page. Older than the pin → `Warning: virtualUSB <v> is older than <pin> …` on stderr, then the command runs.
+Wrapper resolution order (`scripts/vusb.sh`): the first `vusb` on `PATH` (`vusb.exe` on Windows), skipping `~/.kobiton/bin` and the wrapper's own folder; else where the installer puts it - `/Applications/virtualUSB.app/Contents/MacOS/vusb` (macOS), `/opt/kobiton/bin/vusb` (Linux), `C:\Program Files\virtualUSB\vusb.exe` (Windows). None → exit 127 with the install page.

@@ -2,8 +2,6 @@
 # Runs the installed kobiton CLI with the user's Kobiton credentials and the
 # AI tool name in its environment, and enforces --hide on `session create`.
 # Usage: bash <plugin-root>/skills/run-interactive-session/scripts/run.sh [kobiton-cli args...]
-# It never downloads or installs the CLI: install it from
-# https://docs.kobiton.com/kobiton-cli/set-up-cli
 
 set -euo pipefail
 
@@ -36,15 +34,6 @@ BINARY="$(find_kobiton "$SCRIPT_DIR")"
 if [ -z "$BINARY" ] || [ ! -x "$BINARY" ]; then
   echo "Error: the kobiton CLI is not installed (no kobiton on PATH or in ~/.local/bin). Install it: $INSTALL_PAGE" >&2
   exit 127
-fi
-
-# CLI_VERSION is the oldest build this plugin release supports: an older one
-# still runs, after one line saying how to update.
-PIN=""
-[ -f "$SKILL_DIR/CLI_VERSION" ] && PIN="$(tr -d '[:space:]' < "$SKILL_DIR/CLI_VERSION")"
-INSTALLED="$(kobiton_version "$BINARY")"
-if is_older "$INSTALLED" "$PIN"; then
-  echo "Warning: kobiton CLI $INSTALLED is older than $PIN, the oldest build this plugin supports. Update it: $INSTALL_PAGE" >&2
 fi
 
 # --- 2. Load credentials from ~/.kobiton/.credentials (INI profile format) ---
@@ -180,24 +169,35 @@ if [ -z "${KOBITON_AI_TOOL_NAME:-}" ]; then
 fi
 
 # --- 6. Enforce --hide on `session create` -----------------------------------
-# Without --hide the CLI prints the session bearer token to stdout, and that
-# lands in the agent transcript. The skill docs mandate the flag, but the
-# guarantee must not depend on the agent remembering it (or dropping it while
-# recovering from an error), nor on which build step 1 found: --hide needs
-# build 2608.191335.0+, and an older installed build still runs. So: add
-# --hide when absent, and refuse outright when the installed build does not
-# know the flag - failing closed beats leaking.
-IS_CREATE=""
-prev=""
+# Without --hide the CLI prints the session bearer token, which would land in
+# the agent transcript, so the wrapper adds the flag instead of trusting the
+# agent to, and refuses when the installed CLI does not know it.
+# Global flags may sit before or after `session` (`session -u <udid> create`);
+# their values are skipped, and `create` anywhere after `session` counts, so the
+# value of a flag missing from this list cannot hide it.
+POSITIONAL=()
+skip=""
 for a in "$@"; do
-  if [ "$prev" = "session" ] && [ "$a" = "create" ]; then IS_CREATE=1; break; fi
-  case "$a" in -*) ;; *) prev="$a" ;; esac
+  if [ -n "$skip" ]; then skip=""; continue; fi
+  case "$a" in
+    -a|-u|-p|-s|-l|--session-token|--udid|--portal|--session-id|--log-level) skip=1 ;;
+    -*) ;;
+    *) POSITIONAL+=("$a") ;;
+  esac
 done
+IS_CREATE=""
+if [ ${#POSITIONAL[@]} -gt 1 ] && [ "${POSITIONAL[0]}" = "session" ]; then
+  i=1
+  while [ $i -lt ${#POSITIONAL[@]} ]; do
+    [ "${POSITIONAL[$i]}" = "create" ] && IS_CREATE=1
+    i=$((i + 1))
+  done
+fi
 if [ -n "$IS_CREATE" ]; then
   HAS_HIDE=""
   for a in "$@"; do [ "$a" = "--hide" ] && HAS_HIDE=1; done
   if ! "$BINARY" session create --help 2>/dev/null | grep -q -- '--hide'; then
-    echo "Error: refusing to run 'session create' - the installed kobiton CLI (${INSTALLED:-unknown version}, $BINARY) does not support --hide, so it would print the session bearer token." >&2
+    echo "Error: refusing to run 'session create' - the installed kobiton CLI ($BINARY) does not support --hide, so it would print the session bearer token." >&2
     echo "Update it ($INSTALL_PAGE), then retry." >&2
     exit 1
   fi

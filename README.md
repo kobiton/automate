@@ -251,7 +251,7 @@ After login, verify the plugin loaded by asking your assistant: *"List my Kobito
 
 For CI/CD pipelines or headless environments that cannot open a browser, use API key auth instead:
 
-1. Copy `.mcp.apikey-example.json` to `.mcp.json`
+1. Replace `plugins/automate/.mcp.json`, the MCP config of the plugin folder Claude Code installs, with the contents of [`.mcp.apikey-example.json`](https://github.com/kobiton/automate/blob/main/.mcp.apikey-example.json). In a fork, edit the root `.mcp.json` instead and run `pnpm run build:claude`, which copies it into that folder.
 2. Generate an API key at **Kobiton Portal > Settings > API Keys**
 3. Set the environment variable:
 
@@ -300,20 +300,20 @@ To verify everything is wired correctly, run the diagnostic:
 /automate:doctor
 ```
 
-`/automate:doctor` runs five offline, read-only checks: the kobiton CLI (installed, and not older than the oldest build the plugin supports), the credentials file, the active profile, required fields, and the virtualUSB client (skipped when it isn't installed). It prints the installed builds, a remediation hint under each failure, and a closing `Summary: <n>/5 checks passed.` line.
+`/automate:doctor` runs five offline, read-only checks: the kobiton CLI (installed), the credentials file, the active profile, required fields, and the virtualUSB client (skipped when it isn't installed). It prints the installed builds, a remediation hint under each failure, and a closing `Summary: <n>/5 checks passed.` line (with the number skipped, when a check was skipped).
 
 > **On Cursor (CLI and IDE)** the plugin's commands carry no `automate:` prefix. Run `/setup` and `/doctor` instead, picking the entry with the Kobiton description next to it to tell it apart from Cursor's built-in command of the same name.
 >
 > **On Codex CLI** there are no plugin slash commands: setup and doctor are the skills `automate:setup` and `automate:doctor`. Run them with `$automate:setup` / `$automate:doctor`, from `/skills`, or by asking in plain language.
 
-**The kobiton CLI and the virtualUSB client:** the plugin never downloads or installs a program; two skills run one you install yourself.
+**The kobiton CLI and the virtualUSB client:** two skills run a program you install yourself.
 
 - `run-interactive-session` runs the kobiton CLI, and `upload-app` uses it when it is installed: install it from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli).
 - `debug-device-over-vusb` runs the virtualUSB client: install it from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb).
 
-The skills find each program on your `PATH` or where its installer puts it. A build older than the oldest one the plugin supports still runs, after one warning line that names the update page.
+The skills find each program on your `PATH` or where its installer puts it. Each program tells you, at most once a day, when a newer build is published; set `KOBITON_UPDATE_CHECK=0` to turn that off.
 
-Setup and doctor also remove the `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/vusb` links that earlier plugin versions created, and offer to delete the downloads those versions left in `~/.kobiton/cli/` and `~/.kobiton/vusb/`.
+Setup and doctor also remove `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/vusb` where they are links to the plugin's wrappers, and offer to delete the kobiton CLI and virtualUSB builds downloaded into `~/.kobiton/cli/` and `~/.kobiton/vusb/`.
 
 ### Your First Session
 
@@ -478,7 +478,7 @@ Every step above uses only what this plugin ships: the `upload-app` skill (the k
 | Command | Description |
 |---------|-------------|
 | `/automate:setup` | Write your Kobiton credentials to `~/.kobiton/.credentials` without passing the API key through the assistant |
-| `/automate:doctor` | Offline diagnostic for the kobiton CLI, credentials file, active profile, required fields, and the virtualUSB client, each installed program checked against the oldest build the plugin supports |
+| `/automate:doctor` | Offline diagnostic for the kobiton CLI, credentials file, active profile, required fields, and the virtualUSB client, with the build of each installed program |
 
 On Cursor (CLI and IDE) these register without the `automate:` prefix — as `/setup` and `/doctor`, distinguishable from Cursor's built-ins by the Kobiton description. On Codex CLI they ship as the skills `automate:setup` and `automate:doctor` (run `$automate:setup`, or pick it from `/skills`).
 

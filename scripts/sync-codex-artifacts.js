@@ -9,8 +9,7 @@
 //
 // Source of truth lives at the repo root; the .codex/ counterparts are derived and kept in sync by this script:
 //  - PAIRS mirror skills/, assets/ and the runtime scripts in scripts/ (the `include` list; validate.js and friends
-//    are dev-only tooling). Markdown gets `${CLAUDE_PLUGIN_ROOT}` replaced by `<plugin-root>`: Codex does not fill in
-//    the variable, and the text tells the agent what `<plugin-root>` means.
+//    are dev-only tooling). Their text names the plugin folder `<plugin-root>` and says what it means.
 //  - Each top-level commands/<name>.md is rendered as the Codex skill .codex/skills/<name>/SKILL.md. Codex has no
 //    plugin slash commands, and it drops a command it converts itself once the result is over 4,000 bytes, so the
 //    setup and doctor flows reach Codex users as the plugin skills `automate:setup` and `automate:doctor`.
@@ -31,12 +30,8 @@ import {listFiles, syncBundle, findMissingRefs} from './bundle.js'
 
 const BUILD_COMMAND = 'pnpm run build:codex'
 
-export function pluginRootPlaceholder(text) {
-  return text.split('${CLAUDE_PLUGIN_ROOT}').join('<plugin-root>')
-}
-
 const PAIRS = [
-  {src: 'skills', dest: '.codex/skills', markdown: pluginRootPlaceholder},
+  {src: 'skills', dest: '.codex/skills'},
   {src: 'assets', dest: '.codex/assets'},
   {src: 'scripts', dest: '.codex/scripts', include: ['write-credentials.js', 'doctor.sh', 'legacy-cleanup.sh']}
 ]
@@ -44,12 +39,11 @@ const PAIRS = [
 const COMMANDS_DIR = 'commands'
 const CODEX_SKILLS_DIR = '.codex/skills'
 const CODEX_PACKAGE_JSON = {dest: '.codex/package.json', content: '{\n  "type": "module"\n}\n'}
-const PLUGIN_ROOT_REF = /(?:<plugin-root>|\$\{CLAUDE_PLUGIN_ROOT\})\/([\w./-]*[\w/])/g
+const PLUGIN_ROOT_REF = /<plugin-root>\/([\w./-]*[\w/])/g
 
 // Render a commands/<name>.md slash command as a Codex skill: frontmatter reduced to the `name` and `description`
-// a skill needs (Codex ignores `allowed-tools`), the body kept verbatim except that `${CLAUDE_PLUGIN_ROOT}` becomes
-// `<plugin-root>` and the file's own path, `<plugin-root>/commands/<name>.md`, becomes
-// `<plugin-root>/skills/<name>/SKILL.md` so `<plugin-root>` still resolves.
+// a skill needs (Codex ignores `allowed-tools`), the body kept verbatim except that the file's own path,
+// `<plugin-root>/commands/<name>.md`, becomes `<plugin-root>/skills/<name>/SKILL.md` so `<plugin-root>` still resolves.
 export function renderCommandSkill(source, name) {
   // The output is always LF, whatever line endings the checkout gave the source.
   const text = source.replace(/\r\n/g, '\n')
@@ -64,7 +58,7 @@ export function renderCommandSkill(source, name) {
   if (frontmatter.name !== undefined && frontmatter.name !== name) {
     throw new Error(`frontmatter name "${frontmatter.name}" does not match the file name "${name}"`)
   }
-  const body = pluginRootPlaceholder(text.slice(match[0].length).replace(/^\n+/, ''))
+  const body = text.slice(match[0].length).replace(/^\n+/, '')
     .split(`<plugin-root>/${COMMANDS_DIR}/${name}.md`).join(`<plugin-root>/skills/${name}/SKILL.md`)
   const header = dump({name, description: frontmatter.description}, {lineWidth: -1})
   const banner = `<!-- Generated from ${COMMANDS_DIR}/${name}.md by scripts/sync-codex-artifacts.js. Edit that file, then run \`${BUILD_COMMAND}\`. -->`

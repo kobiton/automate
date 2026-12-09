@@ -7,7 +7,8 @@
 The plugin no longer downloads, caches or installs a program.
 Install the kobiton CLI from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli) for `run-interactive-session` (and, optionally, `upload-app`), and the virtualUSB client from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb) for `debug-device-over-vusb`.
 The skills run the first `kobiton` on `PATH` (else `~/.local/bin/kobiton`) and the first `vusb` on `PATH` (else where its installer puts it).
-When a program is missing, the skill stops and names its install page; a build older than the oldest one the plugin supports still runs, after one warning line that names the update page.
+When a program is missing, the skill stops and names its install page.
+The plugin no longer compares builds against a minimum version (the `CLI_VERSION` and `VUSB_VERSION` files are gone): the kobiton CLI and the virtualUSB client say themselves, at most once a day, when a newer build is published (`KOBITON_UPDATE_CHECK=0` turns that off).
 `debug-device-over-vusb` now runs on Linux hosts too.
 
 ### Removed: the SessionStart hook, `install-cli.sh` and the `~/.kobiton/bin` links
@@ -17,14 +18,13 @@ No host runs a plugin hook any more.
 
 ### Changed: `/automate:doctor` checks offline
 
-Doctor runs five read-only checks without network access: the kobiton CLI (installed, and not older than the oldest supported build), the credentials file, the active profile, required fields, and the virtualUSB client (skipped when it isn't installed).
-It no longer compares against the newest published CLI build, and it ends with `Summary: <n>/5 checks passed.`
+Doctor runs five read-only checks without network access: the kobiton CLI (installed, with its build), the credentials file, the active profile, required fields, and the virtualUSB client (skipped when it isn't installed).
+It no longer compares against the newest published CLI build, and it ends with `Summary: <n>/5 checks passed.`, plus the number skipped when a check was skipped.
 
 ### Changed: Claude Code installs the `plugins/automate/` folder
 
 The Claude Code marketplace entry now points at `plugins/automate/`, which holds only what the plugin runs: the skills, the commands, their scripts, `.mcp.json` and `LICENSE`.
-It has no `package.json`, so installing the plugin runs no npm install.
-The bundled Node scripts need Node.js 22.12+ (or 20.19+).
+Its `package.json` only marks the scripts as ES modules and lists no dependencies, so installing the plugin runs no npm install.
 The manifest now carries the privacy policy link.
 
 ### Changed: skills pre-approve fewer tools

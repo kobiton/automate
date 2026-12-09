@@ -424,7 +424,18 @@ describe('validateProject', () => {
     writeFileSync(marketplace, JSON.stringify({name: 'kobiton', plugins: [{name: 'automate', source: './'}]}))
     expect(validateProject(tmpDir).errors).toEqual([
       '.claude-plugin/marketplace.json plugin "automate" source ./ has no .claude-plugin/plugin.json',
-      '.claude-plugin/marketplace.json plugin "automate" source ./ holds a package.json; point it at plugins/automate'
+      '.claude-plugin/marketplace.json plugin "automate" source ./ holds a package.json with more than "type": "module"; point it at plugins/automate'
+    ])
+  })
+
+  it('accepts a plugin-folder package.json that holds only "type": "module"', () => {
+    setupValidProject(tmpDir)
+    const pkg = join(tmpDir, 'plugins/automate/package.json')
+    writeFileSync(pkg, '{\n  "type": "module"\n}\n')
+    expect(validateProject(tmpDir).errors).toEqual([])
+    writeFileSync(pkg, JSON.stringify({type: 'module', dependencies: {x: '1.0.0'}}))
+    expect(validateProject(tmpDir).errors).toEqual([
+      '.claude-plugin/marketplace.json plugin "automate" source ./plugins/automate holds a package.json with more than "type": "module"; point it at plugins/automate'
     ])
   })
 
@@ -462,7 +473,7 @@ describe('validateProject', () => {
       writeSkill([
         'name: run-automation-suite',
         'description: Run tests - quickly, with "quotes" inside and a url like https://x.y/z.',
-        'allowed-tools: Read, TaskStop, Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite/scripts/launch.sh *), Bash(adb -s *), Bash(grep:*), Bash(uname -s)',
+        'allowed-tools: Read, TaskStop, Bash(bash <plugin-root>/skills/run-automation-suite/scripts/launch.sh *), Bash(adb -s *), Bash(grep:*), Bash(uname -s)',
         'version: 1.0.2',
         'tags: mobile, testing'
       ])
@@ -523,8 +534,8 @@ describe('validateProject', () => {
         `${label} "Bash(curl *)": curl is a network client`,
         `${label} "Bash(open:*)": open is an opener`,
         `${label} "Bash(timeout 45 *)": timeout is a wrapper`,
-        `${label} "Bash(bash:*)": a shell may run only a plugin script, as Bash(bash \${CLAUDE_PLUGIN_ROOT}/<path>.sh) with optional plain arguments and an optional " *"`,
-        `${label} "Bash(~/.kobiton/bin/kobiton:*)": it runs a file by path; pre-approve a plugin script as Bash(bash \${CLAUDE_PLUGIN_ROOT}/<path>.sh)`,
+        `${label} "Bash(bash:*)": a shell may run only a plugin script, as Bash(bash <plugin-root>/<path>.sh) with optional plain arguments and an optional " *"`,
+        `${label} "Bash(~/.kobiton/bin/kobiton:*)": it runs a file by path; pre-approve a plugin script as Bash(bash <plugin-root>/<path>.sh)`,
         `${label} "Bash(*)": it pre-approves every command`
       ])
     })
@@ -549,6 +560,15 @@ describe('validateProject', () => {
         'skills/run-automation-suite/references/setup.md:1 shows a Homebrew install; link to the install page or file instead',
         'skills/run-automation-suite/references/setup.md:2 shows a pip install; link to the install page or file instead',
         'commands/doctor.md:4 shows a download piped into a shell; link to the install page or file instead'
+      ])
+    })
+
+    it('flags ${CLAUDE_PLUGIN_ROOT} in skills and commands, which other hosts do not fill in', () => {
+      setupValidProject(tmpDir)
+      mkdirSync(join(tmpDir, 'commands'))
+      writeFileSync(join(tmpDir, 'commands/doctor.md'), '---\ndescription: Doctor.\n---\nRun `bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh`.')
+      expect(validateProject(tmpDir).errors).toEqual([
+        'commands/doctor.md names ${CLAUDE_PLUGIN_ROOT}; write <plugin-root>'
       ])
     })
 
@@ -617,25 +637,25 @@ describe('allowedToolProblem', () => {
   })
 
   it('allows a plugin script with or without arguments, and only one that exists', () => {
-    expect(allowedToolProblem('Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh)', dir)).toBeNull()
-    expect(allowedToolProblem('Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh *)', dir)).toBeNull()
-    expect(allowedToolProblem('Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/gone.sh)', dir)).toBe('scripts/gone.sh does not exist')
+    expect(allowedToolProblem('Bash(bash <plugin-root>/scripts/doctor.sh)', dir)).toBeNull()
+    expect(allowedToolProblem('Bash(bash <plugin-root>/scripts/doctor.sh *)', dir)).toBeNull()
+    expect(allowedToolProblem('Bash(bash <plugin-root>/scripts/gone.sh)', dir)).toBe('scripts/gone.sh does not exist')
   })
 
   it('rejects a plugin script path with a wildcard or ..', () => {
-    expect(allowedToolProblem('Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/*.sh)', dir)).toBe('a plugin script path may not hold a wildcard or ..')
-    expect(allowedToolProblem('Bash(bash ${CLAUDE_PLUGIN_ROOT}/../x/doctor.sh)', dir)).toBe('a plugin script path may not hold a wildcard or ..')
+    expect(allowedToolProblem('Bash(bash <plugin-root>/scripts/*.sh)', dir)).toBe('a plugin script path may not hold a wildcard or ..')
+    expect(allowedToolProblem('Bash(bash <plugin-root>/../x/doctor.sh)', dir)).toBe('a plugin script path may not hold a wildcard or ..')
   })
 
   it('allows a plugin script with fixed plain arguments', () => {
-    expect(allowedToolProblem('Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh --version)', dir)).toBeNull()
-    expect(allowedToolProblem('Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh app upload *)', dir)).toBeNull()
+    expect(allowedToolProblem('Bash(bash <plugin-root>/scripts/doctor.sh --version)', dir)).toBeNull()
+    expect(allowedToolProblem('Bash(bash <plugin-root>/scripts/doctor.sh app upload *)', dir)).toBeNull()
   })
 
   it('rejects a shell running anything but a plugin script, and other arguments after the script', () => {
     expect(allowedToolProblem('Bash(bash -c *)', dir)).toMatch(/^a shell may run only a plugin script/)
-    expect(allowedToolProblem('Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh FOO *)', dir)).toMatch(/^a shell may run only a plugin script/)
-    expect(allowedToolProblem('Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh $(x))', dir)).toBe('it holds a shell operator; pre-approve one command per entry')
+    expect(allowedToolProblem('Bash(bash <plugin-root>/scripts/doctor.sh FOO *)', dir)).toMatch(/^a shell may run only a plugin script/)
+    expect(allowedToolProblem('Bash(bash <plugin-root>/scripts/doctor.sh $(x))', dir)).toBe('it holds a shell operator; pre-approve one command per entry')
     expect(allowedToolProblem('Bash(pwsh *)', dir)).toBe('pwsh is a shell')
   })
 

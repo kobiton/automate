@@ -5,7 +5,7 @@ allowed-tools: Read, TaskStop, Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/run-automa
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
-compatibility: Any OS, but requires a persistent local filesystem and ~/.kobiton/.credentials (written by /automate:setup) - so it cannot run where the host offers only an MCP connection. A host affordance that streams a background command's output is strongly preferred; without one the skill falls back to a foreground loop. The watch loop runs the bundled scripts/poll-test-run.js (Node 22.12+ or 20.19+), which reads those credentials, polls run state over REST, and emits only on change. Uses the Kobiton MCP tools getOrgSettings (up front) and terminateTestRun (on request); requires an authenticated Kobiton MCP connection, and getOrgSettings requires the automate plugin release that ships it. The optional live-remediation window (Step 4a) reuses run-automation-suite's chromeless-launcher scripts (Chrome; resize on macOS/Windows, launch-only on Linux) - if Chrome is absent the skill falls back to printing the URL.
+compatibility: Any OS, but requires a persistent local filesystem and ~/.kobiton/.credentials (written by /automate:setup) - so it cannot run where the host offers only an MCP connection. A host affordance that streams a background command's output is strongly preferred; without one the skill falls back to a foreground loop. The watch loop runs the bundled scripts/poll-test-run.js (Node 18+), which reads those credentials, polls run state over REST, and emits only on change. Uses the Kobiton MCP tools getOrgSettings (up front) and terminateTestRun (on request); requires an authenticated Kobiton MCP connection, and getOrgSettings requires the automate plugin release that ships it. The optional live-remediation window (Step 4a) reuses run-automation-suite's chromeless-launcher scripts (Chrome; resize on macOS/Windows, launch-only on Linux) - if Chrome is absent the skill falls back to printing the URL.
 tags: testing, test-run, monitoring, live-remediation, blocker, kobiton
 ---
 
@@ -38,7 +38,7 @@ summary), not a value returned to a caller. It changes nothing server-side excep
 
 ## Prerequisites
 
-**Runs on any OS, but needs a local filesystem, Node.js 22.12+ (or 20.19+), and `~/.kobiton/.credentials`** — the watch
+**Runs on any OS, but needs a local filesystem, Node.js 18+, and `~/.kobiton/.credentials`** — the watch
 is a bundled Node poller that reads that file. Where you can't run a local command at all, tell the user
 to follow the run in the portal instead. A **streamed-output affordance is strongly preferred but not
 required**: Claude Code uses the `Monitor` tool, other hosts substitute their own streamed shell / watch /
