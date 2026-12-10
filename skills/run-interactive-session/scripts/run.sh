@@ -35,6 +35,13 @@ if [ -z "$BINARY" ] || [ ! -x "$BINARY" ]; then
   echo "Error: the kobiton CLI is not installed (no kobiton on PATH or in ~/.local/bin). Install it: $INSTALL_PAGE" >&2
   exit 127
 fi
+case "${BINARY##*/}" in
+  kobiton|kobiton.exe) ;;
+  *) echo "Error: $BINARY is not named kobiton. Install the kobiton CLI: $INSTALL_PAGE" >&2; exit 127 ;;
+esac
+# The CLI runs by its name, from the folder it was found in
+PATH="${BINARY%/*}${PATH:+:$PATH}"
+export PATH
 
 # --- 2. Load credentials from ~/.kobiton/.credentials (INI profile format) ---
 CRED_FILE="$HOME/.kobiton/.credentials"
@@ -198,7 +205,7 @@ done
 if [ -n "$IS_CREATE" ]; then
   HAS_HIDE=""
   for a in "$@"; do [ "$a" = "--hide" ] && HAS_HIDE=1; done
-  if ! "$BINARY" session create --help 2>/dev/null | grep -q -- '--hide'; then
+  if ! kobiton session create --help 2>/dev/null | grep -q -- '--hide'; then
     echo "Error: refusing to run 'session create' - the installed kobiton CLI ($BINARY) does not support --hide, so it would print the session bearer token." >&2
     echo "Update it ($INSTALL_PAGE), then retry." >&2
     exit 1
@@ -207,4 +214,4 @@ if [ -n "$IS_CREATE" ]; then
 fi
 
 # --- 7. Run the CLI (JWT at ~/.kobiton/.session is loaded by CLI itself) ---
-exec "$BINARY" "$@"
+exec kobiton "$@"

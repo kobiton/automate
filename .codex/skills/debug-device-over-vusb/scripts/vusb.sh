@@ -4,7 +4,7 @@
 #
 # What it does:
 #   1. Runs the vusb client the user installed (PATH, else the installer's own
-#      folder; see vusb-lib.sh).
+#      folder; see vusb-lib.sh) by its name, from the folder it was found in.
 #   2. On `login` without an explicit --apikey, injects --apibaseurl,
 #      --username and --apikey from ~/.kobiton/.credentials so the API key
 #      never appears in the agent transcript.
@@ -44,6 +44,13 @@ if [ -z "$BINARY" ] || [ ! -x "$BINARY" ]; then
   echo "Error: the virtualUSB client is not installed (no vusb on PATH). Install it: $VUSB_INSTALL_PAGE" >&2
   exit 127
 fi
+case "${BINARY##*/}" in
+  vusb|vusb.exe) ;;
+  *) echo "Error: $BINARY is not named vusb. Install the virtualUSB client: $VUSB_INSTALL_PAGE" >&2; exit 127 ;;
+esac
+# The client runs by its name, from the folder it was found in
+PATH="${BINARY%/*}${PATH:+:$PATH}"
+export PATH
 
 # --- 2. `login`: inject credentials from ~/.kobiton/.credentials -------------
 # Only when the caller did not pass --apikey. Flags already present are kept.
@@ -143,4 +150,4 @@ if [ "${1:-}" = "login" ]; then
 fi
 
 # --- 3. Run the client (its own exit code; `status` exits 0 even on failure) ---
-exec "$BINARY" "$@"
+exec vusb "$@"

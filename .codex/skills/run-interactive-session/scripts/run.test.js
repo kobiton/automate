@@ -107,6 +107,17 @@ describe('run.sh', () => {
     expect(r.stdout.trim()).toBe('kobiton 9999.1.0+master.0000000')
   })
 
+  it('refuses a CLI that is not named kobiton, since the wrapper runs it by that name', () => {
+    makeFakeCli(bin, VERSION)
+    const other = join(home, 'other', 'kobiton-dev')
+    mkdirSync(join(home, 'other'))
+    writeFileSync(other, '#!/bin/bash\necho dev\n', {mode: 0o755})
+    const r = run(['--version'], {KOBITON_CLI_BIN: other})
+    expect(r.code).toBe(127)
+    expect(r.stdout).toBe('')
+    expect(r.stderr).toBe(`Error: ${other} is not named kobiton. Install the kobiton CLI: ${INSTALL_PAGE}\n`)
+  })
+
   const argsOf = (r) => r.stdout.split('\n').filter((l) => l.startsWith('ARG:')).map((l) => l.slice(4))
 
   it.each([
