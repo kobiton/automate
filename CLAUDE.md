@@ -46,7 +46,7 @@ pnpm run test:watch              # vitest watch mode
 pnpm run build                   # = build:tools && build:codex && build:claude && build:version
 pnpm run build:tools             # concatenate tools/*.yaml into dist/tool-definitions.yaml
 pnpm run build:codex             # build .codex/: mirror skills/ assets/ and the runtime scripts, render commands/*.md as Codex skills
-pnpm run build:claude            # build plugins/automate/, the folder Claude Code installs
+pnpm run build:claude            # build dist/claude-plugin/, the folder a Claude plugin release tag holds
 pnpm run build:version           # propagate package.json `version` into all host manifests
 
 # Single test file
@@ -54,20 +54,21 @@ pnpm exec vitest run scripts/validate.test.js
 pnpm exec vitest run skills/run-automation-suite/scripts/render-capabilities.test.js
 ```
 
-CI runs `pnpm install --frozen-lockfile && pnpm run validate && pnpm test` on every push/PR to `main` (`.github/workflows/ci.yml`), then checks the `packages/mcp-tools` pack contents and, on PRs, that a `tools/` change bumps the package version. CodeQL runs in `.github/workflows/codeql.yml`; `.github/workflows/publish-mcp-tools.yml` publishes the catalog package (see Tool catalog package); `.github/workflows/publish-mcp-registry.yml` publishes `server.json` to the MCP Registry on stable release tags (see `CONTRIBUTING.md` § MCP Registry listing). No lint step.
+CI runs `pnpm install --frozen-lockfile && pnpm run validate && pnpm test` on every push/PR to `main` (`.github/workflows/ci.yml`), then checks the `packages/mcp-tools` pack contents and, on PRs, that a `tools/` change bumps the package version. CodeQL runs in `.github/workflows/codeql.yml`; `.github/workflows/publish-mcp-tools.yml` publishes the catalog package (see Tool catalog package); `.github/workflows/publish-mcp-registry.yml` publishes `server.json` to the MCP Registry on stable release tags (see `CONTRIBUTING.md` § MCP Registry listing); `.github/workflows/publish-claude-plugin.yml` tags the Claude plugin (see Claude plugin release tag). No lint step.
 
-**Test files** — eight suites under `scripts/`, one package suite under `packages/mcp-tools/`, plus one suite per bundled skill runtime under `skills/*/scripts/`. The `.codex/` mirror copies of the skill tests are excluded by `vitest.config.js` (`exclude: ['.codex/**']`) so the same suites don't run twice; `plugins/automate/` ships no tests.
+**Test files** — nine suites under `scripts/`, one package suite under `packages/mcp-tools/`, plus one suite per bundled skill runtime under `skills/*/scripts/`. The `.codex/` mirror copies of the skill tests are excluded by `vitest.config.js` (`exclude: ['.codex/**']`) so the same suites don't run twice; the Claude plugin build leaves tests out.
 
 | File | Covers |
 |---|---|
-| `scripts/validate.test.js` | structural validation across manifests, tool YAMLs, README tool parity; one-line skill and command frontmatter and the `allowed-tools` policy; no hooks; the Claude marketplace source and `privacyPolicyUrl`; no install or download commands in shipped Markdown |
+| `scripts/validate.test.js` | structural validation across manifests, tool YAMLs, README tool parity; one-line skill and command frontmatter and the `allowed-tools` policy; no hooks; the Claude manifest's `privacyPolicyUrl`; no install or download commands in shipped Markdown |
 | `scripts/build-tool-definitions.test.js` | tool-definition YAML concatenation, `--out` path resolution |
 | `scripts/mcp-tools-dist-tag.test.js` | npm dist-tag for a `packages/mcp-tools` version; stable versions only from `main` |
 | `packages/mcp-tools/package.test.js` | catalog package shape (`files`, `exports`, no dependencies) and that its pack-time build equals a fresh build of `tools/*.yaml` |
 | `scripts/sync-codex-artifacts.test.js` | `.codex/` mirror sync + `--check` parity, commands rendered as Codex skills, `.codex/package.json`, the `<plugin-root>` reference guard |
-| `scripts/build-claude-plugin.test.js` | `plugins/automate/` build + `--check` parity: no tests, fixtures, Gemini TOML or dev scripts; stray files; the 500 KiB non-image limit; `<plugin-root>` → `${CLAUDE_PLUGIN_ROOT}` in SKILL.md and commands only; `package.json`; the `<plugin-root>` reference guard |
+| `scripts/build-claude-plugin.test.js` | Claude plugin folder build: only the plugin (no tests, fixtures, Gemini TOML or dev scripts); the manifest version and `--prerelease` id; the README and its 40-word minimum; the 500 KiB non-image limit; `<plugin-root>` → `${CLAUDE_PLUGIN_ROOT}` in SKILL.md and commands only; `package.json`; the `<plugin-root>` reference guard; the output-folder guard |
+| `scripts/tag-claude-plugin.test.js` | release tag: a commit holding the built folder alone, on top of the source commit, tagged `claude-plugin-v<version>`; the checkout untouched; an existing tag refused |
 | `scripts/doctor.test.js` | `doctor.sh` (five offline checks, CLI on `PATH` / `~/.local/bin`, vUSB skip, the skipped count in the summary) and `legacy-cleanup.sh` (removes only links to the plugin's wrappers from `~/.kobiton/bin`, lists and on request deletes the downloaded builds, keeps other folders) |
-| `scripts/sync-version.test.js` | version field sync across host manifests + `CHANGELOG.md` top-entry match |
+| `scripts/sync-version.test.js` | version field sync across host manifests, the Claude marketplace release tag + `CHANGELOG.md` top-entry match |
 | `scripts/write-credentials.test.js` | `/automate:setup` credential script: `--init` challenge, `--token` redemption and file write, `--show-profile`, helpers |
 | `skills/run-automation-suite/scripts/render-capabilities.test.js` | Appium capability renderer, including key order and unescaped values |
 | `skills/run-interactive-session/scripts/run.test.js` | kobiton CLI wrapper: `PATH` / `~/.local/bin` lookup skipping `~/.kobiton/bin`, exit 127 when missing, `KOBITON_CLI_BIN` override, `--hide` enforcement with global flags before or after `session`, missing profile, loop guard |
@@ -120,8 +121,8 @@ All five tool YAMLs set the full annotation block (`readOnlyHint`, `destructiveH
 
 1. `build:tools` (`scripts/build-tool-definitions.js`) — concatenates `tools/*.yaml` into `dist/tool-definitions.yaml` (gitignored). `--out <path>` writes the catalog elsewhere; `packages/mcp-tools` uses it to build its `tool-definitions.yaml` at pack time.
 2. `build:codex` (`scripts/sync-codex-artifacts.js`) — mirrors `skills/`, `assets/` and the runtime scripts in `scripts/` (`write-credentials.js`, `doctor.sh`, `legacy-cleanup.sh`) into `.codex/`. Codex CLI's plugin installer silently skips symlinks, so the mirror must ship real files. It also renders each top-level `commands/*.md` as the Codex skill `.codex/skills/<name>/SKILL.md` (Codex has no plugin slash commands), writes `.codex/package.json` (`"type": "module"`, so the bundled `.js` scripts load as ES modules on an installed copy), and fails when a Codex skill references a `<plugin-root>/…` file the bundle doesn't ship. **`.cursor/mcp.json` is NOT mirrored** — Cursor reads MCP config natively at install time.
-3. `build:claude` (`scripts/build-claude-plugin.js`) — builds `plugins/automate/`, the folder `.claude-plugin/marketplace.json` points Claude Code at: `skills/` without `*.test.js` and `__fixtures__/`, the top-level `commands/*.md`, the same runtime scripts, and copies of `.mcp.json` and `LICENSE`, next to the hand-written `plugins/automate/.claude-plugin/plugin.json`. It writes `<plugin-root>` as `${CLAUDE_PLUGIN_ROOT}` in SKILL.md and command files, the only files where Claude Code fills the variable in, and a `package.json` holding only `"type": "module"` (no dependencies, so nothing is npm-installed). The build fails on a file it doesn't own, on non-image files over 500 KiB, and on a `<plugin-root>/…` path the folder doesn't ship. Shared mirroring code lives in `scripts/bundle.js`.
-4. `build:version` (`scripts/sync-version.js`) — writes `package.json`'s `version` into every host manifest (`plugins/automate/.claude-plugin/plugin.json`, `.codex/.codex-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `gemini-extension.json`, plus the plugin entry in both `.claude-plugin/marketplace.json` and `.cursor-plugin/marketplace.json`) and into the MCP Registry listing `server.json`, and verifies the top `## X.Y.Z` entry in `CHANGELOG.md` matches.
+3. `build:claude` (`scripts/build-claude-plugin.js`) — builds `dist/claude-plugin/` (gitignored; `--out <dir>` builds elsewhere), the folder Claude Code installs: the root `.claude-plugin/plugin.json` with the version from `package.json` (plus a `--prerelease` id), `.claude-plugin/README.md` as `README.md`, `skills/` without `*.test.js` and `__fixtures__/`, the top-level `commands/*.md`, the same runtime scripts, and copies of `.mcp.json` and `LICENSE`. It writes `<plugin-root>` as `${CLAUDE_PLUGIN_ROOT}` in SKILL.md and command files, the only files where Claude Code fills the variable in, and a `package.json` holding only `"type": "module"` (no dependencies, so nothing is npm-installed). The build fails on a README under 40 words, on non-image files over 500 KiB, and on a `<plugin-root>/…` path the folder doesn't ship; `--check` builds into a temporary folder. Shared mirroring code lives in `scripts/bundle.js`.
+4. `build:version` (`scripts/sync-version.js`) — writes `package.json`'s `version` into every host manifest (`.claude-plugin/plugin.json`, `.codex/.codex-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `gemini-extension.json`, plus the plugin entry in both `.claude-plugin/marketplace.json` and `.cursor-plugin/marketplace.json`) and into the MCP Registry listing `server.json`, points the Claude marketplace entry at the release tag `claude-plugin-v<version>`, and verifies the top `## X.Y.Z` entry in `CHANGELOG.md` matches.
 
 `package.json` is the single source of truth for `version`; never hand-edit a manifest's `version` field. `dist/` is gitignored.
 
@@ -132,13 +133,19 @@ All five tool YAMLs set the full annotation block (`readOnlyHint`, `destructiveH
 - Any change under `tools/` bumps `packages/mcp-tools/package.json` `version` in the same PR — CI fails otherwise.
 - `.github/workflows/publish-mcp-tools.yml` publishes it: on push to `main` for a stable `X.Y.Z` (dist-tag `latest`), or by a manual run on a branch for a pre-release `X.Y.Z-<channel>.N` (dist-tag `<channel>`, via `scripts/mcp-tools-dist-tag.js`). A stable version off `main` fails; a push to `main` publishes only when it changed the version. A credential-free `build` job installs, tests and packs; the `publish` job (environment `npm-publish`) publishes that tarball with npm trusted publishing (OIDC) and `--ignore-scripts` — no npm token is stored. The workflow never runs on pull requests.
 
+### Claude plugin release tag
+
+Claude Code and the Claude plugin directory install a tag, not a branch: `.claude-plugin/marketplace.json` installs `{"source": "github", "repo": "kobiton/automate", "ref": "claude-plugin-v<version>"}`, and the tag's commit holds the built plugin folder at its root and nothing else (no tests, lockfile, `.github/` or contributor docs).
+`scripts/tag-claude-plugin.js --dir <built folder>` makes that commit on top of the source commit and tags it with the version in the folder's manifest; it pushes nothing.
+`.github/workflows/publish-claude-plugin.yml` runs both scripts: after a push to `main` that changes `package.json`, it tags a version that has no tag yet; run manually on a branch with a pre-release id (`beta.1`), it tags `claude-plugin-v<version>-<id>` for checking a build before release. A stable tag off `main` fails. The tag job installs no dependencies.
+
 ## Cross-tool surface
 
-The plugin ships configs for five AI CLI hosts. Source-of-truth is the root files; `.codex/` is generated by `build:codex` except its hand-written `.codex/.codex-plugin/plugin.json` and `.codex/.mcp.json`, `plugins/automate/` is generated by `build:claude` except its hand-written `.claude-plugin/plugin.json`, while `.cursor/mcp.json` and the `.cursor-plugin/` manifests are hand-authored.
+The plugin ships configs for five AI CLI hosts. Source-of-truth is the root files; `.codex/` is generated by `build:codex` except its hand-written `.codex/.codex-plugin/plugin.json` and `.codex/.mcp.json`, the Claude plugin folder is built by `build:claude` from the root files and released as a tag, while `.cursor/mcp.json` and the `.cursor-plugin/` manifests are hand-authored.
 
 | Host | MCP config | Plugin manifest | Context file |
 |---|---|---|---|
-| Claude Code | `.mcp.json` (OAuth, copied into `plugins/automate/`) + `.mcp.apikey-example.json` (API key) | `plugins/automate/.claude-plugin/plugin.json` + `.claude-plugin/marketplace.json` (source `./plugins/automate`) | `plugins/automate/skills/*/SKILL.md` (generated from `skills/`) |
+| Claude Code | `.mcp.json` (OAuth) + `.mcp.apikey-example.json` (API key) | `.claude-plugin/plugin.json` + `.claude-plugin/marketplace.json` (source: the `claude-plugin-v<version>` tag) | `skills/*/SKILL.md`, built into the tag with `${CLAUDE_PLUGIN_ROOT}` |
 | GitHub Copilot CLI | `.mcp.json` (shared) | `.agents/plugins/marketplace.json` (reuses `.codex/` as source) | `AGENTS.md` |
 | Gemini CLI | `gemini-extension.json` (inlines `mcpServers`) | extension descriptor IS the manifest | `AGENTS.md` (via `contextFileName`) |
 | Codex CLI | `.codex/.mcp.json` | `.codex/.codex-plugin/plugin.json` | `.codex/skills/*/SKILL.md` (mirror, plus the `setup` / `doctor` skills rendered from `commands/*.md`) |
@@ -188,7 +195,7 @@ Skill and command text runs a plugin script as `bash <plugin-root>/<path>.sh <ar
 
 `allowed-tools` pre-approves only `Read`, `Glob`, `Grep`, `TaskStop` and narrow `Bash(...)` entries: a plugin script as `Bash(bash <plugin-root>/<path>.sh)`, optionally with fixed plain arguments and a final ` *`, for a path that exists; otherwise one command from `ALLOWED_COMMANDS` in `scripts/validate.js` (read, list, wait, make a folder, `adb`, `xcrun devicectl`, the libimobiledevice tools), with no shell operator. Everything else is rejected — shells, interpreters (`node`, `pwsh`, …), wrappers (`timeout`, `nohup`, …), package managers, build tools, openers (`open`, `xdg-open`), network clients (`curl`), paths to executables, `Edit`, `Skill`, `Monitor` and bare `Bash`: Claude Code asks the user once for those calls. Frontmatter is one-line `key: value` that YAML reads back unchanged.
 
-When modifying a script under `scripts/` or `skills/`, run `pnpm run build` to refresh `.codex/` and `plugins/automate/` — the `--check` modes in `pnpm run validate` fail CI otherwise. A new script that a command step runs goes in the `include` lists of both `scripts/sync-codex-artifacts.js` and `scripts/build-claude-plugin.js`; the builds fail while shipped text references a file a bundle leaves out.
+When modifying a script under `scripts/` or `skills/`, run `pnpm run build` to refresh `.codex/` — the `--check` modes in `pnpm run validate` fail CI otherwise, and the Claude plugin build fails on what it can't ship. A new script that a command step runs goes in the `include` lists of both `scripts/sync-codex-artifacts.js` and `scripts/build-claude-plugin.js`; the builds fail while shipped text references a file a bundle leaves out.
 
 ## Tool schema conventions
 
@@ -215,7 +222,7 @@ Skill directories under `skills/` are auto-discovered. To add a skill:
 
 1. Create `skills/<name>/SKILL.md` with one-line `key: value` frontmatter (`name`, `description`, a narrow `allowed-tools`, plus standard skill fields) — see [Plugin scripts and pre-approved tools](#plugin-scripts-and-pre-approved-tools). Body is numbered `### N. Step` blocks, imperative tone written for the AI host (not the end user), end with an error-handling section and a summary step.
 2. Co-locate runtime under `skills/<name>/scripts/` and references under `skills/<name>/references/`.
-3. Run `pnpm run build` to populate the `.codex/skills/<name>/` and `plugins/automate/skills/<name>/` copies. A skill can't share its name with a command in `commands/` — the build renders each command as a Codex skill of that name and fails on a clash.
+3. Run `pnpm run build` to populate the `.codex/skills/<name>/` copy. A skill can't share its name with a command in `commands/` — the build renders each command as a Codex skill of that name and fails on a clash.
 
 ## Commits & PRs
 
@@ -230,7 +237,6 @@ Skill directories under `skills/` are auto-discovered. To add a skill:
 ## Surfaces owned by maintainers / build scripts (don't hand-edit)
 
 - `.codex/**` — regenerated by `pnpm run build:codex`, except the hand-written `.codex/.codex-plugin/plugin.json` and `.codex/.mcp.json`
-- `plugins/automate/**` — regenerated by `pnpm run build:claude`, except the hand-written `plugins/automate/.claude-plugin/plugin.json`
 - `dist/**` — build output, gitignored
 - `packages/mcp-tools/tool-definitions.yaml` — built at pack time, gitignored
 - `CHANGELOG.md` — maintainer-managed at release cut

@@ -251,7 +251,7 @@ After login, verify the plugin loaded by asking your assistant: *"List my Kobito
 
 For CI/CD pipelines or headless environments that cannot open a browser, use API key auth instead:
 
-1. Replace `plugins/automate/.mcp.json`, the MCP config of the plugin folder Claude Code installs, with the contents of [`.mcp.apikey-example.json`](https://github.com/kobiton/automate/blob/main/.mcp.apikey-example.json). In a fork, edit the root `.mcp.json` instead and run `pnpm run build:claude`, which copies it into that folder.
+1. Replace the `.mcp.json` of the installed plugin with the contents of [`.mcp.apikey-example.json`](https://github.com/kobiton/automate/blob/main/.mcp.apikey-example.json). In a fork, edit the root `.mcp.json` instead; `pnpm run build:claude` copies it into the plugin folder.
 2. Generate an API key at **Kobiton Portal > Settings > API Keys**
 3. Set the environment variable:
 
@@ -824,10 +824,10 @@ pnpm test
 # Refresh .codex/ after editing skills/, assets/, commands/*.md or a bundled script
 pnpm run build:codex
 
-# Refresh plugins/automate/ (the folder Claude Code installs) after editing skills/, commands/*.md or a bundled script
+# Build dist/claude-plugin/, the folder a Claude plugin release tag holds
 pnpm run build:claude
 
-# Build combined tool definitions into dist/, refresh .codex/ and plugins/automate/, and sync manifest versions
+# Build combined tool definitions and the Claude plugin folder into dist/, refresh .codex/, and sync manifest versions
 pnpm run build
 ```
 

@@ -1,7 +1,8 @@
 // Copy source folders into a plugin bundle as real files, and check a committed bundle against its sources.
-// Used by sync-codex-artifacts.js (.codex/) and build-claude-plugin.js (plugins/automate/).
+// Used by sync-codex-artifacts.js (.codex/) and build-claude-plugin.js (dist/claude-plugin/).
 //
-// A pair copies one source folder: {src, dest, include, exclude, markdown}
+// A pair copies one source folder: {src, dest, include, exclude, markdown}; `src` is relative to the repo root, `dest`
+// to the bundle's output root (the repo root unless syncBundle gets `destRoot`)
 //  - include: source-relative paths; only these are copied, and each must exist
 //  - exclude(path): true leaves that source-relative path out
 //  - markdown(text, path): the text the .md file at source-relative `path` has in the bundle
@@ -49,9 +50,9 @@ function bundledBytes(srcPath, rel, markdown) {
   return markdown && rel.endsWith('.md') ? Buffer.from(markdown(bytes.toString('utf8'), rel)) : bytes
 }
 
-function checkPair(rootDir, {src, dest, include, exclude, markdown}, ignore, buildCommand) {
+function checkPair(rootDir, destRoot, {src, dest, include, exclude, markdown}, ignore, buildCommand) {
   const srcPath = join(rootDir, src)
-  const destPath = join(rootDir, dest)
+  const destPath = join(destRoot, dest)
   const destStat = lstatSync(destPath, {throwIfNoEntry: false})
   if (!destStat) return [`${dest} missing — run \`${buildCommand}\``]
   if (destStat.isSymbolicLink()) return [`${dest} is a symlink, expected a real directory — run \`${buildCommand}\``]
@@ -77,9 +78,9 @@ function checkPair(rootDir, {src, dest, include, exclude, markdown}, ignore, bui
   return errors
 }
 
-function writePair(rootDir, {src, dest, include, exclude, markdown}) {
+function writePair(rootDir, destRoot, {src, dest, include, exclude, markdown}) {
   const srcPath = join(rootDir, src)
-  const destPath = join(rootDir, dest)
+  const destPath = join(destRoot, dest)
   rmSync(destPath, {recursive: true, force: true})
   mkdirSync(destPath, {recursive: true})
   for (const rel of pairFiles(srcPath, {include, exclude})) {
@@ -94,9 +95,9 @@ function writePair(rootDir, {src, dest, include, exclude, markdown}) {
   }
 }
 
-// Write (or with check, compare) every pair and generated file. Returns the error messages; `buildCommand` is the
-// command the messages tell the reader to run.
-export function syncBundle(rootDir, {pairs, generated, check = false, buildCommand}) {
+// Write (or with check, compare) every pair and generated file under destRoot. Returns the error messages;
+// `buildCommand` is the command the messages tell the reader to run.
+export function syncBundle(rootDir, {pairs, generated, check = false, buildCommand, destRoot = rootDir}) {
   const errors = []
 
   for (const pair of pairs) {
@@ -112,15 +113,15 @@ export function syncBundle(rootDir, {pairs, generated, check = false, buildComma
     }
     if (check) {
       const ignore = generated.filter((g) => g.dest.startsWith(`${pair.dest}/`)).map((g) => g.dest.slice(pair.dest.length + 1))
-      errors.push(...checkPair(rootDir, pair, ignore, buildCommand))
+      errors.push(...checkPair(rootDir, destRoot, pair, ignore, buildCommand))
     }
     else {
-      writePair(rootDir, pair)
+      writePair(rootDir, destRoot, pair)
     }
   }
 
   for (const {src, dest, content, origin} of generated) {
-    const destPath = join(rootDir, dest)
+    const destPath = join(destRoot, dest)
     if (check) {
       if (!existsSync(destPath)) {
         errors.push(`${dest} missing — run \`${buildCommand}\``)

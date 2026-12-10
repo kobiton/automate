@@ -21,10 +21,12 @@ No host runs a plugin hook any more.
 Doctor runs five read-only checks without network access: the kobiton CLI (installed, with its build), the credentials file, the active profile, required fields, and the virtualUSB client (skipped when it isn't installed).
 It no longer compares against the newest published CLI build, and it ends with `Summary: <n>/5 checks passed.`, plus the number skipped when a check was skipped.
 
-### Changed: Claude Code installs the `plugins/automate/` folder
+### Changed: Claude Code installs a release tag that holds only the plugin
 
-The Claude Code marketplace entry now points at `plugins/automate/`, which holds only what the plugin runs: the skills, the commands, their scripts, `.mcp.json` and `LICENSE`.
+The Claude Code marketplace entry now installs the tag `claude-plugin-v1.19.0` from GitHub instead of the repository root.
+The tag holds only what the plugin runs: the manifest, a short README, the skills, the commands, their scripts, `.mcp.json` and `LICENSE`; no tests, lockfile or contributor files.
 Its `package.json` only marks the scripts as ES modules and lists no dependencies, so installing the plugin runs no npm install.
+Claude Code receives each plugin change with a new version, when its tag is pushed.
 The manifest now carries the privacy policy link.
 
 ### Changed: skills pre-approve fewer tools

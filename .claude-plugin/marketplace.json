@@ -40,7 +40,11 @@
         "devices",
         "kobiton"
       ],
-      "source": "./plugins/automate"
+      "source": {
+        "source": "github",
+        "repo": "kobiton/automate",
+        "ref": "claude-plugin-v1.19.0"
+      }
     }
   ]
 }

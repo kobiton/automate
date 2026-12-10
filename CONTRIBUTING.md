@@ -20,12 +20,12 @@ Tool schemas are YAML files in `tools/`, skills are Markdown files in `skills/`,
 
 - `build:tools` concatenates `tools/*.yaml` into `dist/tool-definitions.yaml` (gitignored).
 - `build:codex` regenerates `.codex/`, the plugin folder Codex CLI and Copilot CLI install.
-- `build:claude` regenerates `plugins/automate/`, the plugin folder Claude Code installs: the skills without their tests and fixtures, the Markdown commands, the scripts the commands run, `.mcp.json` and `LICENSE`, plus a `package.json` holding only `"type": "module"` (no dependencies, so nothing is npm-installed). It writes `<plugin-root>` as `${CLAUDE_PLUGIN_ROOT}` in SKILL.md and command files.
+- `build:claude` builds `dist/claude-plugin/`, the plugin folder Claude Code installs: the root `.claude-plugin/plugin.json`, `.claude-plugin/README.md` as its README, the skills without their tests and fixtures, the Markdown commands, the scripts the commands run, `.mcp.json` and `LICENSE`, plus a `package.json` holding only `"type": "module"` (no dependencies, so nothing is npm-installed). It writes `<plugin-root>` as `${CLAUDE_PLUGIN_ROOT}` in SKILL.md and command files. Claude Code installs that folder from a release tag (see Claude plugin release tag below).
 - `build:version` writes the `version` from `package.json` into every host manifest.
 
 Cursor and Gemini CLI read the repo root.
-`.codex/` and `plugins/automate/` are generated, so don't edit them by hand, except the hand-written `.codex/.codex-plugin/plugin.json`, `.codex/.mcp.json` and `plugins/automate/.claude-plugin/plugin.json` (the Claude Code manifest; the root `.claude-plugin/` holds only `marketplace.json`, whose plugin `source` is `./plugins/automate`).
-After editing `skills/`, `commands/*.md` or a script a command runs, run `pnpm run build:codex` and `pnpm run build:claude`; `pnpm run validate` fails while either folder is out of date.
+`.codex/` is generated, so don't edit it by hand, except the hand-written `.codex/.codex-plugin/plugin.json` and `.codex/.mcp.json`.
+After editing `skills/`, `commands/*.md` or a script a command runs, run `pnpm run build:codex`; `pnpm run validate` fails while `.codex/` is out of date, and while the Claude plugin folder doesn't build.
 The plugin runs no hooks.
 
 ## Making Changes
@@ -133,7 +133,7 @@ Link to the install page, or to the file on GitHub, instead.
 Before submitting, ensure both pass:
 
 ```bash
-pnpm run validate   # checks all YAML schemas, skill and command frontmatter, plugin manifests, and that .codex/, plugins/automate/ and the manifest versions are up to date
+pnpm run validate   # checks all YAML schemas, skill and command frontmatter, plugin manifests, that .codex/ and the manifest versions are up to date, and that the Claude plugin folder builds
 pnpm test           # runs unit tests
 ```
 
@@ -249,7 +249,7 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 Releases are managed by maintainers only. The process:
 
-1. Bump `version` in `package.json`, then run `pnpm run build:version` (it updates every manifest, including `plugins/automate/.claude-plugin/plugin.json` and `server.json`)
+1. Bump `version` in `package.json`, then run `pnpm run build:version` (it updates every manifest, including `.claude-plugin/plugin.json`, the release tag in `.claude-plugin/marketplace.json`, and `server.json`)
 2. Add a new section to `CHANGELOG.md` following the existing format
 3. Commit: `chore: release vX.Y.Z`
 4. Tag: `git tag vX.Y.Z`
@@ -264,6 +264,13 @@ Contributors do **not** need to bump the plugin version or update the changelog 
 The one version contributors do bump: any PR that changes `tools/` also bumps `version` in `packages/mcp-tools/package.json` (CI fails otherwise).
 After merge, the `Publish MCP tools` workflow publishes the new version to npm.
 Pre-release versions (`X.Y.Z-<channel>.N`) are published by maintainers running that workflow manually on a branch.
+
+### Claude plugin release tag
+
+Claude Code and the Claude plugin directory install the tag `claude-plugin-v<version>`, whose commit holds the built plugin folder and nothing else.
+After a release commit reaches `main`, the `Publish Claude plugin` workflow builds that folder, commits it on top of the release commit and pushes the tag; `.claude-plugin/marketplace.json` already names it.
+To check a build before release, maintainers run the workflow manually on a branch with a pre-release id such as `beta.1`, which tags `claude-plugin-v<version>-beta.1`.
+The directory listing follows a tag: after the tag is pushed, change the listing's tracked tag to it and publish the update.
 
 ### MCP Registry listing
 

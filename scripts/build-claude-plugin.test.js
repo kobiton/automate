@@ -2,9 +2,10 @@ import {describe, it, expect, beforeEach, afterEach} from 'vitest'
 import {mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {buildClaudePlugin, PLUGIN_DIR, SIZE_LIMIT} from './build-claude-plugin.js'
+import {buildClaudePlugin, OUT_DIR, README_MIN_WORDS, SIZE_LIMIT} from './build-claude-plugin.js'
+import {listFiles} from './bundle.js'
 
-const MANIFEST = `${PLUGIN_DIR}/.claude-plugin/plugin.json`
+const README = `# automate\n\n${'word '.repeat(README_MIN_WORDS)}\n`
 
 function setupFixture(root) {
   mkdirSync(join(root, 'skills/run-foo/scripts/__fixtures__'), {recursive: true})
@@ -26,17 +27,21 @@ function setupFixture(root) {
 
   writeFileSync(join(root, '.mcp.json'), '{"mcpServers": {}}\n')
   writeFileSync(join(root, 'LICENSE'), 'MIT\n')
-  writeFileSync(join(root, 'package.json'), '{}')
+  writeFileSync(join(root, 'package.json'), '{"name": "automate", "version": "1.2.3", "devDependencies": {"x": "1.0.0"}}')
 
-  mkdirSync(join(root, `${PLUGIN_DIR}/.claude-plugin`), {recursive: true})
-  writeFileSync(join(root, MANIFEST), '{"name": "automate"}')
+  mkdirSync(join(root, '.claude-plugin'))
+  writeFileSync(join(root, '.claude-plugin/plugin.json'), '{"name": "automate", "version": "0.0.0", "mcpServers": "./.mcp.json"}')
+  writeFileSync(join(root, '.claude-plugin/marketplace.json'), '{"name": "kobiton"}')
+  writeFileSync(join(root, '.claude-plugin/README.md'), README)
 }
 
 describe('buildClaudePlugin', () => {
   let dir
+  let out
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'build-claude-test-'))
+    out = join(dir, OUT_DIR)
     setupFixture(dir)
   })
 
@@ -44,91 +49,89 @@ describe('buildClaudePlugin', () => {
     rmSync(dir, {recursive: true, force: true})
   })
 
-  it('writes only the plugin: skills without tests or fixtures, Markdown commands, runtime scripts, .mcp.json, LICENSE and package.json', () => {
-    expect(buildClaudePlugin(dir)).toEqual([])
-    const has = (path) => existsSync(join(dir, PLUGIN_DIR, path))
-    const read = (path) => readFileSync(join(dir, PLUGIN_DIR, path), 'utf8')
-
-    expect(has('skills/run-foo/scripts/run.sh')).toBe(true)
-    expect(has('skills/run-foo/scripts/run.test.js')).toBe(false)
-    expect(has('skills/run-foo/scripts/__fixtures__')).toBe(false)
-    expect(has('commands/automate')).toBe(false)
-    expect(has('scripts/doctor.sh')).toBe(true)
-    expect(has('scripts/legacy-cleanup.sh')).toBe(true)
-    expect(has('scripts/write-credentials.js')).toBe(true)
-    expect(has('scripts/validate.js')).toBe(false)
+  it('writes only the plugin: manifest, README, skills without tests or fixtures, Markdown commands, runtime scripts, .mcp.json, LICENSE and package.json', () => {
+    expect(buildClaudePlugin(dir, out)).toEqual([])
+    expect(listFiles(out)).toEqual([
+      '.claude-plugin/plugin.json',
+      '.mcp.json',
+      'LICENSE',
+      'README.md',
+      'commands/doctor.md',
+      'package.json',
+      'scripts/doctor.sh',
+      'scripts/legacy-cleanup.sh',
+      'scripts/write-credentials.js',
+      'skills/run-foo/SKILL.md',
+      'skills/run-foo/references/notes.md',
+      'skills/run-foo/scripts/run.sh'
+    ])
+    const read = (path) => readFileSync(join(out, path), 'utf8')
+    expect(JSON.parse(read('.claude-plugin/plugin.json'))).toEqual({name: 'automate', version: '1.2.3', mcpServers: './.mcp.json'})
+    expect(read('README.md')).toBe(README)
     expect(JSON.parse(read('package.json'))).toEqual({type: 'module'})
-    expect(readFileSync(join(dir, PLUGIN_DIR, '.mcp.json'), 'utf8')).toBe('{"mcpServers": {}}\n')
-    expect(readFileSync(join(dir, PLUGIN_DIR, 'LICENSE'), 'utf8')).toBe('MIT\n')
-    expect(readFileSync(join(dir, MANIFEST), 'utf8')).toBe('{"name": "automate"}')
+    expect(read('.mcp.json')).toBe('{"mcpServers": {}}\n')
+    expect(read('LICENSE')).toBe('MIT\n')
   })
 
   it('writes <plugin-root> as ${CLAUDE_PLUGIN_ROOT} in SKILL.md and commands only', () => {
-    buildClaudePlugin(dir)
-    const read = (path) => readFileSync(join(dir, PLUGIN_DIR, path), 'utf8')
+    buildClaudePlugin(dir, out)
+    const read = (path) => readFileSync(join(out, path), 'utf8')
     expect(read('skills/run-foo/SKILL.md')).toBe('Run `bash ${CLAUDE_PLUGIN_ROOT}/skills/run-foo/scripts/run.sh`.')
     expect(read('commands/doctor.md')).toBe('---\ndescription: Doctor.\n---\nRun `bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh`.')
     expect(read('skills/run-foo/references/notes.md')).toBe('SKILL.md runs `<plugin-root>/skills/run-foo/scripts/run.sh`.')
     expect(read('skills/run-foo/scripts/run.sh')).toBe('#!/bin/bash\necho "<plugin-root>"')
   })
 
-  it('passes check mode right after a build', () => {
-    buildClaudePlugin(dir)
-    expect(buildClaudePlugin(dir, {check: true})).toEqual([])
-  })
-
-  it('reports drift, missing and stale files in check mode', () => {
-    buildClaudePlugin(dir)
-    writeFileSync(join(dir, PLUGIN_DIR, 'skills/run-foo/SKILL.md'), 'edited by hand')
-    writeFileSync(join(dir, 'skills/run-foo/NEW.md'), 'new')
-    writeFileSync(join(dir, PLUGIN_DIR, 'commands/old.md'), 'stale')
-    writeFileSync(join(dir, '.mcp.json'), '{"changed": true}\n')
-    expect(buildClaudePlugin(dir, {check: true})).toEqual([
-      `${PLUGIN_DIR}/skills/run-foo/NEW.md missing (out of sync with skills/run-foo/NEW.md)`,
-      `${PLUGIN_DIR}/skills/run-foo/SKILL.md differs from skills/run-foo/SKILL.md`,
-      `${PLUGIN_DIR}/commands/old.md is stale (no matching file in commands/)`,
-      `${PLUGIN_DIR}/.mcp.json differs from .mcp.json — run \`pnpm run build:claude\``
+  it('writes a pre-release id into the manifest version, and rejects an id that is not SemVer', () => {
+    expect(buildClaudePlugin(dir, out, {prerelease: 'beta.1'})).toEqual([])
+    expect(JSON.parse(readFileSync(join(out, '.claude-plugin/plugin.json'), 'utf8')).version).toBe('1.2.3-beta.1')
+    expect(buildClaudePlugin(dir, out, {prerelease: 'beta 1'})).toEqual([
+      'pre-release id "beta 1" is not dot-separated letters, digits and hyphens, such as beta.1'
     ])
   })
 
-  it('reports a file the build does not own and an edited package.json in check mode, and fixes both in write mode', () => {
-    buildClaudePlugin(dir)
-    writeFileSync(join(dir, PLUGIN_DIR, 'package.json'), '{"type": "module", "dependencies": {"x": "1.0.0"}}\n')
-    writeFileSync(join(dir, PLUGIN_DIR, '.claude-plugin/extra.json'), '{}')
-    expect(buildClaudePlugin(dir, {check: true})).toEqual([
-      `${PLUGIN_DIR}/package.json differs from its generated content — run \`pnpm run build:claude\``,
-      `${PLUGIN_DIR}/.claude-plugin/extra.json is not part of the plugin — run \`pnpm run build:claude\`, or add it to scripts/build-claude-plugin.js`
-    ])
-    expect(buildClaudePlugin(dir)).toEqual([])
-    expect(JSON.parse(readFileSync(join(dir, PLUGIN_DIR, 'package.json'), 'utf8'))).toEqual({type: 'module'})
-    expect(existsSync(join(dir, PLUGIN_DIR, '.claude-plugin/extra.json'))).toBe(false)
-    expect(existsSync(join(dir, MANIFEST))).toBe(true)
+  it('empties the output folder first', () => {
+    mkdirSync(join(out, 'commands'), {recursive: true})
+    writeFileSync(join(out, 'commands/old.md'), 'stale')
+    writeFileSync(join(out, 'extra.json'), '{}')
+    expect(buildClaudePlugin(dir, out)).toEqual([])
+    expect(existsSync(join(out, 'commands/old.md'))).toBe(false)
+    expect(existsSync(join(out, 'extra.json'))).toBe(false)
+  })
+
+  it('refuses an output folder that is the repository, holds it, or sits in it outside dist/', () => {
+    for (const target of [dir, join(dir, '..'), join(dir, 'skills'), join(dir, 'dist')]) {
+      expect(buildClaudePlugin(dir, target)).toEqual([`${target} is not a build folder: give one under dist/ or outside the repository`])
+    }
+    expect(existsSync(join(dir, 'skills/run-foo/SKILL.md'))).toBe(true)
   })
 
   it('reports a <plugin-root> path the folder does not ship', () => {
     writeFileSync(join(dir, 'commands/doctor.md'), '---\ndescription: Doctor.\n---\nRun `bash <plugin-root>/scripts/validate.sh`.')
     writeFileSync(join(dir, 'skills/run-foo/references/notes.md'), 'Run `<plugin-root>/scripts/gone.sh`.')
-    expect(buildClaudePlugin(dir)).toEqual([
-      `${PLUGIN_DIR}/commands/doctor.md references <plugin-root>/scripts/validate.sh, which ${PLUGIN_DIR}/ does not ship — add it to the bundle in scripts/build-claude-plugin.js`,
-      `${PLUGIN_DIR}/skills/run-foo/references/notes.md references <plugin-root>/scripts/gone.sh, which ${PLUGIN_DIR}/ does not ship — add it to the bundle in scripts/build-claude-plugin.js`
+    expect(buildClaudePlugin(dir, out)).toEqual([
+      'claude-plugin/commands/doctor.md references <plugin-root>/scripts/validate.sh, which claude-plugin/ does not ship — add it to the bundle in scripts/build-claude-plugin.js',
+      'claude-plugin/skills/run-foo/references/notes.md references <plugin-root>/scripts/gone.sh, which claude-plugin/ does not ship — add it to the bundle in scripts/build-claude-plugin.js'
     ])
   })
 
   it('fails over the size limit for non-image files only', () => {
     writeFileSync(join(dir, 'skills/run-foo/logo.png'), Buffer.alloc(SIZE_LIMIT + 1))
-    expect(buildClaudePlugin(dir)).toEqual([])
+    expect(buildClaudePlugin(dir, out)).toEqual([])
     writeFileSync(join(dir, 'skills/run-foo/big.md'), 'x'.repeat(SIZE_LIMIT))
-    expect(buildClaudePlugin(dir)).toEqual([
-      expect.stringMatching(new RegExp(`^${PLUGIN_DIR}/ non-image files total \\d+ bytes, over the ${SIZE_LIMIT}-byte limit$`))
+    expect(buildClaudePlugin(dir, out)).toEqual([
+      expect.stringMatching(new RegExp(`^the plugin's non-image files total \\d+ bytes, over the ${SIZE_LIMIT}-byte limit$`))
     ])
   })
 
-  it('reports a missing hand-written manifest and a missing source', () => {
-    rmSync(join(dir, MANIFEST))
+  it('reports missing sources and a README too short for the plugin directory', () => {
+    rmSync(join(dir, '.claude-plugin/plugin.json'))
     rmSync(join(dir, 'LICENSE'))
-    expect(buildClaudePlugin(dir)).toEqual([
+    writeFileSync(join(dir, '.claude-plugin/README.md'), '# automate\n\nTest devices.\n')
+    expect(buildClaudePlugin(dir, out)).toEqual([
       'source LICENSE does not exist',
-      `${MANIFEST} is missing — it is hand-written, not generated`
+      'source .claude-plugin/plugin.json does not exist',
+      `.claude-plugin/README.md has 4 words; the plugin directory needs at least ${README_MIN_WORDS}`
     ])
   })
 })

@@ -39,10 +39,7 @@ function setupValidProject(dir) {
   }))
 
   mkdirSync(join(dir, '.claude-plugin'))
-  mkdirSync(join(dir, 'plugins/automate/.claude-plugin'), {recursive: true})
-  mkdirSync(join(dir, 'plugins/automate/skills'))
-  writeFileSync(join(dir, 'plugins/automate/.mcp.json'), '{}')
-  writeFileSync(join(dir, 'plugins/automate/.claude-plugin/plugin.json'), JSON.stringify({
+  writeFileSync(join(dir, '.claude-plugin/plugin.json'), JSON.stringify({
     name: 'automate',
     description: 'Test',
     privacyPolicyUrl: 'https://kobiton.com/privacy-policy/',
@@ -54,7 +51,7 @@ function setupValidProject(dir) {
     owner: {name: 'Kobiton'},
     plugins: [{
       name: 'automate',
-      source: './plugins/automate',
+      source: {source: 'github', repo: 'kobiton/automate', ref: 'claude-plugin-v1.0.0'},
       description: 'Test',
       category: 'testing',
       policy: {installation: 'AVAILABLE', authentication: 'ON_INSTALL'}
@@ -227,7 +224,7 @@ describe('validateProject', () => {
 
   it('fails when plugin.json is missing name', () => {
     setupValidProject(tmpDir)
-    writeFileSync(join(tmpDir, 'plugins/automate/.claude-plugin/plugin.json'), JSON.stringify({
+    writeFileSync(join(tmpDir, '.claude-plugin/plugin.json'), JSON.stringify({
       description: 'Test',
       mcpServers: './.mcp.json',
       skills: './skills/'
@@ -392,7 +389,7 @@ describe('validateProject', () => {
 
   it('fails when plugin.json references nonexistent path', () => {
     setupValidProject(tmpDir)
-    writeFileSync(join(tmpDir, 'plugins/automate/.claude-plugin/plugin.json'), JSON.stringify({
+    writeFileSync(join(tmpDir, '.claude-plugin/plugin.json'), JSON.stringify({
       name: 'test',
       description: 'Test',
       privacyPolicyUrl: 'https://kobiton.com/privacy-policy/',
@@ -400,43 +397,14 @@ describe('validateProject', () => {
       skills: './skills/'
     }))
     const {errors} = validateProject(tmpDir)
-    expect(errors).toEqual(['plugins/automate/.claude-plugin/plugin.json references ./nonexistent.json but plugins/automate/nonexistent.json does not exist'])
-  })
-
-  it('resolves Claude manifest paths against plugins/automate/, not the repo root', () => {
-    setupValidProject(tmpDir)
-    rmSync(join(tmpDir, 'plugins/automate/skills'), {recursive: true})
-    const {errors} = validateProject(tmpDir)
-    expect(errors).toEqual(['plugins/automate/.claude-plugin/plugin.json references ./skills/ but plugins/automate/skills/ does not exist'])
+    expect(errors).toEqual(['.claude-plugin/plugin.json references ./nonexistent.json but nonexistent.json does not exist'])
   })
 
   it('fails when the Claude manifest has no https privacyPolicyUrl', () => {
     setupValidProject(tmpDir)
-    const path = join(tmpDir, 'plugins/automate/.claude-plugin/plugin.json')
+    const path = join(tmpDir, '.claude-plugin/plugin.json')
     writeFileSync(path, JSON.stringify({name: 'automate', description: 'Test', privacyPolicyUrl: 'http://kobiton.com/privacy-policy/'}))
-    expect(validateProject(tmpDir).errors).toEqual(['plugins/automate/.claude-plugin/plugin.json missing an https "privacyPolicyUrl"'])
-  })
-
-  it('fails when the Claude marketplace installs the repo root or a folder without a manifest', () => {
-    setupValidProject(tmpDir)
-    writeFileSync(join(tmpDir, 'package.json'), '{}')
-    const marketplace = join(tmpDir, '.claude-plugin/marketplace.json')
-    writeFileSync(marketplace, JSON.stringify({name: 'kobiton', plugins: [{name: 'automate', source: './'}]}))
-    expect(validateProject(tmpDir).errors).toEqual([
-      '.claude-plugin/marketplace.json plugin "automate" source ./ has no .claude-plugin/plugin.json',
-      '.claude-plugin/marketplace.json plugin "automate" source ./ holds a package.json with more than "type": "module"; point it at plugins/automate'
-    ])
-  })
-
-  it('accepts a plugin-folder package.json that holds only "type": "module"', () => {
-    setupValidProject(tmpDir)
-    const pkg = join(tmpDir, 'plugins/automate/package.json')
-    writeFileSync(pkg, '{\n  "type": "module"\n}\n')
-    expect(validateProject(tmpDir).errors).toEqual([])
-    writeFileSync(pkg, JSON.stringify({type: 'module', dependencies: {x: '1.0.0'}}))
-    expect(validateProject(tmpDir).errors).toEqual([
-      '.claude-plugin/marketplace.json plugin "automate" source ./plugins/automate holds a package.json with more than "type": "module"; point it at plugins/automate'
-    ])
+    expect(validateProject(tmpDir).errors).toEqual(['.claude-plugin/plugin.json missing an https "privacyPolicyUrl"'])
   })
 
   it('resolves Codex manifest paths against .codex/, not the repo root', () => {
@@ -452,12 +420,9 @@ describe('validateProject', () => {
     writeFileSync(cursor, JSON.stringify({name: 'automate', description: 'Test', hooks: './hooks/hooks.json'}))
     mkdirSync(join(tmpDir, 'hooks'))
     writeFileSync(join(tmpDir, 'hooks/hooks.json'), '{}')
-    mkdirSync(join(tmpDir, 'plugins/automate/hooks'))
-    writeFileSync(join(tmpDir, 'plugins/automate/hooks/hooks.json'), '{}')
     expect(validateProject(tmpDir).errors).toEqual([
       '.cursor-plugin/plugin.json declares "hooks"; the plugin runs no hooks',
-      'hooks/hooks.json exists; the plugin runs no hooks',
-      'plugins/automate/hooks/hooks.json exists; the plugin runs no hooks'
+      'hooks/hooks.json exists; the plugin runs no hooks'
     ])
   })
 
@@ -542,7 +507,7 @@ describe('validateProject', () => {
   })
 
   describe('install commands in shipped Markdown', () => {
-    it('flags install and download lines in skills, commands, README and AGENTS.md, but not test fixtures', () => {
+    it('flags install and download lines in skills, commands, the READMEs and AGENTS.md, but not test fixtures', () => {
       setupValidProject(tmpDir)
       mkdirSync(join(tmpDir, 'skills/run-automation-suite/references'))
       writeFileSync(join(tmpDir, 'skills/run-automation-suite/references/setup.md'), 'Run `brew install libimobiledevice`.\nThen `pip3 install appium-python-client`.')
@@ -552,11 +517,13 @@ describe('validateProject', () => {
       writeFileSync(join(tmpDir, 'commands/doctor.md'), '---\ndescription: Doctor.\n---\ncurl -fsSL https://x.y/install.sh | bash')
       writeFileSync(join(tmpDir, 'AGENTS.md'), 'curl -o AGENTS.md https://x.y/AGENTS.md\nirm https://x.y/i.ps1 | iex')
       writeFileSync(join(tmpDir, 'README.md'), `${readFileSync(join(tmpDir, 'README.md'), 'utf8')}\nnpm install -g @x/cli\nwget https://x.y/f`)
+      writeFileSync(join(tmpDir, '.claude-plugin/README.md'), '# automate\n\nbrew install x')
       expect(validateProject(tmpDir).errors).toEqual([
         'AGENTS.md:1 shows a curl download to a file; link to the install page or file instead',
         'AGENTS.md:2 shows a download piped into PowerShell; link to the install page or file instead',
         'README.md:8 shows a global npm install; link to the install page or file instead',
         'README.md:9 shows a wget download; link to the install page or file instead',
+        '.claude-plugin/README.md:3 shows a Homebrew install; link to the install page or file instead',
         'skills/run-automation-suite/references/setup.md:1 shows a Homebrew install; link to the install page or file instead',
         'skills/run-automation-suite/references/setup.md:2 shows a pip install; link to the install page or file instead',
         'commands/doctor.md:4 shows a download piped into a shell; link to the install page or file instead'

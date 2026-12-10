@@ -1,6 +1,6 @@
 # Kobiton Automate - Agent Guide
 
-Cross-tool agent instructions for the Kobiton mobile testing platform's MCP plugin. This file is the host-agnostic equivalent of `skills/run-automation-suite/SKILL.md`. It's read by Gemini CLI (via `contextFileName`), GitHub Copilot CLI, and Cursor CLI. Codex CLI reads the mirrored `.codex/skills/*/SKILL.md` instead; Claude Code reads the skills in the generated `plugins/automate/` folder it installs.
+Cross-tool agent instructions for the Kobiton mobile testing platform's MCP plugin. This file is the host-agnostic equivalent of `skills/run-automation-suite/SKILL.md`. It's read by Gemini CLI (via `contextFileName`), GitHub Copilot CLI, and Cursor CLI. Codex CLI reads the mirrored `.codex/skills/*/SKILL.md` instead; Claude Code reads the skills in the plugin folder it installs from a release tag.
 
 ## What this plugin does
 
@@ -218,7 +218,7 @@ Plugin install paths for every supported host (listed for reference; only Gemini
 
 | Host | Install path |
 |---|---|
-| Claude Code | `/plugin marketplace add kobiton/automate` then `/plugin install automate@kobiton` (installs the generated `plugins/automate/` folder: `.mcp.json` + `skills/` + `commands/`) |
+| Claude Code | `/plugin marketplace add kobiton/automate` then `/plugin install automate@kobiton` (installs the release tag `claude-plugin-v<version>`, which holds the plugin alone: `.mcp.json` + `skills/` + `commands/`) |
 | Gemini CLI | `gemini extensions install https://github.com/kobiton/automate` (uses `gemini-extension.json` + this `AGENTS.md`) |
 | Cursor CLI / IDE | `/plugin marketplace add github.com/kobiton/automate`, then install (commands surface as `/setup` + `/doctor`) |
 | Codex CLI | `codex plugin marketplace add kobiton/automate`, then install from the plugin browser, then run the `automate:setup` skill once for credentials (Codex reads `.codex/skills/*/SKILL.md`, not this file; setup and doctor ship there as the skills `automate:setup` / `automate:doctor`) |
