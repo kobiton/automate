@@ -31,6 +31,7 @@ The manifest now carries the privacy policy link.
 
 Each skill and command pre-approves only `Read`, `TaskStop`, its own plugin scripts and a few narrow commands.
 Claude Code now asks you once before other calls, such as `node`, `curl`, `open`, a script by path, or one skill handing off to another.
+`run-interactive-session` and `debug-device-over-vusb` read and search their workspace files with the `Read` and `Grep` tools, so no skill pre-approves `cat`, `grep`, `head` or `tail`.
 
 ### Changed: the skills leave the credentials to their scripts
 
@@ -41,6 +42,11 @@ Skill and command text no longer names the credentials file or its keys: the scr
 ### Fixed: `--hide` with global flags
 
 The `run-interactive-session` wrapper adds `--hide` to `session create` wherever the CLI's global flags sit, so the session token is never printed.
+
+### Removed: the chromeless window on Windows
+
+On Windows the skills open the device view in your default browser; the PowerShell window launcher is gone.
+macOS and Linux keep the chromeless Chrome window.
 
 ### Changed: no install commands in the docs
 

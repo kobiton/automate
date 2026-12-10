@@ -1,7 +1,7 @@
 ---
 name: run-interactive-session
 description: Perform interactive testing on Kobiton devices using natural language. Translates user intents into CLI commands - WebDriver actions (find elements, type, click, swipe), device operations (adb shell, screen capture, port forwarding), file management (push/pull), app management, and test execution. Use when the user wants to interact with a mobile device on Kobiton, run exploratory tests, inspect device state, manage files on a device, or execute test sessions - even if they don't say "interactive test" explicitly. Trigger with "interact with kobiton device", "explore on kobiton", or "tap/swipe on device".
-allowed-tools: Read, TaskStop, Bash(bash <plugin-root>/skills/run-interactive-session/scripts/run.sh *), Bash(mkdir -p .kobiton/*), Bash(date +%s), Bash(base64 -d *), Bash(cat *), Bash(grep *), Bash(head *), Bash(tail *), Bash(test -s *), Bash(jq *), Bash(xmllint *)
+allowed-tools: Read, TaskStop, Bash(bash <plugin-root>/skills/run-interactive-session/scripts/run.sh *), Bash(mkdir -p .kobiton/*), Bash(date +%s), Bash(base64 -d *), Bash(test -s *), Bash(jq *), Bash(xmllint *)
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
@@ -38,7 +38,7 @@ All CLI calls go through the plugin's wrapper `<plugin-root>/skills/run-interact
 
 - **CLI lookup** - runs the first `kobiton` on `PATH`, else `~/.local/bin/kobiton` (where the installer puts it). No CLI → exit 127 with the install page.
 - **Credentials** - the ones `/automate:setup` saved.
-- **Session token** - loaded by the CLI from `~/.kobiton/.session` once a session exists. Always create sessions with `session create --hide` so the token is saved but never printed into the transcript.
+- **Session token** - the CLI saves it when a session is created and uses it on every later command. Always create sessions with `session create --hide` so the token is never printed into the transcript.
 
 Every command is self-contained - no env vars to manage between calls:
 
@@ -110,11 +110,11 @@ If there is no active session yet, create one:
 
 The output is a single line like `Session 12345 created for device <udid>.`. Capture it:
 
-1. Parse the session ID from the output (`grep -oE 'Session [0-9]+ created' | grep -oE '[0-9]+'`).
+1. Take the session ID from that line.
 2. Create the artifacts directory: `mkdir -p .kobiton/sessions/<session-id>`.
 3. Store the session ID for use in screenshot and page source commands.
 
-The JWT is saved automatically to `~/.kobiton/.session`. All subsequent commands use it - no flags needed. `--hide` keeps the token out of stdout (and therefore out of the agent transcript); without it the CLI prints the bearer token, which is valid for the session's lifetime. Never omit `--hide`, and never paste a token line into chat if one appears.
+The CLI saves the session token and uses it on every later command - no flags needed. `--hide` keeps the token out of stdout (and therefore out of the agent transcript); without it the CLI prints the bearer token, which is valid for the session's lifetime. Never omit `--hide`, and never paste a token line into chat if one appears.
 
 `--hide` (like `session list` and `device forward --mode`) needs CLI build `2608.191335.0` or newer. The wrapper enforces it: `session create` without `--hide` gets the flag added, and if the installed CLI does not support it the wrapper refuses to create the session instead of printing the token. If you see that refusal, ask the user to update the CLI from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli) - do **not** retry with different flags.
 
@@ -175,7 +175,7 @@ Decode the screenshot into its file, save the source as the full source, then wr
 A transport failure leaves an empty file (the CLI prints the reason on stderr and exits non-zero): check each file is non-empty (`test -s`) before reading it, and rerun that command once if it is empty, with the printed `<ts>` substituted for `$TS`.
 Drop the screenshot command when this observation doesn't need it ([`webdriver.md` § Screenshot](../drive-automation-session/references/webdriver.md#screenshot) says when it does), or the source commands for a screenshot alone; keep the `TS=` and `echo` lines either way.
 Use the `Read` tool on the screenshot to display it inline, and report the file path to the user.
-`Read` the lean `source-<ts>.xml` for element inspection, or `grep` it for the target when it is large ([`webdriver.md` § Observe](../drive-automation-session/references/webdriver.md#observe)); open the `.full.xml` only in the cases [`webdriver.md`](../drive-automation-session/references/webdriver.md#when-to-open-the-full-source) lists, and build selectors by its [Selectors](../drive-automation-session/references/webdriver.md#selectors) rules.
+`Read` the lean `source-<ts>.xml` for element inspection, or search it for the target with the `Grep` tool when it is large ([`webdriver.md` § Observe](../drive-automation-session/references/webdriver.md#observe)); open the `.full.xml` only in the cases [`webdriver.md`](../drive-automation-session/references/webdriver.md#when-to-open-the-full-source) lists, and build selectors by its [Selectors](../drive-automation-session/references/webdriver.md#selectors) rules.
 
 ### 5. End the session
 
@@ -259,7 +259,8 @@ The whitelist evolves with CLI releases; `$KOBITON_BIN device adb-shell --help` 
 
       $KOBITON_BIN device adb-shell dumpsys window \
         > .kobiton/sessions/<session-id>/window-$(date +%s).txt
-      grep mCurrentFocus .kobiton/sessions/<session-id>/window-*.txt
+
+  Then search the `window-*.txt` file for `mCurrentFocus` with the `Grep` tool.
 
   On unrestricted devices prefer the quoted on-device form - filtering locally on the full output is slower and can overflow the 25k-token MCP limit if it isn't routed through an artifact file. On restricted sessions the local route is the only one: always bound the command (`-d -t N`, `-n 1`) and go through an artifact file, never paste raw output to chat.
 
@@ -300,12 +301,12 @@ The **Restricted** column says what changes on a restricted session; `ok` means 
 | List directory | `$KOBITON_BIN device adb-shell ls -la <path>` | path allowlist applies - outside it, use `$KOBITON_BIN file list <path>` |
 | Current IME | `$KOBITON_BIN device adb-shell "dumpsys input_method \| grep mCurId"` | quoted pipe rejected - run bare `dumpsys input_method`, filter locally |
 
-**Big-output commands.** `dumpsys`, `logcat`, `pm list -f`, and full process dumps can blow past the 25k-token MCP limit. For these, redirect to an artifact file first, then read/grep only what you need (the redirect is your *local* shell's, so this exact pattern also works on restricted sessions - it is the same local-composition idiom from the quoting rules):
+**Big-output commands.** `dumpsys`, `logcat`, `pm list -f`, and full process dumps can blow past the 25k-token MCP limit. For these, redirect to an artifact file first, then read or search only what you need with the `Read` / `Grep` tools (the redirect is your *local* shell's, so this exact pattern also works on restricted sessions - it is the same local-composition idiom from the quoting rules):
 
     $KOBITON_BIN device adb-shell logcat -d -t 1000 \
       > .kobiton/sessions/<session-id>/logcat-$(date +%s).txt
-    grep -E 'FATAL|AndroidRuntime' \
-      .kobiton/sessions/<session-id>/logcat-*.txt | head -20
+
+Then search the `logcat-*.txt` file for `FATAL|AndroidRuntime` with the `Grep` tool and report the first 20 matches.
 
 Never paste full dumpsys/logcat output to chat - surface a summary + the file path.
 
@@ -367,12 +368,11 @@ For the full per-command table (response on stdout, exact parsing recipe per com
 
 ### Persistent session artifacts
 
-After (and during) a session, the workspace and home directory contain:
+After (and during) a session, the workspace contains:
 
 - **`.kobiton/sessions/<session-id>/screenshot-<ts>.png`** - every screenshot captured during the session.
 - **`.kobiton/sessions/<session-id>/source-<ts>.full.xml`** - every raw page-source dump captured during the session.
 - **`.kobiton/sessions/<session-id>/source-<ts>.xml`** - the lean view of each dump (the file to read).
-- **`~/.kobiton/.session`** - the JWT for the most recently created session, written by `session create` whether or not `--hide` is passed. The CLI uses this implicitly; treat it as opaque and never read it into chat. It's overwritten by the next `session create`.
 
 `<ts>` is the capture's epoch seconds, so files sort chronologically; the kinds and names match [`webdriver.md` § Observe](../drive-automation-session/references/webdriver.md#observe).
 
@@ -472,7 +472,7 @@ The skill walks through:
 
        $KOBITON_BIN file pull /sdcard/logs.txt ./logs.txt
 
-5. Read `./logs.txt` and report a one-line summary plus the file path. Do **not** echo the entire log to chat - it's likely large; instead `head -50` it or grep for keywords the user cares about.
+5. Read `./logs.txt` and report a one-line summary plus the file path. Do **not** echo the entire log to chat - it's likely large; instead `Read` its first 50 lines, or search it with the `Grep` tool for keywords the user cares about.
 
 ### Example 3: Inspection-only - dump page source, list clickable elements (Android)
 
@@ -490,9 +490,7 @@ Assumes a session is already active (run `session ping` first; if expired, creat
          .kobiton/sessions/12345/source-$TS.full.xml \
          > .kobiton/sessions/12345/source-$TS.xml
 
-2. Read the lean `source-<ts>.xml` - every clickable element is in it with `clickable="true"`, its `resource-id` / `content-desc` / `text` and its `bounds`. On a long screen, a quick filter of the lean file is enough:
-
-       grep 'clickable="true"' .kobiton/sessions/12345/source-<ts>.xml | head -20
+2. Read the lean `source-<ts>.xml` - every clickable element is in it with `clickable="true"`, its `resource-id` / `content-desc` / `text` and its `bounds`. On a long screen, searching the lean file for `clickable="true"` with the `Grep` tool (first 20 matches) is enough.
 
    The lean view is all this question needs. Reach for the full file only for the [`webdriver.md`](../drive-automation-session/references/webdriver.md#when-to-open-the-full-source) cases - for example a targeted structured query such as `xmllint --xpath '//*[@clickable="true"]/@resource-id' .kobiton/sessions/12345/source-<ts>.full.xml` (Android) when you need an attribute the lean view leaves out.
 

@@ -242,7 +242,7 @@ hosts: append `&` and `disown`) so the launcher's resize-polling doesn't block t
 | OS | Command |
 |----|---------|
 | macOS | `bash ${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "$LIVE_REMEDIATION_URL" --width 1400 --height 900` |
-| Windows | `pwsh ${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite/scripts/chromeless-launcher-windows.ps1 -Url "$LIVE_REMEDIATION_URL" -Width 1400 -Height 900` |
+| Windows | none: as exit `2` below |
 | Linux | `bash ${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "$LIVE_REMEDIATION_URL" --width 1400 --height 900` (launch-only — no auto-resize) |
 
 Launcher exit codes (surface in the background-task completion event): `0` = Chrome launched (resize may

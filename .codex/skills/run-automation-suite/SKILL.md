@@ -203,7 +203,7 @@ Pick the right command for the host OS. **Run it in the background** (Claude Cod
 | OS | Command |
 |----|---------|
 | macOS | `bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "<url>" --width <W> --height <H>` |
-| Windows | `pwsh "<plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher-windows.ps1" -Url "<url>" -Width <W> -Height <H>` |
+| Windows | none: go to the default-browser fallback below |
 | Linux | `bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "<url>" --width <W> --height <H>` (launch-only — no auto-resize on Linux) |
 
 `<W>` and `<H>` are the dimensions from the table above — substitute literally.
@@ -213,12 +213,12 @@ Pick the right command for the host OS. **Run it in the background** (Claude Cod
 **Launcher exit codes drive the fallback** (they arrive in the background-task completion event, not synchronously):
 
 - `0` — Chrome was launched (resize may have logged a warning, but the session is fine). **Continue to Step 6.**
-- `2` — Chrome / Chromium is not installed on the host. **Fall through** to the default-browser fallback table below.
+- `2` — no chromeless window on this host (Chrome / Chromium is not installed, or the OS has no launcher). **Fall through** to the default-browser fallback table below.
 - `64` — usage error (missing `--url` or unknown flag) — surface to the user; the launcher is buggy.
 
 **Manual-interaction fallback URL.** When the URL branch above was the **manual-interaction** form (the user explicitly asked to drive the device, so the URL has no `?view=device-only`), skip the chromeless helper entirely and go straight to the default-browser fallback below — the user wants the full Kobiton UI around the device, so a chromeless `--app` window would defeat the point.
 
-**Default-browser fallback** (used when (a) the saved browser preference is Safari/Firefox/Default, OR (b) chromeless exited 2 because Chrome is absent, OR (c) the URL branch is the manual-interaction form):
+**Default-browser fallback** (used when (a) the saved browser preference is Safari/Firefox/Default, OR (b) the host is Windows or chromeless exited 2, OR (c) the URL branch is the manual-interaction form):
 
 Check auto memory for a saved browser preference. If none exists, ask the user which browser to use:
 

@@ -1,7 +1,7 @@
 ---
 name: debug-device-over-vusb
 description: Debug the user's app on a real Kobiton device attached to this machine over virtualUSB, driven by natural language. Checks that the virtualUSB client is installed (and names its install page when it isn't), finds vUSB-ready private devices with the listDevices virtualUsb filter, connects the chosen device with the virtualUSB CLI so it shows up in adb / Xcode locally, runs the debug loop (install build, reproduce, capture logcat / device logs, screenshots), and always disconnects. Use when the user wants to "debug on a real device", "see the device in adb / Xcode", "plug the Kobiton device into my machine", or says "virtualUSB" / "vusb". Not for exploratory testing through the Kobiton session CLI - that is run-interactive-session.
-allowed-tools: Read, TaskStop, Bash(bash <plugin-root>/skills/debug-device-over-vusb/scripts/vusb-preflight.sh), Bash(bash <plugin-root>/skills/debug-device-over-vusb/scripts/vusb.sh *), Bash(mkdir -p .kobiton/vusb/*), Bash(adb devices *), Bash(adb -s *), Bash(adb kill-server), Bash(xcrun devicectl *), Bash(uname -s), Bash(pgrep -f *), Bash(idevice_id -l), Bash(ideviceinfo -u *), Bash(idevicesyslog -u *), Bash(ideviceinstaller -u *), Bash(grep *), Bash(head *), Bash(tail *), Bash(sleep *)
+allowed-tools: Read, TaskStop, Bash(bash <plugin-root>/skills/debug-device-over-vusb/scripts/vusb-preflight.sh), Bash(bash <plugin-root>/skills/debug-device-over-vusb/scripts/vusb.sh *), Bash(mkdir -p .kobiton/vusb/*), Bash(adb devices *), Bash(adb -s *), Bash(adb kill-server), Bash(xcrun devicectl *), Bash(uname -s), Bash(pgrep -f *), Bash(idevice_id -l), Bash(ideviceinfo -u *), Bash(idevicesyslog -u *), Bash(ideviceinstaller -u *), Bash(sleep *)
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
@@ -132,8 +132,8 @@ Parse the output (never `$?`): the picked UDID must appear with no `Failed` / `e
 
 Then confirm the device is visible to local tooling:
 
-- **Android**: `adb devices -l | grep -i <udid>` (the serial normally equals the UDID; if not, take the serial from the matching line). Empty → `adb kill-server`, `sleep 3`, `adb devices -l | grep -i <udid>` once more. Still empty → `$VUSB disconnect --udid <udid>`, then `$VUSB connect --udid <udid>` once, re-check once. Still empty → error map, go to Step 8. `unauthorized` → ask the user to accept the USB-debugging prompt on the device (Portal live view), re-check once.
-- **iOS** (macOS only): `xcrun devicectl list devices` must show the device; note its identifier for the `--device` flag. Without Xcode (`unable to find utility "devicectl"`), use [libimobiledevice](https://libimobiledevice.org/) if installed: `idevice_id -l | grep -i <udid>`. Not listed → give it up to 30 s (`sleep 10`, re-check, at most three times), then error map, Step 8. Neither tool → tell the user iOS debugging needs Xcode or [libimobiledevice](https://libimobiledevice.org/), then Step 8.
+- **Android**: `adb devices -l` must list the UDID (the serial normally equals the UDID; if not, take the serial from the matching line). Not listed → `adb kill-server`, `sleep 3`, `adb devices -l` once more. Still not listed → `$VUSB disconnect --udid <udid>`, then `$VUSB connect --udid <udid>` once, re-check once. Still empty → error map, go to Step 8. `unauthorized` → ask the user to accept the USB-debugging prompt on the device (Portal live view), re-check once.
+- **iOS** (macOS only): `xcrun devicectl list devices` must show the device; note its identifier for the `--device` flag. Without Xcode (`unable to find utility "devicectl"`), use [libimobiledevice](https://libimobiledevice.org/) if installed: `idevice_id -l` must list the UDID. Not listed → give it up to 30 s (`sleep 10`, re-check, at most three times), then error map, Step 8. Neither tool → tell the user iOS debugging needs Xcode or [libimobiledevice](https://libimobiledevice.org/), then Step 8.
 
 ### 7. Debug loop
 
@@ -143,7 +143,7 @@ Work from the user's description of the problem. Create the artifact directory f
   - install: `adb -s <serial> install -r <path-to-apk>`
   - clear logs: `adb -s <serial> logcat -c`
   - launch / reproduce: `adb -s <serial> shell am start -n <package>/<activity>` (or `monkey -p <package> 1` for the default activity), `adb -s <serial> shell input tap <x> <y>`, `input text <...>`, `input keyevent <KEY>` as the user's steps require; ask the user to perform any step you cannot script and to tell you when done.
-  - capture: `adb -s <serial> logcat -d -v time > .kobiton/vusb/<udid>/logcat-<timestamp>.txt`; filter by package or tag with `grep` when reporting (`grep -i <package> .kobiton/vusb/<udid>/logcat-<timestamp>.txt | tail -200`).
+  - capture: `adb -s <serial> logcat -d -v time > .kobiton/vusb/<udid>/logcat-<timestamp>.txt`; when reporting, search that file for the package or tag with the `Grep` tool and keep the last 200 matches.
   - screenshot: `adb -s <serial> exec-out screencap -p > .kobiton/vusb/<udid>/screen-<timestamp>.png`, then `Read` the file to look at it.
   - crash triage: look for `FATAL EXCEPTION`, `AndroidRuntime`, `ANR in`, the app's own tags; quote the first stack frame inside the app's package.
 - **iOS** (macOS only, manual-assist): with Xcode, `xcrun devicectl device install app --device <id> <path-to-ipa-or-app>`, `xcrun devicectl device process launch --device <id> <bundle-id>`; logs via `log stream --device <id> --predicate 'process == "<AppName>"' | head -500` or Console.app / Xcode, which the user drives; screenshots via Xcode's Devices window. Without Xcode (libimobiledevice): `ideviceinstaller -u <udid> -i <path-to-ipa>`, logs via `idevicesyslog -u <udid> > .kobiton/vusb/<udid>/syslog-<timestamp>.txt` started in the background and stopped after about 30 s (`TaskStop` in Claude Code), device facts via named keys only (`ideviceinfo -u <udid> -k ProductType -k ProductVersion -k DeviceName`) - never the full `ideviceinfo` dump, which carries IMEI, serial and MAC addresses.
@@ -189,8 +189,8 @@ Every failure surfaces as `<plain-language meaning> → <next step>` from [`refe
 2. `listDevices({virtualUsb: true, platform: "ANDROID", deviceName: "*Galaxy*"})` → one ready device, Galaxy S23 / Android 14 / `R5CT1234ABC`; confirm it.
 3. Gate: macOS host, Android, `is_booked: false` → proceed.
 4. `$VUSB connect --udid R5CT1234ABC > .kobiton/vusb/R5CT1234ABC/connect.log 2>&1` in the background; the user approves the administrator dialog.
-5. `$VUSB status` lists `R5CT1234ABC`; `adb devices -l | grep -i R5CT1234ABC` shows it as `device`.
-6. `adb -s R5CT1234ABC install -r ./app/build/outputs/apk/debug/app-debug.apk`, `logcat -c`, launch the app, ask the user to open the cart, `logcat -d -v time > .kobiton/vusb/R5CT1234ABC/logcat-<ts>.txt`, `grep -n "FATAL EXCEPTION" -A 30` → quote the `NullPointerException` in `CartFragment.onViewCreated`.
+5. `$VUSB status` lists `R5CT1234ABC`; `adb devices -l` lists it as `device`.
+6. `adb -s R5CT1234ABC install -r ./app/build/outputs/apk/debug/app-debug.apk`, `logcat -c`, launch the app, ask the user to open the cart, `logcat -d -v time > .kobiton/vusb/R5CT1234ABC/logcat-<ts>.txt`, search that file for `FATAL EXCEPTION` with the `Grep` tool (30 lines after each match) → quote the `NullPointerException` in `CartFragment.onViewCreated`.
 7. `$VUSB disconnect --udid R5CT1234ABC`; `status` no longer lists it and the `connect` process has exited; `getDeviceStatus({deviceId})` → `is_booked: false`.
 8. Summary: device, times, the stack trace excerpt, the logcat path, released = yes.
 

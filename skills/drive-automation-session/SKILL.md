@@ -185,7 +185,7 @@ Invoke per host OS. **Run in the background** (Claude Code: `Bash` tool with `ru
 | OS | Command |
 |----|---------|
 | macOS | `bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "$LIVE_VIEW_URL" --width <W> --height <H>` |
-| Windows | `pwsh <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher-windows.ps1 -Url "$LIVE_VIEW_URL" -Width <W> -Height <H>` |
+| Windows | none: offer the default-browser fallback below |
 | Linux | `bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "$LIVE_VIEW_URL" --width <W> --height <H>` (launch-only on Linux — no auto-resize) |
 
 **Launcher exit codes** (surface in the background-task completion event):
@@ -194,7 +194,7 @@ Invoke per host OS. **Run in the background** (Claude Code: `Bash` tool with `ru
 - `2` — Chrome / Chromium is not installed. The user already has `$LIVE_VIEW_URL` from the `printf` above; they can paste it into their default browser, or you can offer the default-browser fallback table below as a follow-up.
 - `64` — usage error in the launcher invocation. Surface to the user.
 
-**Default-browser fallback** (when the saved preference is Safari/Firefox/Default, or chromeless exited 2). Ask the user once which browser to use (save to auto memory):
+**Default-browser fallback** (when the saved preference is Safari/Firefox/Default, the host is Windows, or chromeless exited 2). Ask the user once which browser to use (save to auto memory):
 
 | Choice | Command |
 |--------|---------|
