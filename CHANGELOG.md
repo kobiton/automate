@@ -1,5 +1,69 @@
 # Changelog
 
+## 1.19.0 - 2026-12-08
+
+### Changed: you install the kobiton CLI and the virtualUSB client; the plugin downloads nothing
+
+The plugin no longer downloads, caches or installs a program.
+Install the kobiton CLI from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli) for `run-interactive-session` (and, optionally, `upload-app`), and the virtualUSB client from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb) for `debug-device-over-vusb`.
+The skills run the first `kobiton` on `PATH` (else `~/.local/bin/kobiton`) and the first `vusb` on `PATH` (else where its installer puts it).
+When a program is missing, the skill stops and names its install page.
+The plugin no longer compares builds against a minimum version (the `CLI_VERSION` and `VUSB_VERSION` files are gone): the kobiton CLI and the virtualUSB client say themselves, at most once a day, when a newer build is published (`KOBITON_UPDATE_CHECK=0` turns that off).
+`debug-device-over-vusb` now runs on Linux hosts too.
+
+### Removed: the SessionStart hook, `install-cli.sh` and the `~/.kobiton/bin` links
+
+No host runs a plugin hook any more.
+`/automate:setup` and `/automate:doctor` remove the `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/vusb` links that earlier versions created, and offer to delete the downloads those versions left in `~/.kobiton/cli/` and `~/.kobiton/vusb/`; they delete them only when you agree.
+
+### Changed: `/automate:doctor` checks offline
+
+Doctor runs five read-only checks without network access: the kobiton CLI (installed, with its build), the credentials file, the active profile, required fields, and the virtualUSB client (skipped when it isn't installed).
+It no longer compares against the newest published CLI build, and it ends with `Summary: <n>/5 checks passed.`, plus the number skipped when a check was skipped.
+
+### Changed: Claude Code installs a release tag that holds only the plugin
+
+The Claude Code marketplace entry now installs the tag `claude-plugin-v1.19.0` from GitHub instead of the repository root.
+The tag holds only what the plugin runs: the manifest, a short README, the skills, the commands, their scripts, `.mcp.json` and `LICENSE`; no tests, lockfile or contributor files.
+Its `package.json` only marks the scripts as ES modules and lists no dependencies, so installing the plugin runs no npm install.
+Claude Code receives each plugin change with a new version, when its tag is pushed.
+The manifest now carries the privacy policy link.
+
+### Changed: skills pre-approve fewer tools
+
+Each skill and command pre-approves only `Read`, `TaskStop`, a few narrow commands and its own plugin scripts, except the ones that run the kobiton CLI and the virtualUSB client.
+Claude Code now asks you once before other calls, such as a kobiton CLI or virtualUSB command, `node`, `curl`, `open`, a script by path, or one skill handing off to another.
+`run-interactive-session` and `debug-device-over-vusb` read and search their workspace files with the `Read` and `Grep` tools, so no skill pre-approves `cat`, `grep`, `head` or `tail`.
+
+### Changed: the skills leave the credentials to their scripts
+
+Skill and command text no longer names the credentials file or its keys: the scripts sign in with the profile `/automate:setup` saves and report missing credentials with the `/automate:setup` remedy.
+`debug-device-over-vusb` signs the virtualUSB client in before it picks a device.
+`run-interactive-session` builds the portal link from the MCP server's address.
+
+### Fixed: `--hide` with global flags
+
+The `run-interactive-session` wrapper adds `--hide` to `session create` wherever the CLI's global flags sit, so the session token is never printed.
+
+### Removed: the chromeless window on Windows
+
+On Windows the skills open the device view in your default browser; the PowerShell window launcher is gone.
+macOS and Linux keep the chromeless Chrome window.
+
+### Changed: no install commands in the docs
+
+The README, `AGENTS.md` and the skills link to install pages and to files on GitHub instead of showing `curl` downloads or global npm installs.
+
+### Changed: capability rendering without a template engine
+
+`run-automation-suite` renders Appium capabilities without `ejs`, so the plugin has no runtime dependencies.
+Values are written exactly as given; the old template HTML-escaped characters such as `&` and `<` in session names and descriptions.
+
+### Upgrade note
+
+Install the kobiton CLI and, if you use `debug-device-over-vusb`, the virtualUSB client from the pages above, then run `/automate:setup` or `/automate:doctor` once to remove the old links.
+Your credentials file keeps working.
+
 ## 1.18.0 - 2026-11-30
 
 ### Changed: tool results trimmed to what agents use

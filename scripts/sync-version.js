@@ -8,6 +8,7 @@
 //  - gemini-extension.json             version
 //  - server.json                       version  (MCP Registry listing, published by .github/workflows/publish-mcp-registry.yml)
 //  - .claude-plugin/marketplace.json   plugins[name=automate].version  (NOT metadata.version, which is the marketplace catalog version)
+//                                      and plugins[name=automate].source.ref, the release tag claude-plugin-v<version>
 //  - .cursor-plugin/marketplace.json   plugins[name=automate].version  (NOT metadata.version, same convention as Claude marketplace)
 // CHANGELOG.md is handwritten and never rewritten here; this script only checks that its top `## X.Y.Z` entry matches the source version.
 //
@@ -17,6 +18,7 @@
 
 import {readFileSync, writeFileSync} from 'node:fs'
 import {join, resolve} from 'node:path'
+import {claudePluginTag} from './tag-claude-plugin.js'
 
 const SOURCE = 'package.json'
 
@@ -29,10 +31,11 @@ const SIMPLE_TARGETS = [
   'server.json'
 ]
 
-// Marketplace manifests carry the plugin version under plugins[name=automate].version.
+// Marketplace manifests carry the plugin version under plugins[name=automate].version; the Claude one also installs the
+// release tag of that version (scripts/tag-claude-plugin.js) from GitHub.
 // Note: metadata.version must not be touched (it is the marketplace catalog version, not plugin version).
 const MARKETPLACES = [
-  {path: '.claude-plugin/marketplace.json', pluginName: 'automate'},
+  {path: '.claude-plugin/marketplace.json', pluginName: 'automate', releaseTag: true},
   {path: '.cursor-plugin/marketplace.json', pluginName: 'automate'}
 ]
 
@@ -67,24 +70,42 @@ export function syncVersion(rootDir, {check = false} = {}) {
     }
   }
 
-  for (const {path, pluginName} of MARKETPLACES) {
+  for (const {path, pluginName, releaseTag} of MARKETPLACES) {
     const market = readJson(path)
     const entry = Array.isArray(market.plugins) && market.plugins.find((p) => p.name === pluginName)
     if (!entry) {
       errors.push(`${path} has no plugins[] entry named "${pluginName}"`)
       continue
     }
-    if (entry.version === version) {
-      continue
+
+    let changed = false
+    if (entry.version !== version) {
+      if (check) {
+        errors.push(`${path} plugins["${pluginName}"].version is ${JSON.stringify(entry.version)}, expected ${version}. ${FIX_HINT}.`)
+      }
+      else {
+        entry.version = version
+        changed = true
+      }
     }
 
-    if (check) {
-      errors.push(`${path} plugins["${pluginName}"].version is ${JSON.stringify(entry.version)}, expected ${version}. ${FIX_HINT}.`)
+    if (releaseTag) {
+      const tag = claudePluginTag(version)
+      if (entry.source?.source !== 'github' || typeof entry.source.repo !== 'string') {
+        errors.push(`${path} plugins["${pluginName}"].source must install the release tag: {"source": "github", "repo": "kobiton/automate", "ref": "${tag}"}`)
+      }
+      else if (entry.source.ref !== tag) {
+        if (check) {
+          errors.push(`${path} plugins["${pluginName}"].source.ref is ${JSON.stringify(entry.source.ref)}, expected ${tag}. ${FIX_HINT}.`)
+        }
+        else {
+          entry.source.ref = tag
+          changed = true
+        }
+      }
     }
-    else {
-      entry.version = version
-      writeJson(path, market)
-    }
+
+    if (changed) writeJson(path, market)
   }
 
   // CHANGELOG.md is handwritten; never rewritten. Its top `## X.Y.Z` entry must match the source.

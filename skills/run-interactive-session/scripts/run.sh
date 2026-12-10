@@ -1,7 +1,7 @@
 #!/bin/bash
-# Wrapper that resolves binary, portal URL, and credentials automatically.
-# Usage: kobiton [kobiton-cli args...]
-# Install: ln -sf <plugin-path>/skills/run-interactive-session/scripts/run.sh ~/.kobiton/bin/kobiton
+# Runs the installed kobiton CLI with the user's Kobiton credentials and the
+# AI tool name in its environment, and enforces --hide on `session create`.
+# Usage: bash <plugin-root>/skills/run-interactive-session/scripts/run.sh [kobiton-cli args...]
 
 set -euo pipefail
 
@@ -19,34 +19,21 @@ SCRIPT_DIR="$(cd "$(dirname "$SOURCE")" && pwd)"
 SKILL_DIR="$SCRIPT_DIR/.."
 PROJECT_ROOT="$SKILL_DIR/../.."
 
-# --- 1. Resolve CLI binary from the version cache ---
-# install-cli.sh (SessionStart hook / /automate:setup) downloads the build
-# pinned in $SKILL_DIR/CLI_VERSION into ~/.kobiton/cli/<version>/. This
-# wrapper only resolves; it never downloads, so it stays fast and offline-safe.
-CACHE_ROOT="$HOME/.kobiton/cli"
-BIN_NAME="kobiton"
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) BIN_NAME="kobiton.exe" ;; esac
-PIN=""
-[ -f "$SKILL_DIR/CLI_VERSION" ] && PIN="$(tr -d '[:space:]' < "$SKILL_DIR/CLI_VERSION")"
-BINARY=""
-if [ -n "$PIN" ] && [ -x "$CACHE_ROOT/$PIN/$BIN_NAME" ]; then
-  BINARY="$CACHE_ROOT/$PIN/$BIN_NAME"
-else
-  # Pinned build not cached (e.g. pruned upstream and install-cli.sh fell
-  # back, or the pin changed): use the newest cached build with a warning.
-  for d in "$CACHE_ROOT"/*/; do
-    c="${d}${BIN_NAME}"
-    [ -x "$c" ] || continue
-    if [ -z "$BINARY" ] || [ "$c" -nt "$BINARY" ]; then BINARY="$c"; fi
-  done
-  if [ -n "$BINARY" ]; then
-    echo "Warning: pinned CLI version ${PIN:-unknown} is not cached; using $(basename "$(dirname "$BINARY")") instead. Run /automate:doctor for details." >&2
-  fi
+# shellcheck source=cli-lib.sh
+. "$SCRIPT_DIR/cli-lib.sh"
+INSTALL_PAGE="$KOBITON_CLI_INSTALL_PAGE"
+
+# --- 1. Find the installed CLI (see cli-lib.sh for where it is looked up) ---
+# A kobiton on PATH that leads back here would exec this wrapper forever.
+if [ -n "${KOBITON_PLUGIN_WRAPPER:-}" ]; then
+  echo "Error: a kobiton on PATH runs this plugin's wrapper again instead of the kobiton CLI. Remove it, then install the CLI: $INSTALL_PAGE" >&2
+  exit 127
 fi
-if [ -z "$BINARY" ]; then
-  echo "Error: kobiton CLI is not installed (no cached build under ~/.kobiton/cli)." >&2
-  echo "Run /automate:setup, or re-open the session so the SessionStart hook installs it." >&2
-  exit 1
+export KOBITON_PLUGIN_WRAPPER=1
+BINARY="$(find_kobiton "$SCRIPT_DIR")"
+if [ -z "$BINARY" ] || [ ! -x "$BINARY" ]; then
+  echo "Error: the kobiton CLI is not installed (no kobiton on PATH or in ~/.local/bin). Install it: $INSTALL_PAGE" >&2
+  exit 127
 fi
 
 # --- 2. Load credentials from ~/.kobiton/.credentials (INI profile format) ---
@@ -100,11 +87,9 @@ fi
 if [ -z "${KOBITON_PORTAL:-}" ]; then
   MCP_FILE="$PROJECT_ROOT/.mcp.json"
   if [ -f "$MCP_FILE" ]; then
-    MCP_URL=$(MCP_FILE="$MCP_FILE" node -e "
-      const m=JSON.parse(require('fs').readFileSync(process.env.MCP_FILE,'utf8'));
-      const s=m.mcpServers?.kobiton;
-      console.log(s?.url || '');
-    " 2>/dev/null || true)
+    # The first "url" value in the file: the kobiton server's
+    MCP_URL="$(sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$MCP_FILE")"
+    MCP_URL="${MCP_URL%%$'\n'*}"
     if [ -n "$MCP_URL" ]; then
       export KOBITON_PORTAL="${MCP_URL%/mcp}"
     fi
@@ -125,10 +110,9 @@ fi
 # --- 5. KOB-52724: declare the AI workspace identity so kobiton-cli's
 #       resolve_ai_tool_name() includes it in the POST /v2/sessions body.
 #
-#       This wrapper lives at the stable path ~/.kobiton/bin/kobiton and
-#       can therefore be invoked by ANY AI workspace (Claude Code, Copilot
-#       CLI, Gemini CLI, Codex CLI, …), not just Claude Code. We MUST NOT
-#       hard-default to "Claude" or we mis-attribute every non-Claude
+#       Every host the plugin supports (Claude Code, Copilot CLI, Gemini
+#       CLI, Codex CLI, …) runs this wrapper, not just Claude Code. We MUST
+#       NOT hard-default to "Claude" or we mis-attribute every non-Claude
 #       caller's session.
 #
 #       Priority (mirrors kobiton-cli's resolve_ai_tool_name() in the k
@@ -155,9 +139,8 @@ fi
 #                ~/.copilot/installed-plugins → Copilot CLI
 #                ~/.gemini/extensions/...     → Gemini CLI
 #                ~/.codex/...                 → Codex CLI (path TBD)
-#            Each AI host installs the plugin under its own directory
-#            and re-points the `~/.kobiton/bin/kobiton` symlink, so
-#            $SCRIPT_DIR (symlink-resolved earlier in this script)
+#            Each AI host installs the plugin under its own directory,
+#            so $SCRIPT_DIR (symlink-resolved earlier in this script)
 #            reflects which install the caller went through. Rescues
 #            Gemini CLI today and is robust to future AI hosts that
 #            don't expose a clean subprocess env marker.
@@ -184,25 +167,40 @@ if [ -z "${KOBITON_AI_TOOL_NAME:-}" ]; then
 fi
 
 # --- 6. Enforce --hide on `session create` -----------------------------------
-# Without --hide the CLI prints the session bearer token to stdout, and that
-# lands in the agent transcript. The skill docs mandate the flag, but the
-# guarantee must not depend on the agent remembering it (or dropping it while
-# recovering from an error), nor on which build step 1 resolved: --hide needs
-# build 2608.191335.0+, and the fallback path above can hand back an older
-# cached build. So: add --hide when absent, and refuse outright when the
-# resolved build does not know the flag - failing closed beats leaking.
-IS_CREATE=""
-prev=""
+# Without --hide the CLI prints the session bearer token, which would land in
+# the agent transcript, so the wrapper adds the flag instead of trusting the
+# agent to, and refuses when the installed CLI does not know it.
+# Global flags may sit before or after the command (`session -u <udid> create`).
+# The values of the CLI's global flags are skipped; the command is the first word
+# that names one of the CLI's commands, and `create` anywhere after `session`
+# counts.
+POSITIONAL=()
+skip=""
 for a in "$@"; do
-  if [ "$prev" = "session" ] && [ "$a" = "create" ]; then IS_CREATE=1; break; fi
-  case "$a" in -*) ;; *) prev="$a" ;; esac
+  if [ -n "$skip" ]; then skip=""; continue; fi
+  case "$a" in
+    -a|-u|-p|-s|-l|--session-token|--udid|--portal|--session-id|--log-level) skip=1 ;;
+    -*) ;;
+    *) POSITIONAL+=("$a") ;;
+  esac
+done
+IS_CREATE=""
+COMMAND=""
+for a in ${POSITIONAL[@]+"${POSITIONAL[@]}"}; do
+  if [ -z "$COMMAND" ]; then
+    case "$a" in
+      app|file|device|organization|org|reservation|session|test|webdriver|wd|long-help) COMMAND="$a" ;;
+    esac
+  elif [ "$COMMAND" = "session" ] && [ "$a" = "create" ]; then
+    IS_CREATE=1
+  fi
 done
 if [ -n "$IS_CREATE" ]; then
   HAS_HIDE=""
   for a in "$@"; do [ "$a" = "--hide" ] && HAS_HIDE=1; done
   if ! "$BINARY" session create --help 2>/dev/null | grep -q -- '--hide'; then
-    echo "Error: refusing to run 'session create' - the resolved CLI build ($(basename "$(dirname "$BINARY")")) does not support --hide, so it would print the session bearer token." >&2
-    echo "Run /automate:setup (or re-open the session so the SessionStart hook downloads the pinned build), then retry." >&2
+    echo "Error: refusing to run 'session create' - the installed kobiton CLI ($BINARY) does not support --hide, so it would print the session bearer token." >&2
+    echo "Update it ($INSTALL_PAGE), then retry." >&2
     exit 1
   fi
   [ -z "$HAS_HIDE" ] && set -- "$@" --hide

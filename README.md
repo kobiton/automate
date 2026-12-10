@@ -111,7 +111,7 @@ Inside Codex:
 2. Select the **kobiton** marketplace, then install the **automate** plugin
 3. The system browser should open for Kobiton OAuth login. After sign-in, tokens are cached in the OS keychain (macOS Keychain / Linux Secret Service / Windows Credential Manager) with automatic refresh.
 4. Run `/mcp` to confirm `kobiton` is **Connected**.
-5. Run the setup skill once to write `~/.kobiton/.credentials`: type `$automate:setup`, pick **automate:setup** from `/skills`, or ask *"Set up my Kobiton credentials"*. Codex has no plugin slash commands, so setup and doctor ship as the skills `automate:setup` and `automate:doctor`. Setup writes under `~/.kobiton/` and calls the Kobiton API, so approve those steps when Codex asks to run them outside its sandbox. Then run `$automate:doctor` to check the install.
+5. Run the setup skill once to save your credentials: type `$automate:setup`, pick **automate:setup** from `/skills`, or ask *"Set up my Kobiton credentials"*. Codex has no plugin slash commands, so setup and doctor ship as the skills `automate:setup` and `automate:doctor`. Setup writes under `~/.kobiton/` and calls the Kobiton API, so approve those steps when Codex asks to run them outside its sandbox. Then run `$automate:doctor` to check the install.
 
 <details>
 <summary><strong>Fallback: manual <code>config.toml</code> setup</strong></summary>
@@ -123,11 +123,7 @@ If you prefer not to use the marketplace, register the MCP server directly in `~
 url = "https://api.kobiton.com/mcp"
 ```
 
-Then copy `AGENTS.md` into your workspace so Codex picks up the tool list and skill reference:
-
-```bash
-curl -sLO https://raw.githubusercontent.com/kobiton/automate/main/AGENTS.md
-```
+Then save [`AGENTS.md`](https://github.com/kobiton/automate/blob/main/AGENTS.md) from this repo as `AGENTS.md` in your workspace root so Codex picks up the tool list and skill reference.
 
 Launch `codex` and run `/mcp` to confirm. The OAuth flow still applies on the first tool call.
 </details>
@@ -153,7 +149,7 @@ Then exit and relaunch `agent`. Cursor CLI currently loads plugin skills only at
 
 Run `/mcp list`, select **Kobiton**, and choose **Login** to complete Kobiton OAuth in the browser.
 
-Run `/setup` once to install the `~/.kobiton/bin/kobiton` CLI wrapper used by the `run-interactive-session` skill. Cursor registers plugin commands without a namespace prefix, so the plugin's setup and doctor commands appear as `/setup` and `/doctor` — pick the one with the Kobiton description to tell them apart from Cursor's built-ins.
+Run `/setup` once to save your credentials (see [Getting Started](#getting-started)). Cursor registers plugin commands without a namespace prefix, so the plugin's setup and doctor commands appear as `/setup` and `/doctor` — pick the one with the Kobiton description to tell them apart from Cursor's built-ins.
 
 If you also use the Cursor IDE, install the plugin only once. Installs are shared between the CLI and the IDE (see the note in the next section).
 
@@ -171,15 +167,9 @@ To authenticate with the Kobiton MCP server: open **Tool & MCPs**, search for **
 <details>
 <summary><strong>Alternative: project-only MCP config (MCP server only, no skills or commands)</strong></summary>
 
-For a lightweight per-project setup that registers just the `kobiton` MCP server, drop `.cursor/mcp.json` from this repo into your project's `.cursor/` directory:
+For a lightweight per-project setup that registers just the `kobiton` MCP server, save [`.cursor/mcp.json`](https://github.com/kobiton/automate/blob/main/.cursor/mcp.json) from this repo as `.cursor/mcp.json` in your project.
 
-```bash
-cd my-project
-mkdir -p .cursor
-curl -sLO --output-dir .cursor https://raw.githubusercontent.com/kobiton/automate/main/.cursor/mcp.json
-```
-
-Works for both the Cursor IDE and the `agent` CLI. You won't get the bundled skills, the setup and doctor commands, or the CLI wrapper.
+Works for both the Cursor IDE and the `agent` CLI. You won't get the bundled skills or the setup and doctor commands.
 </details>
 
 ### Other MCP Clients
@@ -224,7 +214,7 @@ Every Claude surface that supports MCP can call the Kobiton [tools](#tools). The
 | **Claude Cowork** (macOS / Windows) |           ✅ Yes            |        ⚠️ Manual upload ²        | Add `https://api.kobiton.com/mcp` as a connector under **Connectors** |
 | **claude.ai web · Claude Desktop · Claude mobile** |           ✅ Yes            |        ⚠️ Manual upload ²        | Add `https://api.kobiton.com/mcp` as a Custom Connector at [claude.ai](https://claude.ai); for mobile, configure it on the web first and it syncs to the app |
 
-¹ `run-interactive-session` also requires the downloaded `kobiton` CLI binary (macOS on Apple Silicon, Linux x64, or Windows x64 under Git Bash; Intel Macs unsupported) - see the [platform support note](#skills).
+¹ `run-interactive-session` also requires the `kobiton` CLI, installed on your machine from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli) - see the [platform support note](#skills).
 ² This plugin is not listed in the [Claude directory](https://support.claude.com/en/articles/14328846-browse-skills-connectors-and-plugins-in-one-directory) yet, so these surfaces can't install it as a plugin. As a workaround, zip a skill folder from this repo (e.g. `skills/run-automation-suite/`) and upload it as a [custom skill](https://support.claude.com/en/articles/12512198-how-to-create-custom-skills).
 
 ## Login
@@ -261,7 +251,7 @@ After login, verify the plugin loaded by asking your assistant: *"List my Kobito
 
 For CI/CD pipelines or headless environments that cannot open a browser, use API key auth instead:
 
-1. Copy `.mcp.apikey-example.json` to `.mcp.json`
+1. Replace the `.mcp.json` of the installed plugin with the contents of [`.mcp.apikey-example.json`](https://github.com/kobiton/automate/blob/main/.mcp.apikey-example.json). In a fork, edit the root `.mcp.json` instead; `pnpm run build:claude` copies it into the plugin folder.
 2. Generate an API key at **Kobiton Portal > Settings > API Keys**
 3. Set the environment variable:
 
@@ -274,16 +264,11 @@ For CI/CD pipelines or headless environments that cannot open a browser, use API
 
 > **Note:** OAuth and API key auth cannot coexist in a single `.mcp.json` (the API key config sets an `Authorization` header that OAuth must not have). To switch, replace `.mcp.json` with the appropriate format from `.mcp.apikey-example.json`.
 >
-> **`/automate:setup` works under both OAuth and API key auth.** Either way it writes the dedicated `kobiton-mcp-<host>` key to `~/.kobiton/.credentials`, not the key in your `KOBITON_AUTH` header. Per the [skill compatibility matrix](CLAUDE.md#skill-compatibility-matrix), three skills read that file directly and have no MCP fallback: `run-interactive-session`, `drive-automation-session`, and `monitor-test-run`. Run setup once before using them. The MCP tools, `run-automation-suite` (your script carries its own credentials), and `create-test-run` (pure MCP) don't need the file.
+> **`/automate:setup` works under both OAuth and API key auth.** Either way it writes the dedicated `kobiton-mcp-<host>` key to `~/.kobiton/.credentials`, not the key in your `KOBITON_AUTH` header. Per the [skill compatibility matrix](CLAUDE.md#skill-compatibility-matrix), three skills need it and have no MCP fallback: `run-interactive-session`, `drive-automation-session`, and `monitor-test-run`. Run setup once before using them. The MCP tools, `run-automation-suite` (your script carries its own credentials), and `create-test-run` (pure MCP) don't need it.
 >
 > **Gemini CLI:** API key auth requires editing `gemini-extension.json` instead of `.mcp.json`. Add a `headers` block under `mcpServers.kobiton` with `"Authorization": "${KOBITON_AUTH}"`.
 >
-> **Cursor (CLI and IDE):** API key auth requires editing `.cursor/mcp.json` instead of `.mcp.json` - that is the file the plugin manifest points `mcpServers` at. Cursor expands `${env:NAME}`, not the bare `${NAME}` other clients use, so start from `.cursor/mcp.apikey-example.json` rather than another client's config:
->
-> ```bash
-> mkdir -p .cursor
-> curl -sL -o .cursor/mcp.json https://raw.githubusercontent.com/kobiton/automate/main/.cursor/mcp.apikey-example.json
-> ```
+> **Cursor (CLI and IDE):** API key auth requires editing `.cursor/mcp.json` instead of `.mcp.json` - that is the file the plugin manifest points `mcpServers` at. Cursor expands `${env:NAME}`, not the bare `${NAME}` other clients use, so start from [`.cursor/mcp.apikey-example.json`](https://github.com/kobiton/automate/blob/main/.cursor/mcp.apikey-example.json) rather than another client's config: save it as `.cursor/mcp.json` in your project.
 >
 > A project-level `.cursor/mcp.json` survives plugin updates; the plugin's own copy lives in the version-pinned plugin cache and is replaced on reinstall.
 >
@@ -315,24 +300,20 @@ To verify everything is wired correctly, run the diagnostic:
 /automate:doctor
 ```
 
-`/automate:doctor` is read-only. It checks the CLI installation (wrapper + target), the credentials file, the active profile, required fields, and CLI version drift (the plugin's pinned version vs the installed binary vs the newest published build), and prints actionable remediation hints for any failures.
+`/automate:doctor` runs five offline, read-only checks: the kobiton CLI (installed), the credentials file, the active profile, required fields, and the virtualUSB client (skipped when it isn't installed). It prints the installed builds, a remediation hint under each failure, and a closing `Summary: <n>/5 checks passed.` line (with the number skipped, when a check was skipped).
 
 > **On Cursor (CLI and IDE)** the plugin's commands carry no `automate:` prefix. Run `/setup` and `/doctor` instead, picking the entry with the Kobiton description next to it to tell it apart from Cursor's built-in command of the same name.
 >
 > **On Codex CLI** there are no plugin slash commands: setup and doctor are the skills `automate:setup` and `automate:doctor`. Run them with `$automate:setup` / `$automate:doctor`, from `/skills`, or by asking in plain language.
 
-**CLI install behavior across CLIs:** The `run-interactive-session` skill depends on a `~/.kobiton/bin/kobiton` wrapper (a symlink on macOS/Linux, an exec shim on Windows). The same install script also downloads the plugin's pinned CLI build into `~/.kobiton/cli/` the first time it runs (sha256-verified; cache hits skip the network entirely).
+**The kobiton CLI and the virtualUSB client:** two skills run a program you install yourself.
 
-- **Claude Code, Codex CLI**: run automatically by a bundled SessionStart hook on every session start. On Codex CLI, the first session prompts you to trust the hook once via `/hooks`; subsequent sessions run it silently. Running `/automate:setup` (the `automate:setup` skill on Codex) also re-runs the installer on demand. The hook installs the CLI only and writes no credentials, so run setup once on these hosts too.
-- **GitHub Copilot CLI, Gemini CLI, Cursor CLI**: no SessionStart hook runs, so run the setup command once after install: `/automate:setup` on Copilot and Gemini, `/setup` (the one with the Kobiton description) on Cursor (Copilot reads Claude-format Markdown commands; Gemini reads bundled TOML at `commands/automate/setup.toml`). Re-run it if the wrapper goes missing.
+- `run-interactive-session` runs the kobiton CLI, and `upload-app` uses it when it is installed: install it from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli).
+- `debug-device-over-vusb` runs the virtualUSB client: install it from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb).
 
-Manual fallback - if the SessionStart hook was denied on Codex, or you need to install without an active session:
+The skills find each program on your `PATH` or where its installer puts it. Each program tells you, at most once a day, when a newer build is published; set `KOBITON_UPDATE_CHECK=0` to turn that off.
 
-```bash
-bash "$(find ~/.codex -name install-cli.sh -path '*automate*' 2>/dev/null | head -1)"
-```
-
-The script is idempotent - safe to re-run.
+Setup and doctor also remove `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/vusb` where they are links to the plugin's wrappers, and offer to delete the kobiton CLI and virtualUSB builds downloaded into `~/.kobiton/cli/` and `~/.kobiton/vusb/`.
 
 ### Your First Session
 
@@ -383,7 +364,9 @@ Before your first session, you need:
 - **A supported host CLI** — Claude Code, GitHub Copilot CLI, Gemini CLI, Codex CLI, or Cursor (see [Installation](#installation)).
 - **Credentials configured** — run `/automate:setup` once after install.
 - **Your app build** (`.apk` / `.ipa`), if you're testing your own app rather than a system app or website.
-- **Platform note:** the `run-interactive-session` skill's CLI runs on **macOS (Apple Silicon), Linux (x64), and Windows (x64 under Git Bash)**. The binary is downloaded on install — a version pinned by the plugin release, sha256-verified, cached under `~/.kobiton/cli/` — so the first install needs network access once. Intel Macs are not supported (no macos-x64 build is published); there, use `run-automation-suite` or `drive-automation-session` instead — no dead end.
+- **The kobiton CLI**, for `run-interactive-session` — install it from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli).
+- **The virtualUSB client**, for `debug-device-over-vusb` — install it from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb).
+- **Platform note:** the `run-interactive-session` skill runs on **macOS, Linux, and Windows (under Git Bash)** wherever the kobiton CLI has a build. Where it has none, use `run-automation-suite` or `drive-automation-session` instead — no dead end.
 
 **One worked example, end to end** — paste these to your assistant one at a time:
 
@@ -472,7 +455,7 @@ Every step above uses only what this plugin ships: the `upload-app` skill (the k
 
 | Tool | Description |
 |------|-------------|
-| `getCredential` | Return a single-use setup token (never the API key) that the local setup script redeems to write `~/.kobiton/.credentials` — backs `/automate:setup` |
+| `getCredential` | Return a single-use setup token (never the API key) that the local setup script redeems to save your credentials — backs `/automate:setup` |
 | `listTeams` | List the teams the calling user belongs to (for team-scoped test-management calls) |
 | `getOrgSettings` | Return your organization's feature flags and preferences (e.g. live remediation) — read up front by `create-test-run` and `monitor-test-run` |
 
@@ -485,17 +468,17 @@ Every step above uses only what this plugin ships: the `upload-app` skill (the k
 | **drive-automation-session** | Drives an already-reserved device from a natural-language intent via a direct Appium HTTP session (observe-decide-act loop). Returns a session id consumable by `saveTestCase`. Complements `run-interactive-session` — it uses the automation session type rather than the CLI. |
 | **create-test-run** | Creates a test run from a test case or suite — fills sensible defaults from the `createTestRun` schema when details are omitted, confirms a summary, then offers to monitor it and hands off to `monitor-test-run`. |
 | **monitor-test-run** | Watches a running test run and narrates it: reads the live-remediation flag up front, surfaces the live-remediation URL the moment an execution is blocked (optionally auto-opening the window), and post-mortems so a `BLOCKER_ENCOUNTERED` execution is never reported as passed. Quiet between real state changes. |
-| **debug-device-over-vusb** | Debugs your app on a real Kobiton device attached to your own machine over virtualUSB: finds vUSB-ready private devices (`listDevices` with `virtualUsb: true`), connects the device so it appears in `adb` / Xcode locally, runs the install-reproduce-capture-logs loop from plain language, and always disconnects. Installs the pinned virtualUSB client on first use (macOS: cached; Windows: verified installer handed to you). |
+| **debug-device-over-vusb** | Debugs your app on a real Kobiton device attached to your own machine over virtualUSB: finds vUSB-ready private devices (`listDevices` with `virtualUsb: true`), connects the device so it appears in `adb` / Xcode locally, runs the install-reproduce-capture-logs loop from plain language, and always disconnects. Runs the virtualUSB client you install from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb). |
 | **upload-app** | Uploads a local app build to the Kobiton app repository and waits until it is parsed: with the kobiton CLI when it is installed, otherwise with the MCP upload tools. The other skills use it whenever they upload a build. |
 
-> **Platform support note:** all MCP tools and the `run-automation-suite` skill work on every platform the host CLI supports. The `run-interactive-session` skill downloads its CLI binary on install (a version pinned by the plugin release, sha256-verified, cached under `~/.kobiton/cli/`) and runs on **macOS (Apple Silicon), Linux (x64), and Windows (x64 under Git Bash)**. Intel Macs are not supported — no macos-x64 build is published; there, use `run-automation-suite` or the MCP tools directly. The `debug-device-over-vusb` skill downloads the virtualUSB client on its first use only (macOS: any architecture, cached under `~/.kobiton/vusb/`; Windows: a verified `.msi` you install once with administrator rights), and is not supported on Linux hosts. For the full per-skill picture — which skills need a persistent local filesystem, which need the `~/.kobiton/.credentials` file that `/automate:setup` writes, and which run on an MCP connection alone — see the Skill compatibility matrix in [`CLAUDE.md`](CLAUDE.md#skill-compatibility-matrix).
+> **Platform support note:** all MCP tools and the `run-automation-suite` skill work on every platform the host CLI supports. The `run-interactive-session` skill runs the kobiton CLI you install from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli), on **macOS, Linux, and Windows (under Git Bash)** wherever the CLI has a build; where it has none, use `run-automation-suite` or the MCP tools directly. The `debug-device-over-vusb` skill runs the virtualUSB client you install from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb), on **macOS (any architecture), Linux, and Windows (x64 under Git Bash**, where you install the client once with administrator rights); iOS devices are list-only on Windows hosts. For the full per-skill picture — which skills need a persistent local filesystem, which need the `~/.kobiton/.credentials` file that `/automate:setup` writes, and which run on an MCP connection alone — see the Skill compatibility matrix in [`CLAUDE.md`](CLAUDE.md#skill-compatibility-matrix).
 
 ## Commands
 
 | Command | Description |
 |---------|-------------|
-| `/automate:setup` | Write your Kobiton credentials to `~/.kobiton/.credentials` without passing the API key through the assistant |
-| `/automate:doctor` | Read-only diagnostic for CLI installation, credentials file, active profile, required fields, CLI version drift, and the virtualUSB client pin |
+| `/automate:setup` | Save your Kobiton credentials without passing the API key through the assistant |
+| `/automate:doctor` | Offline diagnostic for the kobiton CLI, credentials file, active profile, required fields, and the virtualUSB client, with the build of each installed program |
 
 On Cursor (CLI and IDE) these register without the `automate:` prefix — as `/setup` and `/doctor`, distinguishable from Cursor's built-ins by the Kobiton description. On Codex CLI they ship as the skills `automate:setup` and `automate:doctor` (run `$automate:setup`, or pick it from `/skills`).
 
@@ -589,16 +572,18 @@ With the MCP tools, `upload_url` is valid for 15 minutes and the upload must sta
 The `upload-app` skill uses `kobiton app upload` when the kobiton CLI is installed and the MCP tools otherwise.
 </details>
 
+<details>
+<summary><strong>"the kobiton CLI is not installed" (interactive testing fails)</strong></summary>
+
+The `run-interactive-session` skill runs the kobiton CLI installed on your machine. Install it from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli), open a new terminal, and try again. `/automate:doctor` shows the build it found. The same applies to the virtualUSB client and [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb) for `debug-device-over-vusb`.
+</details>
+
 ### Claude Code
 
 <details>
 <summary><strong>Plugin features not working or behaving unexpectedly</strong></summary>
 
-Some older versions of Claude Code don't support the plugin features this plugin relies on. Make sure you're on the latest version:
-
-```bash
-npm install -g @anthropic-ai/claude-code@latest
-```
+Some older versions of Claude Code don't support the plugin features this plugin relies on. Make sure you're on the latest version: run `claude update`, or update it as the [Claude Code setup guide](https://docs.anthropic.com/en/docs/claude-code/setup) describes for your install method.
 
 Then restart Claude Code and try again.
 </details>
@@ -634,14 +619,8 @@ If it still isn't found, check your internet connection and ensure you're runnin
 
 Claude Code is not installed or not in your PATH.
 
-- **Install:** follow the [official install guide](https://docs.anthropic.com/en/docs/claude-code/overview)
-- **PATH issue:** if you installed via npm, make sure your npm global bin directory is in your PATH:
-
-  ```bash
-  npm install -g @anthropic-ai/claude-code
-  ```
-
-  Then open a new terminal window and try `claude` again.
+- **Install:** follow the [official install guide](https://docs.anthropic.com/en/docs/claude-code/setup)
+- **PATH issue:** make sure the folder your install method put `claude` in is on your PATH (the [setup guide](https://docs.anthropic.com/en/docs/claude-code/setup) covers each method), then open a new terminal window and try `claude` again.
 </details>
 
 <details>
@@ -760,7 +739,7 @@ If nothing happens, try `/mcp auth kobiton` to trigger it explicitly. Check that
 Verify each step:
 
 1. **Plugin installed** — open `/plugins` inside Codex and confirm `automate` is listed under the `kobiton` marketplace as **Installed**. If missing, run `codex plugin marketplace add kobiton/automate` and reinstall from the plugin browser.
-2. **Codex version recent enough** — update with `npm install -g @openai/codex@latest`.
+2. **Codex version recent enough** — update it as the [Codex CLI README](https://github.com/openai/codex) describes for your install method.
 
 After fixing, exit Codex and relaunch; the server should show in `/mcp` (or `/mcp verbose`).
 </details>
@@ -806,12 +785,6 @@ Cursor CLI caches plugin state per session, and older builds didn't load plugin-
 - **Known CLI regressions** — a few CLI builds listed MCP tools but never executed the calls. Run `agent update` to get the latest build, then relaunch `agent`.
 </details>
 
-<details>
-<summary><strong><code>~/.kobiton/bin/kobiton</code> CLI wrapper missing (interactive testing fails)</strong></summary>
-
-Cursor CLI does not run the plugin's SessionStart hook, so the CLI wrapper isn't created automatically like on Claude Code or Codex. Run `/setup` (the plugin's command with the Kobiton description, not Cursor's built-in) once after install; re-run it if the wrapper goes missing.
-</details>
-
 ### Still Stuck?
 
 For additional help, open an issue at [github.com/kobiton/automate/issues](https://github.com/kobiton/automate/issues/new?template=bug_report.yml) or ask in [#general-discussion](https://discord.com/channels/1486036652685267055/1488189710248710327) on Discord. Feel free to share [feature requests](https://github.com/kobiton/automate/issues/new?template=feature_request.md). We welcome product feedback and will consider it as we continue to improve the platform.
@@ -848,10 +821,13 @@ pnpm run validate
 # Run tests
 pnpm test
 
-# Refresh .codex/ after editing skills/, assets/, hooks/, commands/*.md or a bundled script
+# Refresh .codex/ after editing skills/, assets/, commands/*.md or a bundled script
 pnpm run build:codex
 
-# Build combined tool definitions into dist/, refresh the .codex/ mirror and sync manifest versions
+# Build dist/claude-plugin/, the folder a Claude plugin release tag holds
+pnpm run build:claude
+
+# Build combined tool definitions and the Claude plugin folder into dist/, refresh .codex/, and sync manifest versions
 pnpm run build
 ```
 

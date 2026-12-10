@@ -51,6 +51,25 @@ describe('render-capabilities', () => {
     expect(result['browserName']).toBeUndefined()
   })
 
+  it('renders values as given, in the same key order as before', () => {
+    const result = run([
+      '--platformName', 'Android',
+      '--udid', 'U1',
+      '--deviceName', 'Pixel "6" <Pro>',
+      '--platformVersion', '15',
+      '--app', 'https://example.com/app.apk?a=1&b=2',
+      '--aiToolName', 'Claude'
+    ])
+
+    expect(result['appium:deviceName']).toBe('Pixel "6" <Pro>')
+    expect(result['appium:app']).toBe('https://example.com/app.apk?a=1&b=2')
+    expect(Object.keys(result)).toEqual([
+      'kobiton:sessionName', 'kobiton:sessionDescription', 'kobiton:aiToolName', 'kobiton:deviceOrientation',
+      'kobiton:captureScreenshots', 'appium:noReset', 'appium:fullReset', 'appium:app', 'appium:udid',
+      'appium:deviceName', 'platformName', 'platformVersion'
+    ])
+  })
+
   it('renders web testing capabilities', () => {
     const result = run([
       '--platformName', 'iOS',

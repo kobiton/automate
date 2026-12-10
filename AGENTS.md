@@ -1,6 +1,6 @@
 # Kobiton Automate - Agent Guide
 
-Cross-tool agent instructions for the Kobiton mobile testing platform's MCP plugin. This file is the host-agnostic equivalent of `skills/run-automation-suite/SKILL.md`. It's read by Gemini CLI (via `contextFileName`), GitHub Copilot CLI, and Cursor CLI. Codex CLI reads the mirrored `.codex/skills/*/SKILL.md` instead; Claude Code reads `skills/*/SKILL.md` directly.
+Cross-tool agent instructions for the Kobiton mobile testing platform's MCP plugin. This file is the host-agnostic equivalent of `skills/run-automation-suite/SKILL.md`. It's read by Gemini CLI (via `contextFileName`), GitHub Copilot CLI, and Cursor CLI. Codex CLI reads the mirrored `.codex/skills/*/SKILL.md` instead; Claude Code reads the skills in the plugin folder it installs from a release tag.
 
 ## What this plugin does
 
@@ -74,7 +74,7 @@ Users say the same thing many ways; route by what the phrase means, not the keyw
 - **Session end state matters**: ending an automation session cleanly (`DELETE /wd/hub/session/{id}`) records it `COMPLETE`, which `saveTestCase` expects; `terminateSession` marks it `TERMINATED` (abnormal exit). Prefer the clean path when a test case might be saved later.
 - **Live remediation depends on the org flag**: with live remediation ON, a blocked revisit execution **pauses** (`BLOCKED_WAITING`) so a human can take over the device in the portal and fix the step live — the execution then resumes within the **same** run. With the flag OFF, the blocker fails the execution and a resolution submitted in the portal applies on the **next** rerun (details in `skills/monitor-test-run/SKILL.md`).
 
-Prerequisites: Kobiton account, credentials via the setup command, supported host. The `run-interactive-session` skill's CLI is downloaded on install (a pinned, sha256-verified build cached under `~/.kobiton/cli/`) and runs on macOS (Apple Silicon), Linux (x64), and Windows (x64 under Git Bash) — on Intel Macs and other unsupported architectures route the user to `run-automation-suite` or `drive-automation-session` instead of dead-ending. See the Skill compatibility matrix under Known limitations for the full per-skill picture. A worked end-to-end example lives in README's Getting Started section.
+Prerequisites: Kobiton account, credentials via the setup command, supported host. The `run-interactive-session` skill runs the kobiton CLI the user installs from https://docs.kobiton.com/kobiton-cli/set-up-cli, on macOS, Linux, and Windows (under Git Bash) wherever the CLI has a build — where it has none, route the user to `run-automation-suite` or `drive-automation-session` instead of dead-ending. The `debug-device-over-vusb` skill runs the virtualUSB client the user installs from https://docs.kobiton.com/debugging/set-up-virtualusb. See the Skill compatibility matrix under Known limitations for the full per-skill picture. A worked end-to-end example lives in README's Getting Started section.
 
 ## When the user asks to run tests on Kobiton
 
@@ -92,9 +92,11 @@ Detailed step-by-step instructions live in `skills/run-automation-suite/SKILL.md
 
 For exploratory testing or repro work (not running a pre-written script):
 
+Run every CLI command through the plugin's wrapper, `bash <plugin-root>/skills/run-interactive-session/scripts/run.sh <args>`, where `<plugin-root>` is the folder the plugin is installed in; `kobiton <args>` below is shorthand for that command. Never call a `kobiton` on `PATH` directly. The wrapper runs the first `kobiton` on `PATH` (else `~/.local/bin/kobiton`), passes the credentials from `~/.kobiton/.credentials` and the AI tool name, and adds `--hide` to `session create`. No CLI → exit 127 naming the install page (https://docs.kobiton.com/kobiton-cli/set-up-cli): ask the user to install it. A line saying a newer kobiton CLI build is available (at most once a day) → the command still ran: relay it once. A CLI too old for `--hide` → the wrapper refuses `session create`: ask the user to update it; never retry without the flag.
+
 1. **Pick a device**: same `listDevices` flow as above; the user is interactively in the loop.
-2. **Create or resume a session**: `reserveDevice` then start an interactive session with `kobiton -u <udid> session create --hide` - `--hide` keeps the session bearer token out of stdout and the transcript (the CLI still saves it to `~/.kobiton/.session`); output is `Session <id> created for device <udid>.`. Resume an existing one by session ID if the user has one; `kobiton session list [--state START]` shows recent sessions (`No sessions found.` when none match).
-3. **Interact**: relay WebDriver commands through the plugin with `kobiton wd post <path> '<json>'` / `kobiton wd get <path>` — the operations (`<path>` + body), selector rules and response shapes are in the WebDriver reference shared with `drive-automation-session`, `skills/drive-automation-session/references/webdriver.md`. Capture artifacts on demand with the same names as that skill (`screenshot-<ts>.png`, `source-<ts>.full.xml`, `source-<ts>.xml`). For page source, save `wd get source` to `source-<ts>.full.xml`, write the lean view with `node skills/drive-automation-session/scripts/ui-tree.js <that file> > source-<ts>.xml`, and read the lean file (the reference's Observe section says when to open the full one). Beyond WebDriver: `device forward <local> <remote> [--mode mux|demux]` (addresses `tcp:<port>`; transient network failures are retried for up to 5 minutes, so a forward that looks stuck for a few minutes is retrying), and `test run --app <APP> --runner <TEST_RUNNER> <uiautomator|xcuitest>` for native instrumentation bundles - unrelated to the `createTestRun` tool, which replays a recorded test case.
+2. **Create or resume a session**: `reserveDevice` then start an interactive session with `kobiton -u <udid> session create --hide` - `--hide` keeps the session bearer token out of stdout and the transcript (the CLI saves it for later commands); output is `Session <id> created for device <udid>.`. Resume an existing one by session ID if the user has one; `kobiton session list [--state START]` shows recent sessions (`No sessions found.` when none match).
+3. **Interact**: relay WebDriver commands through the plugin with `kobiton wd post <path> '<json>'` / `kobiton wd get <path>` — the operations (`<path>` + body), selector rules and response shapes are in the WebDriver reference shared with `drive-automation-session`, `skills/drive-automation-session/references/webdriver.md`. Capture artifacts on demand with the same names as that skill (`screenshot-<ts>.png`, `source-<ts>.full.xml`, `source-<ts>.xml`). For page source, save `wd get source` to `source-<ts>.full.xml`, write the lean view with `node <plugin-root>/skills/drive-automation-session/scripts/ui-tree.js <that file> > source-<ts>.xml`, and read the lean file (the reference's Observe section says when to open the full one). Beyond WebDriver: `device forward <local> <remote> [--mode mux|demux]` (addresses `tcp:<port>`; transient network failures are retried for up to 5 minutes, so a forward that looks stuck for a few minutes is retrying), and `test run --app <APP> --runner <TEST_RUNNER> <uiautomator|xcuitest>` for native instrumentation bundles - unrelated to the `createTestRun` tool, which replays a recorded test case.
 4. **End the session**: `terminateSession` when the user is done.
 
 Detailed step-by-step instructions live in `skills/run-interactive-session/SKILL.md`. WebDriver response shapes are in `skills/drive-automation-session/references/webdriver.md`; the CLI's other commands are documented at `skills/run-interactive-session/references/response-shapes.md`.
@@ -107,7 +109,7 @@ Note for `adb-shell` work: on public cloud and trial devices the shell is **rest
 
 1. **Ask before picking the device and the live view** (the skill blocks here): which device + which observation mode (foreground live view vs background run). For the device, the same `listDevices` / `reserveDevice` flow as the other skills applies.
 2. **Render capabilities** via `skills/run-automation-suite/scripts/render-capabilities.js` with `--newCommandTimeout 1800` (30 min — survives human-in-the-loop pauses) and `--scriptlessCapture` (so the resulting session is consumable by `saveTestCase`).
-3. **Create the automation Appium session** via the Node-only `skills/drive-automation-session/scripts/appium.js` (no package deps — uses `node:https` directly). The script reads `~/.kobiton/.credentials` (written by `/automate:setup`) directly on each invocation — credentials never pass through argv, env, or the host transcript. Returns the session ID.
+3. **Create the automation Appium session** via the Node-only `skills/drive-automation-session/scripts/appium.js` (no package deps — uses `node:https` directly). It signs in with the credentials `/automate:setup` saved and returns the session ID.
 4. **If the user chose foreground**, open the device-only live view URL via `skills/run-automation-suite/scripts/chromeless-launcher.sh` (Chrome `--app` window sized per device class), with the default-browser fallback table for Safari / Firefox / system default browser.
 5. **Per-turn loop** — three branches per turn:
    - `screen`: capture `source-<ts>.xml` (the lean view: only targetable elements with their bounds — stripped webview DOM, filtered native tree), `source-<ts>.full.xml` (raw `/source`) AND `screenshot-<ts>.png` by default (`<ts>` = the call's epoch seconds, the next free second when two calls share one); `--full` writes the unfiltered tree to `source-<ts>.xml`. Stdout names the files and carries a screen-state hash for stuck detection. Read the lean view; open the full source only for a positional XPath, an element missing from the lean view, or `no such element` twice in a row (`skills/drive-automation-session/references/webdriver.md`, Observe).
@@ -134,18 +136,19 @@ Mirrors the `monitor-test-run` skill. Read `getOrgSettings` once for `live_remed
 
 ## When the user asks to debug their app on a real device over virtualUSB
 
-Mirrors the `debug-device-over-vusb` skill: the device is attached to the user's own machine over USB-over-IP so it appears in local `adb` / Xcode, and the user's normal install / reproduce / read-the-logs loop runs from plain language. macOS and Windows hosts only (Linux is redirected); iOS devices are list-only on Windows; iOS 17.0–17.3 is unsupported.
+Mirrors the `debug-device-over-vusb` skill: the device is attached to the user's own machine over USB-over-IP so it appears in local `adb` / Xcode, and the user's normal install / reproduce / read-the-logs loop runs from plain language. macOS, Windows and Linux hosts (any other host is redirected); iOS devices are list-only on Windows; iOS 17.0–17.3 is unsupported.
 
-1. **Preflight**: `bash <plugin-root>/skills/debug-device-over-vusb/scripts/vusb-preflight.sh` once. Read the `key=value` stdout; the last line is `outcome=`. `no action needed` / `installed` / `updated` → continue (relay a "Continuing with the installed client" drift warning once). `handed off to human` (Windows install steps, a daemon from another virtualUSB install, a pruned pin, offline) or `redirected (limitation)` → print its stderr verbatim and stop; exit 1 (checksum mismatch / unverifiable download / signature failure / unpack failure) → print stderr and stop. Never loop on it. The client is downloaded only here — never by a hook or `/automate:setup`.
-2. **Credentials**: `~/.kobiton/.credentials` must exist (`/automate:setup`); the wrapper's `login` reads it.
+The user installs the virtualUSB client from https://docs.kobiton.com/debugging/set-up-virtualusb. Every client call goes through the plugin's wrapper, `bash <plugin-root>/skills/debug-device-over-vusb/scripts/vusb.sh <args>`, where `<plugin-root>` is the folder the plugin is installed in; `$VUSB` below stands for that command, written out in full in every call. The wrapper finds the first `vusb` on `PATH` (`vusb.exe` on Windows), else where the installer puts it (`/Applications/virtualUSB.app/Contents/MacOS/vusb`, `/opt/kobiton/bin/vusb`, `C:\Program Files\virtualUSB\vusb.exe`), injects the credentials on `login`, and passes everything else through with the client's own exit code. No client → exit 127 naming the install page; a line saying a newer virtualUSB build is available (at most once a day) → the command still ran: relay it once.
+
+1. **Preflight**: `bash <plugin-root>/skills/debug-device-over-vusb/scripts/vusb-preflight.sh` once. It only checks. Read the `key=value` stdout; the last line is `outcome=`. `no action needed` → record `vusb=<path>` and continue. `handed off to human` (no client installed: the install page; the Windows `vusb setup-adb` steps; a daemon from another virtualUSB install) → print its stderr verbatim and stop; when the user says the manual step is done, run the preflight once more. `redirected (limitation)` (a host OS virtualUSB does not support) → print its stderr verbatim, stop, and offer `run-interactive-session`. Never loop on it.
+2. **Sign in**: `$VUSB login` (it uses the credentials `/automate:setup` saved and prints nothing sensitive). `Error: Missing …` or `Error: Profile [...] not found` → relay the wrapper's `/automate:doctor` / `/automate:setup` line and stop; `Login failed:` or `Authentication error` → error-map row, stop.
 3. **Pick a device**: `listDevices({virtualUsb: true, platform?, deviceName?})` — private, `virtual_usb_ready: true` devices only, with `applied_filters` always echoed. Several → ask one question; one → confirm; none → show `applied_filters` and offer `listDevices({virtualUsb: true, udid})`, which returns the named device flagged (`virtual_usb_reason` when not ready, or a top-level `virtual_usb_reason` when unknown / public / no access). A named or picked device with `virtual_usb_ready: false` → relay `virtual_usb_reason`; for an org admin (or when the user asks why) call `listHostingMachines({udid})` and relay `sku_note` when present, else the machine's `virtual_usb_status.message` + `next_step` (quote `host_name` when non-null), the empty-list `reason`, the `reason` of a machine whose `device` is hidden or `UNPLUGGED` (not where the device is connected - never configure it), or, on a permission error, "ask an organization admin to check the host machine in Portal → Device Management" — then stop; never `vusb connect` a not-ready device. Exception: an admin whose host is `DISABLED` / `NO_NETWORK_ROUTE` (and its `device` is neither hidden nor `UNPLUGGED`) → offer `configureHostingMachine({machineId, virtualUsb: {enabled: true, networkRouting, ipAddress?}})`: ask Kobiton-managed or self-managed (with the machine's IP address from the admin), state the exact change, get an explicit yes, call it, relay `virtual_usb_status.message` + `next_step`; `ROUTING_PROVISIONING` → wait a few minutes, re-check `listHostingMachines({udid})` then `listDevices({virtualUsb: true, udid})`; `CONFIGURED` + `virtual_usb_ready: true` → continue. Enable only: never turn virtualUSB off, move a machine off Kobiton-managed routing, or change max parallel tests in this flow. Never pass `deviceGroup: CLOUD` or `ALL` with `virtualUsb: true` (rejected: private devices only).
 4. **Limitations gate** (`skills/debug-device-over-vusb/references/limitations.md`) with `uname -s` + `platform_name` / `platform_version`: iOS 17.0–17.3 → stop; iOS on Windows → list-only, stop; `is_booked: true` → device in use, stop; `adb reverse` needed → warn (not passed over virtualUSB).
-5. **Login**: `~/.kobiton/bin/vusb login` — the wrapper injects `--apibaseurl`, `--username`, `--apikey` from the credentials file; the key never enters the transcript.
-6. **Connect**: `nohup ~/.kobiton/bin/vusb connect --udid <udid> > .kobiton/vusb/<udid>/connect.log 2>&1 &` — `connect` holds the device until its process ends (ending it releases the device), so always run it in the background and poll `status`. **Never call `reserveDevice` first** — `connect` books the device itself and a prior reservation makes it fail as already retained. On macOS the first connect raises one administrator dialog in the GUI session; ask the user to approve it, do not re-issue the command in a loop.
-7. **Verify by parsing output, never the exit code**: `~/.kobiton/bin/vusb status` must list the UDID with no `Failed` / `error` line (`vusb status` exits 0 on some failures and 1 on others — the text is the signal). Then `adb devices -l | grep -i <udid>` (Android; empty → `adb kill-server`, `sleep 3`, re-check once, then disconnect + connect once) or `xcrun devicectl list devices` (iOS, macOS only).
-8. **Debug loop**: `adb -s <serial> install -r <apk>`, `logcat -c`, launch / reproduce (`am start`, `input tap|text`), `logcat -d -v time > .kobiton/vusb/<udid>/logcat-<ts>.txt`, `exec-out screencap -p`; iOS via `xcrun devicectl device install app` / `process launch` and `log stream`. Report trimmed log excerpts and artifact paths.
-9. **Teardown — always, including after any failure from step 6 on**: `~/.kobiton/bin/vusb disconnect --udid <udid>`, confirm `status` no longer lists the UDID, check the background `connect` process has exited, then `getDeviceStatus({deviceId})` polled every 30 s for up to 10 min until `!is_booked` (post-session cleanup takes several minutes; an attached device reports offline, so don't use the online-only list); still booked → report it, never force. **Never call `terminateReservation`** — `disconnect` is the release.
-10. **Errors**: map every client line through `skills/debug-device-over-vusb/references/error-map.md` and report `<meaning> → <next step>`: "Authorization info not found" → `login` once and retry once; "not included in your current subscription" → org admin; "Failed to connect to dcb app server" → daemon not up (administrator dialog / `vusb setup-adb`), do not loop; already retained → pick another device; unreachable → VPN / proxy / the host machine's routing in Portal → Device Management; installed ≠ pin → re-run the preflight.
+5. **Connect**: `mkdir -p .kobiton/vusb/<udid>`, then `$VUSB connect --udid <udid> > .kobiton/vusb/<udid>/connect.log 2>&1` started in the background (the host's background-command option, or `nohup … &`) — `connect` holds the device until its process ends (ending it releases the device), so always run it in the background and poll `status`. **Never call `reserveDevice` first** — `connect` books the device itself and a prior reservation makes it fail as already retained. On macOS the first connect raises one administrator dialog in the GUI session; ask the user to approve it, do not re-issue the command in a loop.
+6. **Verify by parsing output, never the exit code**: `$VUSB status` must list the UDID with no `Failed` / `error` line (`vusb status` exits 0 on some failures and 1 on others — the text is the signal). Then `adb devices -l` must list the UDID (Android; not listed → `adb kill-server`, `sleep 3`, re-check once, then disconnect + connect once) or `xcrun devicectl list devices` (iOS, macOS only).
+7. **Debug loop**: `adb -s <serial> install -r <apk>`, `logcat -c`, launch / reproduce (`am start`, `input tap|text`), `logcat -d -v time > .kobiton/vusb/<udid>/logcat-<ts>.txt`, `exec-out screencap -p`; iOS via `xcrun devicectl device install app` / `process launch` and `log stream`. Report trimmed log excerpts and artifact paths.
+8. **Teardown — always, including after any failure from step 5 on**: `$VUSB disconnect --udid <udid>`, confirm `status` no longer lists the UDID, check the background `connect` process has exited, then `getDeviceStatus({deviceId})` polled every 30 s for up to 10 min until `!is_booked` (post-session cleanup takes several minutes; an attached device reports offline, so don't use the online-only list); still booked → report it, never force. **Never call `terminateReservation`** — `disconnect` is the release.
+9. **Errors**: map every client line through `skills/debug-device-over-vusb/references/error-map.md` and report `<meaning> → <next step>`: "Authorization info not found" → `login` once and retry once; "not included in your current subscription" → org admin; "Failed to connect to dcb app server" → daemon not up (administrator dialog / `vusb setup-adb`), do not loop; already retained → pick another device; unreachable → VPN / proxy / the host machine's routing in Portal → Device Management; "A newer virtualUSB build is available" → the command still ran, relay it once; wrapper exit 127 → re-run the preflight and relay its install steps.
 
 Full workflow in `skills/debug-device-over-vusb/SKILL.md`; command surface, `status` output shapes and the preflight contract in `skills/debug-device-over-vusb/references/cli-reference.md`.
 
@@ -153,8 +156,8 @@ Full workflow in `skills/debug-device-over-vusb/SKILL.md`; command surface, `sta
 
 Mirrors the `upload-app` skill, which the other skills use whenever they upload a build. Upload only after the user chose a new build over one already in the app repository.
 
-1. Run `~/.kobiton/bin/kobiton --version`. Exit 0: run `~/.kobiton/bin/kobiton app upload <path>` with a long timeout and read `Parsing status <STATE>.`, `App ID: <n>` and `Version ID: <n>` from stdout. A parsing failure still exits 0, so read the `Parsing status` line. Never pass `--log-level debug` or `trace`: they print the upload link.
-2. Otherwise, or when the CLI upload exits non-zero without a `Version ID:` line: `uploadAppToStore` → PUT the file to `upload_url` with exactly the returned `upload_headers` → `confirmAppUpload` → poll `getAppParsingStatus(versionId)`.
+1. Run `bash <plugin-root>/skills/run-interactive-session/scripts/run.sh --version` (the kobiton CLI wrapper; `<plugin-root>` is the folder the plugin is installed in). Exit 0: run `bash <plugin-root>/skills/run-interactive-session/scripts/run.sh app upload <path>` with a long timeout and read `Parsing status <STATE>.`, `App ID: <n>` and `Version ID: <n>` from stdout. A parsing failure still exits 0, so read the `Parsing status` line. Never pass `--log-level debug` or `trace`: they print the upload link.
+2. Otherwise (exit 127: no kobiton CLI installed; exit 1: the login details `/automate:setup` writes are missing), or when the CLI upload exits non-zero without a `Version ID:` line: `uploadAppToStore` → PUT the file to `upload_url` with exactly the returned `upload_headers` → `confirmAppUpload` → poll `getAppParsingStatus(versionId)`.
 3. `OK`: use `kobiton-store:v<Version ID>`. `FAILURE_*`: report it and stop.
 
 Full workflow in `skills/upload-app/SKILL.md`.
@@ -174,40 +177,38 @@ Several behaviors of the current Kobiton MCP server have known gaps that agents 
 Not every skill runs everywhere — check before invoking one, so you don't start a workflow the
 environment can't finish. Judge by **capability, not by product name**: "has a filesystem" is not the
 same as "can run this skill", because a chat surface with code execution still has no way to run
-`/automate:setup` and write `~/.kobiton/.credentials`.
+`/automate:setup` and save the user's credentials.
 
 - **`create-test-run`** needs only an authenticated MCP connection — no local filesystem, no
-  credentials file, no binary. It is the only such skill, so it is the only one usable where the host
+  `/automate:setup`, no binary. It is the only such skill, so it is the only one usable where the host
   supplies nothing else (a chat surface, or the MCP-only entries at the bottom of the Cross-host
   install table below). Its monitoring hand-off does need a local poller, so where that's unavailable,
   create the run and report its id rather than offering to watch it.
 - **`drive-automation-session`** and **`monitor-test-run`** each need a persistent local filesystem
-  **and** `~/.kobiton/.credentials` — their bundled scripts read that file directly and never call MCP
-  `getCredential`, so an authenticated MCP connection alone is not enough.
+  **and** the credentials `/automate:setup` saves — their bundled scripts sign in with those, so an
+  authenticated MCP connection alone is not enough.
 - **`monitor-test-run`** also wants a way to stream a background command's output (Claude Code's
   `Monitor`, or the host's own streamed shell / watch / loop). This one is preferred, not required — a
   host with none falls back to a foreground loop rather than refusing; see that skill's Step 2 host table.
 - **`run-automation-suite`** needs a local filesystem plus the user's own Appium script and its language
-  runtime — but **not** the credentials file: the user's script carries its own Kobiton credentials in
+  runtime — but **not** `/automate:setup`: the user's script carries its own Kobiton credentials in
   its capabilities / hub URL.
-- **`upload-app`** needs a local filesystem that holds the build. It uses the kobiton CLI when
-  `~/.kobiton/bin/kobiton --version` succeeds and the MCP upload tools plus `curl` otherwise, so
-  neither the CLI nor the credentials file is required.
-- **`run-interactive-session`** additionally requires a supported platform: **macOS (Apple Silicon),
-  Linux (x64), or Windows (x64 under Git Bash)**. Its CLI binary is downloaded on install (pinned
-  version, sha256-verified, cached under `~/.kobiton/cli/`) — the first install needs network access
-  once. No Intel-Mac build is published; route those users to `run-automation-suite` or
-  `drive-automation-session`.
-- **`debug-device-over-vusb`** needs a local filesystem, `~/.kobiton/.credentials`, local `adb` /
-  `xcrun`, and a **macOS (any architecture) or Windows (x64 under Git Bash)** host. On macOS the pinned
-  virtualUSB client is downloaded on the skill's first use (sha256-verified, cached under
-  `~/.kobiton/vusb/`) and runs from the cache; the first connect needs one administrator dialog in a GUI
-  session. On Windows the verified `.msi` is downloaded and the **user installs it once** with
-  administrator rights. **Linux hosts are redirected** (not supported). iOS devices are list-only on
-  Windows hosts. Nothing is downloaded for users who never invoke this skill.
+- **`upload-app`** needs a local filesystem that holds the build. It uses the kobiton CLI when the
+  wrapper's `--version` succeeds and the MCP upload tools plus `curl` otherwise, so neither the CLI nor
+  `/automate:setup` is required.
+- **`run-interactive-session`** additionally requires the kobiton CLI, which the user installs from
+  https://docs.kobiton.com/kobiton-cli/set-up-cli. It runs on **macOS, Linux, or Windows (under Git
+  Bash)** wherever the CLI has a build; where it has none, route those users to `run-automation-suite`
+  or `drive-automation-session`.
+- **`debug-device-over-vusb`** needs a local filesystem, `/automate:setup`, local `adb` /
+  `xcrun`, the virtualUSB client the user installs from
+  https://docs.kobiton.com/debugging/set-up-virtualusb, and a **macOS (any architecture), Linux, or
+  Windows (x64 under Git Bash)** host. On macOS the first connect needs one administrator dialog in a
+  GUI session; on Windows the user installs the client once with administrator rights, then runs
+  `vusb setup-adb`. iOS devices are list-only on Windows hosts.
 
-When a capability is missing, name the **specific** missing one and the alternative — "needs the
-credentials file `/automate:setup` writes" tells the user what to do next; "needs a CLI host" does not.
+When a capability is missing, name the **specific** missing one and the alternative — "needs
+`/automate:setup` run once on this machine" tells the user what to do next; "needs a CLI host" does not.
 Each skill's own `## Prerequisites` states its requirements; the full per-skill matrix lives in
 [`CLAUDE.md`](CLAUDE.md#skill-compatibility-matrix) — kept in one place so the two can't drift apart.
 
@@ -217,7 +218,7 @@ Plugin install paths for every supported host (listed for reference; only Gemini
 
 | Host | Install path |
 |---|---|
-| Claude Code | `/plugin marketplace add kobiton/automate` then `/plugin install automate@kobiton` (uses `.mcp.json` + `skills/` + `hooks/`) |
+| Claude Code | `/plugin marketplace add kobiton/automate` then `/plugin install automate@kobiton` (installs the release tag `claude-plugin-v<version>`, which holds the plugin alone: `.mcp.json` + `skills/` + `commands/`) |
 | Gemini CLI | `gemini extensions install https://github.com/kobiton/automate` (uses `gemini-extension.json` + this `AGENTS.md`) |
 | Cursor CLI / IDE | `/plugin marketplace add github.com/kobiton/automate`, then install (commands surface as `/setup` + `/doctor`) |
 | Codex CLI | `codex plugin marketplace add kobiton/automate`, then install from the plugin browser, then run the `automate:setup` skill once for credentials (Codex reads `.codex/skills/*/SKILL.md`, not this file; setup and doctor ship there as the skills `automate:setup` / `automate:doctor`) |
@@ -225,7 +226,7 @@ Plugin install paths for every supported host (listed for reference; only Gemini
 | ChatGPT Apps SDK | Add `https://api.kobiton.com/mcp` in ChatGPT developer mode |
 | Continue / Cline | Add to `~/.continue/config.json` or equivalent (see README) |
 
-The `hooks/` directory ships a SessionStart hook that ensures the pinned CLI build is cached (download on first run, no network on cache hits) and installs the `~/.kobiton/bin/kobiton` CLI wrapper. Claude Code runs it automatically every session; Codex CLI runs it after a one-time trust via `/hooks`; hosts without SessionStart hook support get the wrapper from the setup command instead. The hook writes no credentials, so every host runs setup once to write `~/.kobiton/.credentials`: `/automate:setup`, `/setup` on Cursor, or the `automate:setup` skill on Codex.
+The plugin runs no hooks and installs no program: the user installs the kobiton CLI and the virtualUSB client from their install pages (see Prerequisites above). Every host runs setup once to save the user's credentials: `/automate:setup`, `/setup` on Cursor, or the `automate:setup` skill on Codex. Setup first removes `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/vusb` where they are links to the plugin's wrappers, and deletes the kobiton CLI and virtualUSB builds downloaded into `~/.kobiton/cli/` and `~/.kobiton/vusb/` only when the user agrees. The doctor command runs the same cleanup, then five offline, read-only checks (kobiton CLI, credentials file, active profile, required fields, virtualUSB client), ending with `Summary: <n>/5 checks passed.` (plus `, <n> skipped` when a check was skipped).
 
 ## Reference
 

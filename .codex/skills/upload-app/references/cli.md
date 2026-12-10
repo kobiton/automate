@@ -1,7 +1,6 @@
 # CLI Upload
 
-    ~/.kobiton/bin/kobiton app upload <path>
-
+Run `app upload <path>` through the plugin's kobiton wrapper, with the command in [SKILL.md](../SKILL.md) Step 1.
 It uploads the file, confirms it and waits until parsing ends, which can take several minutes.
 Give the call a long timeout, or run it in the background and wait for it to exit.
 

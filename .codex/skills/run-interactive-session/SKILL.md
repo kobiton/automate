@@ -1,41 +1,12 @@
 ---
 name: run-interactive-session
-description: >-
-  Perform interactive testing on Kobiton devices using natural language.
-  Translates user intents into CLI commands - WebDriver actions (find
-  elements, type, click, swipe), device operations (adb shell, screen
-  capture, port forwarding), file management (push/pull), app
-  management, and test execution. Use when the user wants to interact
-  with a mobile device on Kobiton, run exploratory tests, inspect device
-  state, manage files on a device, or execute test sessions - even if
-  they don't say "interactive test" explicitly. Trigger with "interact
-  with kobiton device", "explore on kobiton", or "tap/swipe on device".
-allowed-tools: >-
-  Read, Edit,
-  Bash(~/.kobiton/bin/kobiton:*),
-  Bash(node:*),
-  Bash(mkdir:*), Bash(date:*), Bash(base64:*), Bash(echo:*),
-  Bash(cat:*), Bash(grep:*), Bash(head:*), Bash(tail:*), Bash(test:*),
-  Bash(jq:*), Bash(xmllint:*),
-  Bash(timeout:*), Bash(perl:*),
-  Bash(open:*), Bash(xdg-open:*)
+description: Perform interactive testing on Kobiton devices using natural language. Translates user intents into CLI commands - WebDriver actions (find elements, type, click, swipe), device operations (adb shell, screen capture, port forwarding), file management (push/pull), app management, and test execution. Use when the user wants to interact with a mobile device on Kobiton, run exploratory tests, inspect device state, manage files on a device, or execute test sessions - even if they don't say "interactive test" explicitly. Trigger with "interact with kobiton device", "explore on kobiton", or "tap/swipe on device".
+allowed-tools: Read, TaskStop, Bash(mkdir -p .kobiton/*), Bash(date +%s), Bash(base64 -d *), Bash(test -s *), Bash(jq *), Bash(xmllint *)
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
-compatibility: >-
-  macOS (Apple Silicon), Linux (x64), and Windows (x64, under Git
-  Bash). The Kobiton CLI is downloaded on install: the plugin pins a
-  build version (skills/run-interactive-session/CLI_VERSION) and the
-  install script fetches the matching platform build from
-  public.kobiton.download, sha256-verified and cached under
-  ~/.kobiton/cli/. Intel Macs are not supported (no macos-x64 build
-  is published) - there, use run-automation-suite or
-  drive-automation-session, or the Kobiton MCP tools directly.
-  Requires local file access for the cached binary and
-  ~/.kobiton/.credentials, and Node 18+ for the lean page-source view
-  (shared with drive-automation-session). Run /automate:setup once before first use
-  to install the CLI wrapper and write credentials.
-tags: [mobile, testing, interactive, webdriver, devices, kobiton]
+compatibility: macOS, Linux and Windows (under Git Bash) wherever the user has installed the kobiton CLI. Requires /automate:setup run once, and Node 18+ for the lean page-source view shared with drive-automation-session.
+tags: mobile, testing, interactive, webdriver, devices, kobiton
 ---
 
 # Run Interactive Test
@@ -48,36 +19,35 @@ Use this skill whenever the user wants to interact with a mobile device on Kobit
 
 ## Prerequisites
 
-**Runs on macOS (Apple Silicon), Linux (x64), and Windows (x64 under Git Bash), and needs a local filesystem** — it executes a locally cached CLI binary and reads `~/.kobiton/.credentials`. On Intel Macs or other unsupported architectures, or anywhere a local filesystem isn't available, don't invoke this skill: route to `run-automation-suite` (user already has a test script) or `drive-automation-session` (describe the flow instead), both cross-platform. Check this *before* reserving a device, so a doomed run doesn't burn device minutes. See the Skill compatibility matrix in `CLAUDE.md`.
+**Runs wherever the kobiton CLI is installed - macOS, Linux and Windows (under Git Bash) - and needs a local filesystem** — it runs the installed CLI. Where the CLI has no build for the machine, or anywhere a local filesystem isn't available, don't invoke this skill: route to `run-automation-suite` (user already has a test script) or `drive-automation-session` (describe the flow instead), both cross-platform. Check this *before* reserving a device, so a doomed run doesn't burn device minutes. See the Skill compatibility matrix in `CLAUDE.md`.
 
 Before invoking this skill, ensure:
 
-- **Kobiton CLI wrapper** - `~/.kobiton/bin/kobiton` (a symlink to this plugin's `run.sh` wrapper on macOS/Linux, a bash exec-shim on Windows) must exist and resolve to an executable. Claude Code and Codex CLI both recreate it automatically via a bundled SessionStart hook; on Codex, the user trusts the hook once via `/hooks` after install. `/automate:setup` re-installs the wrapper on demand on any host. GitHub Copilot CLI and Gemini CLI load `/automate:setup` (Copilot via Claude-format `.md`, Gemini via bundled TOML at `commands/automate/setup.toml`) but have no SessionStart hook - run `/automate:setup` once after install. The CLI binary itself is **downloaded, not bundled**: the install script fetches the build pinned in `CLI_VERSION` (sha256-verified) into `~/.kobiton/cli/` on first run. `run.sh` reports a missing binary or missing credentials with the right remedy, so surface its error rather than pre-flighting your own checks.
+- **Kobiton CLI** - installed by the user from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli). The plugin's wrapper `run.sh` reports a missing CLI or missing credentials with the right remedy, so surface its error rather than pre-flighting your own checks.
 - **Node 18+** - the page-source step writes its lean view with the sibling `drive-automation-session` skill's `scripts/ui-tree.js`. Without Node, read the saved full source instead (see [`webdriver.md` § Observe](../drive-automation-session/references/webdriver.md#observe)).
-- **Credentials file** - `~/.kobiton/.credentials` must contain a valid INI-formatted profile with `KOBITON_USER`, `KOBITON_API_KEY`, and `KOBITON_PORTAL`. Created by `/automate:setup`. The active profile is `$KOBITON_PROFILE` if set, otherwise `default`.
+- **`/automate:setup` has run** - the wrapper signs the CLI in with the credentials it saved, and reports missing ones with the remedy.
 - **Kobiton MCP connection** - useful for `listDevices` / `getDeviceStatus` calls when picking a device. Default `api.kobiton.com/mcp`; check `.mcp.json` for the configured endpoint.
 - **Kobiton account** - credentials with device access for the target platform (Android / iOS) and remaining session quota.
 
-If a command fails with a credentials error or missing-binary error, direct the user to run `/automate:doctor` for diagnostics, then `/automate:setup` to repair.
+If a command fails with a credentials error, direct the user to run `/automate:doctor` for diagnostics, then `/automate:setup` to write fresh credentials. A missing CLI is the user's to install from the page `run.sh` names.
 
 ## How It Works
 
-All CLI calls go through a single wrapper at `~/.kobiton/bin/kobiton` that automatically handles:
+`<plugin-root>` is the folder this plugin is installed in: this file is `<plugin-root>/skills/run-interactive-session/SKILL.md`.
+All CLI calls go through the plugin's wrapper `<plugin-root>/skills/run-interactive-session/scripts/run.sh`, which automatically handles:
 
-- **CLI binary resolution** - resolves the pinned CLI build from the version cache at `~/.kobiton/cli/<version>/` (falling back to the newest cached build with a drift warning).
-- **Portal URL** - from `KOBITON_PORTAL` in credentials, or derived from `.mcp.json` as fallback.
-- **Credentials** - loaded from `~/.kobiton/.credentials` using AWS-style profiles (`$KOBITON_PROFILE`, default `default`).
-- **Session token** - loaded by the CLI from `~/.kobiton/.session` once a session exists. Always create sessions with `session create --hide` so the token is saved but never printed into the transcript.
+- **CLI lookup** - runs the first `kobiton` on `PATH`, else `~/.local/bin/kobiton` (where the installer puts it). No CLI → exit 127 with the install page.
+- **Credentials** - the ones `/automate:setup` saved.
+- **Session token** - the CLI saves it when a session is created and uses it on every later command. Always create sessions with `session create --hide` so the token is never printed into the transcript.
 
 Every command is self-contained - no env vars to manage between calls:
 
-    ~/.kobiton/bin/kobiton <cli-args>
+    bash <plugin-root>/skills/run-interactive-session/scripts/run.sh <cli-args>
 
-`$KOBITON_BIN` is used as shorthand throughout this document. In every Bash command, substitute it with the literal path `~/.kobiton/bin/kobiton` - the variable does not persist between Bash calls.
+`$KOBITON_BIN` is used as shorthand throughout this document. In every Bash command, write the full `bash <plugin-root>/skills/run-interactive-session/scripts/run.sh` in its place - a shell variable does not persist between Bash calls.
+Never call a `kobiton` on `PATH` directly: the wrapper is what passes the credentials and keeps the session token out of the transcript.
 
-`$SKILL_DIR` is shorthand for this skill's directory, the one holding this SKILL.md.
-In every Bash command and every path you `Read`, substitute it with the literal absolute path of that directory - nothing sets the variable, and it does not persist between Bash calls.
-The skill reaches the sibling `drive-automation-session` skill through it (`$SKILL_DIR/../drive-automation-session/`), the same sibling-path pattern the plugin's other skills use for `../run-automation-suite/scripts/`.
+The skill reaches the sibling `drive-automation-session` skill at `<plugin-root>/skills/drive-automation-session/`.
 
 ## Conventions
 
@@ -118,7 +88,7 @@ All session artifacts (screenshots, page source) **must** be saved under the cur
 
 This keeps artifacts organized per session, easy to review, and version-controllable. Never save artifacts to `/tmp/` or other locations outside the workspace.
 
-**Workspace vs home.** This `.kobiton/` is **workspace-relative** (your CWD when running the skill) - do not confuse with `~/.kobiton/` in the user's home, which holds the CLI symlink, credentials, and session JWT (managed by `/automate:setup`). Workspace `.kobiton/` only contains per-session artifacts the skill creates.
+**Workspace vs home.** This `.kobiton/` is **workspace-relative** (your CWD when running the skill) - do not confuse with `~/.kobiton/` in the user's home, which holds the files of the CLI and of `/automate:setup`. Workspace `.kobiton/` only contains per-session artifacts the skill creates.
 
 Before writing the first artifact in a session, ensure the directory exists with `mkdir -p .kobiton/sessions/<session-id>`. It's idempotent, so include it defensively whenever you're about to write - especially when resuming an existing session, where Instructions § 2 may have been skipped.
 
@@ -140,13 +110,13 @@ If there is no active session yet, create one:
 
 The output is a single line like `Session 12345 created for device <udid>.`. Capture it:
 
-1. Parse the session ID from the output (`grep -oE 'Session [0-9]+ created' | grep -oE '[0-9]+'`).
+1. Take the session ID from that line.
 2. Create the artifacts directory: `mkdir -p .kobiton/sessions/<session-id>`.
 3. Store the session ID for use in screenshot and page source commands.
 
-The JWT is saved automatically to `~/.kobiton/.session`. All subsequent commands use it - no flags needed. `--hide` keeps the token out of stdout (and therefore out of the agent transcript); without it the CLI prints the bearer token, which is valid for the session's lifetime. Never omit `--hide`, and never paste a token line into chat if one appears.
+The CLI saves the session token and uses it on every later command - no flags needed. `--hide` keeps the token out of stdout (and therefore out of the agent transcript); without it the CLI prints the bearer token, which is valid for the session's lifetime. Never omit `--hide`, and never paste a token line into chat if one appears.
 
-`--hide` (like `session list` and `device forward --mode`) needs CLI build `2608.191335.0` or newer - the build this plugin pins. The wrapper enforces it: `session create` without `--hide` gets the flag added, and if the resolved build is older (the `pinned CLI version ... is not cached` warning tells you so) the wrapper refuses to create the session instead of printing the token. If you see that refusal, run `/automate:setup` to download the pinned build - do **not** retry with different flags.
+`--hide` (like `session list` and `device forward --mode`) needs CLI build `2608.191335.0` or newer. The wrapper enforces it: `session create` without `--hide` gets the flag added, and if the installed CLI does not support it the wrapper refuses to create the session instead of printing the token. If you see that refusal, ask the user to update the CLI from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli) - do **not** retry with different flags.
 
 If a session may already exist (e.g., the user is continuing earlier work), check first:
 
@@ -160,7 +130,7 @@ Translate the user's natural-language intent into one or more CLI commands using
 
 For each command:
 
-1. Run it via Bash using the literal path `~/.kobiton/bin/kobiton`.
+1. Run it via Bash through the wrapper, written in full as [How It Works](#how-it-works) says.
 2. Parse the response (JSON envelope, plain text, or exit code) to extract values - see [Output § Per-command response shapes](#per-command-response-shapes) for the summary rules and [`references/response-shapes.md`](references/response-shapes.md) for the full per-command table.
 3. Report results in plain language to the user.
 
@@ -190,14 +160,14 @@ Artifacts use the file names in [`webdriver.md` § Observe](../drive-automation-
 One observation's files share one `<ts>`: compute `TS=$(date +%s)` once and reuse it for that observation's screenshot and source in the same Bash call, or substitute its literal value into each command when they run as separate calls.
 
 **Screenshot and page source.** `wd get screenshot` prints the base64-encoded PNG and `wd get source` the raw XML (Android UIAutomator2) or hierarchy markup (iOS XCUITest).
-Decode the screenshot into its file, save the source as the full source, then write the lean view next to it with the shared filter that ships with the sibling `drive-automation-session` skill (substitute `$SKILL_DIR` and `$KOBITON_BIN` as [How It Works](#how-it-works) says):
+Decode the screenshot into its file, save the source as the full source, then write the lean view next to it with the shared filter that ships with the sibling `drive-automation-session` skill (substitute `$KOBITON_BIN` as [How It Works](#how-it-works) says):
 
     TS=$(date +%s)
     $KOBITON_BIN wd get screenshot \
       | base64 -d \
       > .kobiton/sessions/<session-id>/screenshot-$TS.png
     $KOBITON_BIN wd get source > .kobiton/sessions/<session-id>/source-$TS.full.xml
-    node "$SKILL_DIR/../drive-automation-session/scripts/ui-tree.js" \
+    node <plugin-root>/skills/drive-automation-session/scripts/ui-tree.js \
       .kobiton/sessions/<session-id>/source-$TS.full.xml \
       > .kobiton/sessions/<session-id>/source-$TS.xml
     echo "$TS"
@@ -205,7 +175,7 @@ Decode the screenshot into its file, save the source as the full source, then wr
 A transport failure leaves an empty file (the CLI prints the reason on stderr and exits non-zero): check each file is non-empty (`test -s`) before reading it, and rerun that command once if it is empty, with the printed `<ts>` substituted for `$TS`.
 Drop the screenshot command when this observation doesn't need it ([`webdriver.md` § Screenshot](../drive-automation-session/references/webdriver.md#screenshot) says when it does), or the source commands for a screenshot alone; keep the `TS=` and `echo` lines either way.
 Use the `Read` tool on the screenshot to display it inline, and report the file path to the user.
-`Read` the lean `source-<ts>.xml` for element inspection, or `grep` it for the target when it is large ([`webdriver.md` § Observe](../drive-automation-session/references/webdriver.md#observe)); open the `.full.xml` only in the cases [`webdriver.md`](../drive-automation-session/references/webdriver.md#when-to-open-the-full-source) lists, and build selectors by its [Selectors](../drive-automation-session/references/webdriver.md#selectors) rules.
+`Read` the lean `source-<ts>.xml` for element inspection, or search it for the target with the `Grep` tool when it is large ([`webdriver.md` § Observe](../drive-automation-session/references/webdriver.md#observe)); open the `.full.xml` only in the cases [`webdriver.md`](../drive-automation-session/references/webdriver.md#when-to-open-the-full-source) lists, and build selectors by its [Selectors](../drive-automation-session/references/webdriver.md#selectors) rules.
 
 ### 5. End the session
 
@@ -224,7 +194,7 @@ This terminates the Kobiton-side session and frees the device. The local artifac
     $KOBITON_BIN wd post <path> '<json>'   # POST /session/<current-session>/<path>
     $KOBITON_BIN wd get <path>             # GET  /session/<current-session>/<path>
 
-Every operation's `<path>` and body (find, click, type, clear, text, source, screenshot, window size, orientation, URL, alerts, back / home, swipe and tap), the selector rules, the find-then-act workflow and the response and error shapes live in the reference shared with `drive-automation-session`: [`$SKILL_DIR/../drive-automation-session/references/webdriver.md`](../drive-automation-session/references/webdriver.md).
+Every operation's `<path>` and body (find, click, type, clear, text, source, screenshot, window size, orientation, URL, alerts, back / home, swipe and tap), the selector rules, the find-then-act workflow and the response and error shapes live in the reference shared with `drive-automation-session`: [`<plugin-root>/skills/drive-automation-session/references/webdriver.md`](../drive-automation-session/references/webdriver.md).
 Read it before the first `wd` call in a session.
 For example, `wd post element '{"using":"accessibility id","value":"Open Settings"}'` finds an element and `wd get window/rect` returns the window size.
 
@@ -289,17 +259,16 @@ The whitelist evolves with CLI releases; `$KOBITON_BIN device adb-shell --help` 
 
       $KOBITON_BIN device adb-shell dumpsys window \
         > .kobiton/sessions/<session-id>/window-$(date +%s).txt
-      grep mCurrentFocus .kobiton/sessions/<session-id>/window-*.txt
+
+  Then search the `window-*.txt` file for `mCurrentFocus` with the `Grep` tool.
 
   On unrestricted devices prefer the quoted on-device form - filtering locally on the full output is slower and can overflow the 25k-token MCP limit if it isn't routed through an artifact file. On restricted sessions the local route is the only one: always bound the command (`-d -t N`, `-n 1`) and go through an artifact file, never paste raw output to chat.
 
 **Platform guard.** `adb` is Android-only. If the active session targets iOS, do **not** call `device adb-shell`. Refuse and reach for the WebDriver equivalent (`wd post execute/sync '{"script":"mobile: ...","args":[{...}]}'`) or a different inspection path.
 
-**Device logs on iOS.** `logcat` is Android-only; the cross-platform log path is `$KOBITON_BIN device log`, which **streams until killed** — always bound it and expect the bound's exit code, which means success here, not failure:
+**Device logs on iOS.** `logcat` is Android-only; the cross-platform log path is `$KOBITON_BIN device log`, which **streams until killed** — start it in the background (Claude Code: `run_in_background: true`), let it run for the window you need (about 45 s), then stop it (Claude Code: `TaskStop`). The exit code of a stopped stream is not a failure:
 
-    timeout 45 $KOBITON_BIN device log > .kobiton/sessions/<session-id>/device-log.txt   # exit 124 = bound fired (coreutils)
-    # stock macOS has no `timeout` - use the perl-alarm equivalent (exit 142 = SIGALRM, same meaning):
-    perl -e 'alarm shift; exec @ARGV' 45 ~/.kobiton/bin/kobiton device log > .kobiton/sessions/<session-id>/device-log.txt
+    $KOBITON_BIN device log > .kobiton/sessions/<session-id>/device-log.txt
 
 The **Restricted** column says what changes on a restricted session; `ok` means the command runs as written.
 
@@ -332,16 +301,16 @@ The **Restricted** column says what changes on a restricted session; `ok` means 
 | List directory | `$KOBITON_BIN device adb-shell ls -la <path>` | path allowlist applies - outside it, use `$KOBITON_BIN file list <path>` |
 | Current IME | `$KOBITON_BIN device adb-shell "dumpsys input_method \| grep mCurId"` | quoted pipe rejected - run bare `dumpsys input_method`, filter locally |
 
-**Big-output commands.** `dumpsys`, `logcat`, `pm list -f`, and full process dumps can blow past the 25k-token MCP limit. For these, redirect to an artifact file first, then read/grep only what you need (the redirect is your *local* shell's, so this exact pattern also works on restricted sessions - it is the same local-composition idiom from the quoting rules):
+**Big-output commands.** `dumpsys`, `logcat`, `pm list -f`, and full process dumps can blow past the 25k-token MCP limit. For these, redirect to an artifact file first, then read or search only what you need with the `Read` / `Grep` tools (the redirect is your *local* shell's, so this exact pattern also works on restricted sessions - it is the same local-composition idiom from the quoting rules):
 
     $KOBITON_BIN device adb-shell logcat -d -t 1000 \
       > .kobiton/sessions/<session-id>/logcat-$(date +%s).txt
-    grep -E 'FATAL|AndroidRuntime' \
-      .kobiton/sessions/<session-id>/logcat-*.txt | head -20
+
+Then search the `logcat-*.txt` file for `FATAL|AndroidRuntime` with the `Grep` tool and report the first 20 matches.
 
 Never paste full dumpsys/logcat output to chat - surface a summary + the file path.
 
-**Long-running commands.** Streaming commands like `logcat` (no `-d`), `device log`, `tcpdump`, or `top` (no `-n 1`) run forever. Either bound them (`-d -t N`, `-c N`, `-n 1`, or the `timeout`/perl-alarm wrapper for `device log`) or launch with `run_in_background: true` and kill explicitly.
+**Long-running commands.** Streaming commands like `logcat` (no `-d`), `device log`, `tcpdump`, or `top` (no `-n 1`) run forever. Either bound them (`-d -t N`, `-c N`, `-n 1`, ) or launch with `run_in_background: true` and stop it explicitly (`TaskStop`).
 
 **adb-shell vs WebDriver overlap.** Both can press keys, type, and tap. Tie-breakers:
 
@@ -399,12 +368,11 @@ For the full per-command table (response on stdout, exact parsing recipe per com
 
 ### Persistent session artifacts
 
-After (and during) a session, the workspace and home directory contain:
+After (and during) a session, the workspace contains:
 
 - **`.kobiton/sessions/<session-id>/screenshot-<ts>.png`** - every screenshot captured during the session.
 - **`.kobiton/sessions/<session-id>/source-<ts>.full.xml`** - every raw page-source dump captured during the session.
 - **`.kobiton/sessions/<session-id>/source-<ts>.xml`** - the lean view of each dump (the file to read).
-- **`~/.kobiton/.session`** - the JWT for the most recently created session, written by `session create` whether or not `--hide` is passed. The CLI uses this implicitly; treat it as opaque and never read it into chat. It's overwritten by the next `session create`.
 
 `<ts>` is the capture's epoch seconds, so files sort chronologically; the kinds and names match [`webdriver.md` § Observe](../drive-automation-session/references/webdriver.md#observe).
 
@@ -412,20 +380,19 @@ The Kobiton portal also hosts a live session view at:
 
     <portal-base>/sessions/<session-id>
 
-Where `<portal-base>` is derived from the `KOBITON_PORTAL` value in the active profile by replacing the `api` host prefix with `portal` (e.g., `https://api.kobiton.com` -> `https://portal.kobiton.com`, `https://api-test.kobiton.com` -> `https://portal-test.kobiton.com`). Surface this URL when summarizing a finished session so the user can review the recorded video and logs.
+Where `<portal-base>` is derived from the Kobiton MCP server's URL in `.mcp.json` by dropping `/mcp` and replacing the `api` host prefix with `portal` (e.g., `https://api.kobiton.com/mcp` -> `https://portal.kobiton.com`, `https://api-test.kobiton.com/mcp` -> `https://portal-test.kobiton.com`). Surface this URL when summarizing a finished session so the user can review the recorded video and logs.
 
 ## Error Handling
 
-- **Unexpected argument / unknown flag**: run `$KOBITON_BIN <command> --help` to discover the correct syntax, then retry with the right arguments. Never guess flags. Exception: never drop `--hide` from `session create` - if it is rejected, the cached build is too old (see below).
-- **`Refusing to run 'session create' ... does not support --hide`** from the wrapper: the pinned build is not cached and the fallback build predates `--hide`, so creating a session would print the bearer token. Run `/automate:setup` (or re-open the session so the SessionStart hook downloads the pinned build), then retry the same command.
-- **`wd` errors**: WebDriver failures (e.g. no such element) print a top-level `{"error":"<error>","message":"…"}` and exit 0 - check `.error` in the output. Transport failures (`Failed to connect to Direct Hub`, `Invalid session '<id>'`) print plain text on stderr and exit non-zero - check `$?` as well, and retry the command once. A bounded `device log` exiting 124 (`timeout`) or 142 (perl-alarm) is the bound firing, not a failure.
+- **Unexpected argument / unknown flag**: run `$KOBITON_BIN <command> --help` to discover the correct syntax, then retry with the right arguments. Never guess flags. Exception: never drop `--hide` from `session create` - if it is rejected, the installed CLI is too old (see below).
+- **`refusing to run 'session create' ... does not support --hide`** from the wrapper: the installed CLI predates `--hide`, so creating a session would print the bearer token. Ask the user to update the CLI from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli), then retry the same command.
+- **`wd` errors**: WebDriver failures (e.g. no such element) print a top-level `{"error":"<error>","message":"…"}` and exit 0 - check `.error` in the output. Transport failures (`Failed to connect to Direct Hub`, `Invalid session '<id>'`) print plain text on stderr and exit non-zero - check `$?` as well, and retry the command once. A `device log` you stopped is not a failure.
 - **Session create failed**: device may be offline, already reserved, or the UDID is wrong - verify availability with the `listDevices` MCP tool before retrying.
 - **Session expired / auth error mid-flow**: `session ping` fails or a command returns auth error - offer to create a new session.
 - **`no such element`, `stale element reference` and other WebDriver errors**: see [`webdriver.md` § Responses and errors](../drive-automation-session/references/webdriver.md#responses-and-errors) for the next move; capture the page source (Step 4) before re-planning a selector.
-- **Binary not found**: no cached CLI build exists under `~/.kobiton/cli/` - run `/automate:setup` (or re-open the session so the SessionStart hook downloads the pinned build). If the platform is unsupported (Intel Mac, non-x64), recommend `run-automation-suite` or the MCP tools instead.
-- **Checksum mismatch during install**: the download was corrupted or tampered with - the installer discards it and keeps any existing cache. Retry `/automate:setup`; if it persists, report it on the plugin repo.
-- **Version drift warning from `run.sh`**: the pinned build is not cached (usually pruned upstream) and a different cached build is being used - run `/automate:doctor` to see pinned vs installed vs latest, and update the automate plugin to its latest version (newer releases pin a validated build).
-- **Missing credentials**: direct the user to run `/automate:doctor` first to see what's missing; if the credentials file is missing or incomplete, run `/automate:setup` to fetch and write fresh credentials.
+- **`Error: the kobiton CLI is not installed`** (exit 127): ask the user to install it from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli) and open a new terminal, then retry. If the CLI has no build for this machine, recommend `run-automation-suite` or the MCP tools instead.
+- **`A newer kobiton CLI build is available`** (stderr, at most once a day): the command still ran; relay the line once and leave the update to the user.
+- **Missing credentials** (`Error: Missing …` or `Error: Profile [...] not found` from the wrapper): ask the user to run `/automate:doctor` to see what's missing, then `/automate:setup`.
 
 ## Examples
 
@@ -438,7 +405,7 @@ The skill walks through:
 1. Query MCP `listDevices` filtered to Android Pixel and pick the first AVAILABLE one - say UDID `9B211FFAZ0017F`, device id `4218`.
 2. Create the session:
 
-       ~/.kobiton/bin/kobiton -u 9B211FFAZ0017F session create --hide
+       $KOBITON_BIN -u 9B211FFAZ0017F session create --hide
 
    Output is `Session 12345 created for device 9B211FFAZ0017F.` (and no token line, thanks to `--hide`). Capture the ID.
 
@@ -448,25 +415,25 @@ The skill walks through:
 
 4. Press Home (in case another app was foregrounded), then launch Settings:
 
-       ~/.kobiton/bin/kobiton wd post execute/sync \
+       $KOBITON_BIN wd post execute/sync \
          '{"script":"mobile: pressKey","args":[{"keycode":3}]}'
-       ~/.kobiton/bin/kobiton app run com.android.settings
+       $KOBITON_BIN app run com.android.settings
 
 5. Find the "Display" row by visible text:
 
-       ~/.kobiton/bin/kobiton wd post element \
+       $KOBITON_BIN wd post element \
          '{"using":"xpath","value":"//*[@text=\"Display\"]"}'
 
    The CLI prints the unwrapped element object, `{"ELEMENT":"…","element-6066-11e4-a52e-4f735466cecf":"…"}`; extract the element ID with the extractor in [`webdriver.md` § Transports](../drive-automation-session/references/webdriver.md#transports).
 
 6. Click it (substituting the captured `ELEMENT_ID`):
 
-       ~/.kobiton/bin/kobiton wd post element/<ELEMENT_ID>/click '{}'
+       $KOBITON_BIN wd post element/<ELEMENT_ID>/click '{}'
 
 7. Capture the screenshot (one `TS` per observation, as in Step 4):
 
        TS=$(date +%s)
-       ~/.kobiton/bin/kobiton wd get screenshot \
+       $KOBITON_BIN wd get screenshot \
          | base64 -d \
          > .kobiton/sessions/12345/screenshot-$TS.png
        echo "$TS"
@@ -477,7 +444,7 @@ The skill walks through:
 
 9. If the user is finished, end the session:
 
-       ~/.kobiton/bin/kobiton session end
+       $KOBITON_BIN session end
 
 ### Example 2: Push a file, verify it landed, pull logs back (Android)
 
@@ -487,25 +454,25 @@ The skill walks through:
 
 1. Check whether the existing session is still alive:
 
-       ~/.kobiton/bin/kobiton session ping
+       $KOBITON_BIN session ping
 
    Exit 0 -> reuse it. Non-zero -> create a new one as in Example 1.
 
 2. Push the file:
 
-       ~/.kobiton/bin/kobiton file push ./test-data.json /sdcard/Download/test-data.json
+       $KOBITON_BIN file push ./test-data.json /sdcard/Download/test-data.json
 
 3. Verify with adb shell:
 
-       ~/.kobiton/bin/kobiton device adb-shell ls -la /sdcard/Download/test-data.json
+       $KOBITON_BIN device adb-shell ls -la /sdcard/Download/test-data.json
 
    Expect a line like `-rw-rw---- 1 root sdcard_rw 1234 2026-05-19 09:30 /sdcard/Download/test-data.json`. Surface that line to the user.
 
 4. Pull logs into the workspace:
 
-       ~/.kobiton/bin/kobiton file pull /sdcard/logs.txt ./logs.txt
+       $KOBITON_BIN file pull /sdcard/logs.txt ./logs.txt
 
-5. Read `./logs.txt` and report a one-line summary plus the file path. Do **not** echo the entire log to chat - it's likely large; instead `head -50` it or grep for keywords the user cares about.
+5. Read `./logs.txt` and report a one-line summary plus the file path. Do **not** echo the entire log to chat - it's likely large; instead `Read` its first 50 lines, or search it with the `Grep` tool for keywords the user cares about.
 
 ### Example 3: Inspection-only - dump page source, list clickable elements (Android)
 
@@ -513,19 +480,17 @@ The skill walks through:
 
 Assumes a session is already active (run `session ping` first; if expired, create a new one).
 
-1. Dump the source and write its lean view - ensure the artifacts directory exists first, and substitute `$SKILL_DIR` with this skill's absolute directory ([How It Works](#how-it-works)):
+1. Dump the source and write its lean view - ensure the artifacts directory exists first, and substitute `$KOBITON_BIN` ([How It Works](#how-it-works)):
 
        mkdir -p .kobiton/sessions/12345
        TS=$(date +%s)
-       ~/.kobiton/bin/kobiton wd get source \
+       $KOBITON_BIN wd get source \
          > .kobiton/sessions/12345/source-$TS.full.xml
-       node "$SKILL_DIR/../drive-automation-session/scripts/ui-tree.js" \
+       node <plugin-root>/skills/drive-automation-session/scripts/ui-tree.js \
          .kobiton/sessions/12345/source-$TS.full.xml \
          > .kobiton/sessions/12345/source-$TS.xml
 
-2. Read the lean `source-<ts>.xml` - every clickable element is in it with `clickable="true"`, its `resource-id` / `content-desc` / `text` and its `bounds`. On a long screen, a quick filter of the lean file is enough:
-
-       grep 'clickable="true"' .kobiton/sessions/12345/source-<ts>.xml | head -20
+2. Read the lean `source-<ts>.xml` - every clickable element is in it with `clickable="true"`, its `resource-id` / `content-desc` / `text` and its `bounds`. On a long screen, searching the lean file for `clickable="true"` with the `Grep` tool (first 20 matches) is enough.
 
    The lean view is all this question needs. Reach for the full file only for the [`webdriver.md`](../drive-automation-session/references/webdriver.md#when-to-open-the-full-source) cases - for example a targeted structured query such as `xmllint --xpath '//*[@clickable="true"]/@resource-id' .kobiton/sessions/12345/source-<ts>.full.xml` (Android) when you need an attribute the lean view leaves out.
 
@@ -534,7 +499,7 @@ Assumes a session is already active (run `session ping` first; if expired, creat
 ## Resources
 
 - [Appium 2.x documentation](https://appium.io/docs/en/2.0/) - driver-specific docs (UiAutomator2 for Android, XCUITest for iOS) for the WebDriver endpoints called via `wd post` / `wd get`.
-- [`kobiton/automate` plugin source](https://github.com/kobiton/automate) - issue tracker and source for the CLI wrapper (`skills/run-interactive-session/scripts/run.sh`), the install script, and the `CLI_VERSION` pin.
+- [`kobiton/automate` plugin source](https://github.com/kobiton/automate) - issue tracker and source for the CLI wrapper (`skills/run-interactive-session/scripts/run.sh`).
 - [`run-automation-suite`](../run-automation-suite/SKILL.md) - sister skill for non-interactive runs of an existing Appium script. Use it when the user wants to execute a full test suite rather than drive the device step-by-step, or when the host platform has no published CLI build (e.g. Intel Macs).
-- `/automate:setup` - install / refresh the CLI symlink and the credentials profile at `~/.kobiton/.credentials`.
-- `/automate:doctor` - read-only health check for CLI symlink, credentials file, active profile, and required fields.
+- `/automate:setup` - save the user's Kobiton credentials for the plugin's scripts.
+- `/automate:doctor` - read-only checks of the installed CLI and the saved credentials.

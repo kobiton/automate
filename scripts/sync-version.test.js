@@ -17,7 +17,7 @@ function setupFixture(root, version = '1.2.0') {
   writeJson(join(root, '.claude-plugin/marketplace.json'), {
     name: 'kobiton',
     metadata: {version: '1.0.0'},
-    plugins: [{name: 'automate', version}]
+    plugins: [{name: 'automate', version, source: {source: 'github', repo: 'kobiton/automate', ref: `claude-plugin-v${version}`}}]
   })
 
   mkdirSync(join(root, '.codex/.codex-plugin'), {recursive: true})
@@ -65,6 +65,18 @@ describe('syncVersion', () => {
       expect(readJson(dir, 'server.json').version).toBe('1.3.0')
       expect(readJson(dir, '.claude-plugin/marketplace.json').plugins[0].version).toBe('1.3.0')
       expect(readJson(dir, '.cursor-plugin/marketplace.json').plugins[0].version).toBe('1.3.0')
+    })
+
+    it('points the Claude marketplace entry at the release tag of the version', () => {
+      setupFixture(dir, '1.2.0')
+      writeJson(join(dir, 'package.json'), {name: 'automate', version: '1.3.0', type: 'module'})
+
+      expect(syncVersion(dir).errors).toEqual([])
+      expect(readJson(dir, '.claude-plugin/marketplace.json').plugins[0].source).toEqual({
+        source: 'github',
+        repo: 'kobiton/automate',
+        ref: 'claude-plugin-v1.3.0'
+      })
     })
 
     it('never touches marketplace metadata.version (the catalog version)', () => {
@@ -137,6 +149,22 @@ describe('syncVersion', () => {
 
       const {errors} = syncVersion(dir, {check: true})
       expect(errors).toContainEqual(expect.stringContaining('plugins["automate"].version is "1.1.0", expected 1.2.0'))
+    })
+
+    it('fails when the Claude marketplace entry installs another tag or a local folder', () => {
+      setupFixture(dir, '1.2.0')
+      const market = readJson(dir, '.claude-plugin/marketplace.json')
+      market.plugins[0].source.ref = 'claude-plugin-v1.1.0'
+      writeJson(join(dir, '.claude-plugin/marketplace.json'), market)
+      expect(syncVersion(dir, {check: true}).errors).toEqual([
+        '.claude-plugin/marketplace.json plugins["automate"].source.ref is "claude-plugin-v1.1.0", expected claude-plugin-v1.2.0. Run `pnpm run build:version` to fix this.'
+      ])
+
+      market.plugins[0].source = './'
+      writeJson(join(dir, '.claude-plugin/marketplace.json'), market)
+      expect(syncVersion(dir).errors).toEqual([
+        '.claude-plugin/marketplace.json plugins["automate"].source must install the release tag: {"source": "github", "repo": "kobiton/automate", "ref": "claude-plugin-v1.2.0"}'
+      ])
     })
 
     it('fails when the CHANGELOG top entry does not match', () => {
