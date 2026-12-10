@@ -31,8 +31,8 @@ The manifest now carries the privacy policy link.
 
 ### Changed: skills pre-approve fewer tools
 
-Each skill and command pre-approves only `Read`, `TaskStop`, its own plugin scripts and a few narrow commands.
-Claude Code now asks you once before other calls, such as `node`, `curl`, `open`, a script by path, or one skill handing off to another.
+Each skill and command pre-approves only `Read`, `TaskStop`, a few narrow commands and its own plugin scripts, except the ones that run the kobiton CLI and the virtualUSB client.
+Claude Code now asks you once before other calls, such as a kobiton CLI or virtualUSB command, `node`, `curl`, `open`, a script by path, or one skill handing off to another.
 `run-interactive-session` and `debug-device-over-vusb` read and search their workspace files with the `Read` and `Grep` tools, so no skill pre-approves `cat`, `grep`, `head` or `tail`.
 
 ### Changed: the skills leave the credentials to their scripts

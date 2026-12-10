@@ -1,7 +1,7 @@
 ---
 name: run-interactive-session
 description: Perform interactive testing on Kobiton devices using natural language. Translates user intents into CLI commands - WebDriver actions (find elements, type, click, swipe), device operations (adb shell, screen capture, port forwarding), file management (push/pull), app management, and test execution. Use when the user wants to interact with a mobile device on Kobiton, run exploratory tests, inspect device state, manage files on a device, or execute test sessions - even if they don't say "interactive test" explicitly. Trigger with "interact with kobiton device", "explore on kobiton", or "tap/swipe on device".
-allowed-tools: Read, TaskStop, Bash(bash <plugin-root>/skills/run-interactive-session/scripts/run.sh *), Bash(mkdir -p .kobiton/*), Bash(date +%s), Bash(base64 -d *), Bash(test -s *), Bash(jq *), Bash(xmllint *)
+allowed-tools: Read, TaskStop, Bash(mkdir -p .kobiton/*), Bash(date +%s), Bash(base64 -d *), Bash(test -s *), Bash(jq *), Bash(xmllint *)
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
@@ -44,7 +44,7 @@ Every command is self-contained - no env vars to manage between calls:
 
     bash <plugin-root>/skills/run-interactive-session/scripts/run.sh <cli-args>
 
-`$KOBITON_BIN` is used as shorthand throughout this document. In every Bash command, write the full `bash <plugin-root>/skills/run-interactive-session/scripts/run.sh` in its place - a shell variable does not persist between Bash calls, and the full command is what the plugin pre-approves.
+`$KOBITON_BIN` is used as shorthand throughout this document. In every Bash command, write the full `bash <plugin-root>/skills/run-interactive-session/scripts/run.sh` in its place - a shell variable does not persist between Bash calls.
 Never call a `kobiton` on `PATH` directly: the wrapper is what passes the credentials and keeps the session token out of the transcript.
 
 The skill reaches the sibling `drive-automation-session` skill at `<plugin-root>/skills/drive-automation-session/`.
