@@ -56,6 +56,14 @@ describe('run.sh', () => {
     expect(existsSync(join(home, '.kobiton', 'cli'))).toBe(false)
   })
 
+  it('takes the portal from the plugin\'s .mcp.json when the profile has none', () => {
+    makeFakeCli(bin, VERSION)
+    writeFileSync(join(home, '.kobiton', '.credentials'), '[default]\nKOBITON_USER = alice\nKOBITON_API_KEY = secret-key\n')
+    const r = run(['device', 'list'])
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain('PORTAL=https://api.kobiton.com TOOL=Claude')
+  })
+
   it('falls back to ~/.local/bin when kobiton is not on PATH yet', () => {
     makeFakeCli(join(home, '.local', 'bin'), VERSION)
     const r = run(['session', 'ping'])

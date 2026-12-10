@@ -207,6 +207,15 @@ describe('vusb.sh wrapper', () => {
     ])
   })
 
+  it('takes the API host from the plugin\'s .mcp.json on login when the profile has no portal', () => {
+    makeFakeVusb(bin, VERSION)
+    mkdirSync(join(home, '.kobiton'))
+    writeFileSync(join(home, '.kobiton', '.credentials'), '[default]\nKOBITON_USER = alice\nKOBITON_API_KEY = secret-key\n')
+    const r = run(WRAPPER, ['login'], darwin())
+    expect(r.code).toBe(0)
+    expect(r.stdout.split('\n').filter(Boolean).slice(0, 3)).toEqual(['ARG:login', 'ARG:--apibaseurl', 'ARG:https://api.kobiton.com'])
+  })
+
   it('leaves login untouched when --apikey is given explicitly', () => {
     makeFakeVusb(bin, VERSION)
     const r = run(WRAPPER, ['login', '--apikey', 'k', '--username', 'u', '--apibaseurl', 'https://api.example.com'], darwin())

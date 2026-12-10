@@ -87,11 +87,9 @@ fi
 if [ -z "${KOBITON_PORTAL:-}" ]; then
   MCP_FILE="$PROJECT_ROOT/.mcp.json"
   if [ -f "$MCP_FILE" ]; then
-    MCP_URL=$(MCP_FILE="$MCP_FILE" node -e "
-      const m=JSON.parse(require('fs').readFileSync(process.env.MCP_FILE,'utf8'));
-      const s=m.mcpServers?.kobiton;
-      console.log(s?.url || '');
-    " 2>/dev/null || true)
+    # The first "url" value in the file: the kobiton server's
+    MCP_URL="$(sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$MCP_FILE")"
+    MCP_URL="${MCP_URL%%$'\n'*}"
     if [ -n "$MCP_URL" ]; then
       export KOBITON_PORTAL="${MCP_URL%/mcp}"
     fi
