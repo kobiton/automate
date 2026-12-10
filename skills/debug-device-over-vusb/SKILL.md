@@ -1,7 +1,7 @@
 ---
 name: debug-device-over-vusb
 description: Debug the user's app on a real Kobiton device attached to this machine over virtualUSB, driven by natural language. Checks that the virtualUSB client is installed (and names its install page when it isn't), finds vUSB-ready private devices with the listDevices virtualUsb filter, connects the chosen device with the virtualUSB CLI so it shows up in adb / Xcode locally, runs the debug loop (install build, reproduce, capture logcat / device logs, screenshots), and always disconnects. Use when the user wants to "debug on a real device", "see the device in adb / Xcode", "plug the Kobiton device into my machine", or says "virtualUSB" / "vusb". Not for exploratory testing through the Kobiton session CLI - that is run-interactive-session.
-allowed-tools: Read, TaskStop, Bash(bash <plugin-root>/skills/debug-device-over-vusb/scripts/vusb-preflight.sh), Bash(bash <plugin-root>/skills/debug-device-over-vusb/scripts/vusb.sh *), Bash(mkdir -p .kobiton/vusb/*), Bash(adb devices *), Bash(adb -s *), Bash(adb kill-server), Bash(xcrun devicectl *), Bash(uname -s), Bash(pgrep -f *), Bash(idevice_id -l), Bash(ideviceinfo -u *), Bash(idevicesyslog -u *), Bash(ideviceinstaller -u *), Bash(sleep *)
+allowed-tools: Read, TaskStop, Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/debug-device-over-vusb/scripts/vusb-preflight.sh), Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/debug-device-over-vusb/scripts/vusb.sh *), Bash(mkdir -p .kobiton/vusb/*), Bash(adb devices *), Bash(adb -s *), Bash(adb kill-server), Bash(xcrun devicectl *), Bash(uname -s), Bash(pgrep -f *), Bash(idevice_id -l), Bash(ideviceinfo -u *), Bash(idevicesyslog -u *), Bash(ideviceinstaller -u *), Bash(sleep *)
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
@@ -32,8 +32,8 @@ Before the flow can succeed:
 
 ## How It Works
 
-`<plugin-root>` is the folder this plugin is installed in: this file is `<plugin-root>/skills/debug-device-over-vusb/SKILL.md`.
-Every client call goes through the plugin's wrapper `<plugin-root>/skills/debug-device-over-vusb/scripts/vusb.sh`, which:
+`${CLAUDE_PLUGIN_ROOT}` is the folder this plugin is installed in: this file is `${CLAUDE_PLUGIN_ROOT}/skills/debug-device-over-vusb/SKILL.md`.
+Every client call goes through the plugin's wrapper `${CLAUDE_PLUGIN_ROOT}/skills/debug-device-over-vusb/scripts/vusb.sh`, which:
 
 - **finds the client** - the first `vusb` on `PATH` (`vusb.exe` on Windows), else where the installer puts it: `/Applications/virtualUSB.app/Contents/MacOS/vusb`, `/opt/kobiton/bin/vusb`, `C:\Program Files\virtualUSB\vusb.exe`. No client → exit 127 with the install page;
 - **signs the client in** - `login` uses the credentials `/automate:setup` saved;
@@ -41,7 +41,7 @@ Every client call goes through the plugin's wrapper `<plugin-root>/skills/debug-
 
 `vusb connect --udid <udid>` books the device *and* attaches it; there is no separate reservation. `vusb disconnect --udid <udid>` releases it. `vusb status` lists attached devices, but its exit code is not a reliable success signal - always parse its output (shapes in [`references/cli-reference.md`](references/cli-reference.md)).
 
-`$VUSB` is shorthand throughout this document for `bash <plugin-root>/skills/debug-device-over-vusb/scripts/vusb.sh` - write that command in full in every Bash call; a shell variable does not persist between calls, and the full command is what the plugin pre-approves.
+`$VUSB` is shorthand throughout this document for `bash ${CLAUDE_PLUGIN_ROOT}/skills/debug-device-over-vusb/scripts/vusb.sh` - write that command in full in every Bash call; a shell variable does not persist between calls, and the full command is what the plugin pre-approves.
 
 ## Conventions
 
@@ -62,7 +62,7 @@ Every client call goes through the plugin's wrapper `<plugin-root>/skills/debug-
 
 Run, once:
 
-    bash <plugin-root>/skills/debug-device-over-vusb/scripts/vusb-preflight.sh
+    bash ${CLAUDE_PLUGIN_ROOT}/skills/debug-device-over-vusb/scripts/vusb-preflight.sh
 
 Read the `key=value` lines on stdout (contract in [`references/cli-reference.md`](references/cli-reference.md#preflight-keyvalue-contract)); the last line is `outcome=`:
 
