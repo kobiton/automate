@@ -256,6 +256,7 @@ Releases are managed by maintainers only. The process:
 4. Tag: `git tag vX.Y.Z`
 5. Push: `git push origin main --tags`
 6. Create a GitHub Release from the tag with the changelog entry as the body
+7. Once the `Publish Claude plugin` workflow has pushed `claude-plugin-vX.Y.Z`, set the Claude plugin directory listing's **Settings → Tracked branch or tag** to it; saving scans the tag as a new version, and unless auto-publish is on, select Publish once its checks pass
 
 Contributors do **not** need to bump the plugin version or update the changelog — maintainers handle this during release. The tool catalog package below is the one exception.
 
@@ -271,7 +272,7 @@ Pre-release versions (`X.Y.Z-<channel>.N`) are published by maintainers running 
 Claude Code and the Claude plugin directory install the tag `claude-plugin-v<version>`, whose commit holds the built plugin folder and nothing else.
 After a release commit reaches `main`, the `Publish Claude plugin` workflow builds that folder, commits it on top of the release commit and pushes the tag; `.claude-plugin/marketplace.json` already names it.
 To check a build before release, maintainers run the workflow manually on a branch with a pre-release id such as `beta.1`, which tags `claude-plugin-v<version>-beta.1`.
-The directory listing follows a tag: after the tag is pushed, change the listing's tracked tag to it and publish the update.
+The directory listing stays on the tag it tracks until it is changed, so every release ends with release step 7.
 
 ### MCP Registry listing
 
