@@ -1,7 +1,7 @@
 ---
 name: run-interactive-session
 description: Perform interactive testing on Kobiton devices using natural language. Translates user intents into CLI commands - WebDriver actions (find elements, type, click, swipe), device operations (adb shell, screen capture, port forwarding), file management (push/pull), app management, and test execution. Use when the user wants to interact with a mobile device on Kobiton, run exploratory tests, inspect device state, manage files on a device, or execute test sessions - even if they don't say "interactive test" explicitly. Trigger with "interact with kobiton device", "explore on kobiton", or "tap/swipe on device".
-allowed-tools: Read, TaskStop, Bash(bash <plugin-root>/skills/run-interactive-session/scripts/run.sh *), Bash(mkdir -p .kobiton/*), Bash(date +%s), Bash(base64 -d *), Bash(test -s *), Bash(jq *), Bash(xmllint *)
+allowed-tools: Read, TaskStop, Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/run-interactive-session/scripts/run.sh *), Bash(mkdir -p .kobiton/*), Bash(date +%s), Bash(base64 -d *), Bash(test -s *), Bash(jq *), Bash(xmllint *)
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
@@ -33,8 +33,8 @@ If a command fails with a credentials error, direct the user to run `/automate:d
 
 ## How It Works
 
-`<plugin-root>` is the folder this plugin is installed in: this file is `<plugin-root>/skills/run-interactive-session/SKILL.md`.
-All CLI calls go through the plugin's wrapper `<plugin-root>/skills/run-interactive-session/scripts/run.sh`, which automatically handles:
+`${CLAUDE_PLUGIN_ROOT}` is the folder this plugin is installed in: this file is `${CLAUDE_PLUGIN_ROOT}/skills/run-interactive-session/SKILL.md`.
+All CLI calls go through the plugin's wrapper `${CLAUDE_PLUGIN_ROOT}/skills/run-interactive-session/scripts/run.sh`, which automatically handles:
 
 - **CLI lookup** - runs the first `kobiton` on `PATH`, else `~/.local/bin/kobiton` (where the installer puts it). No CLI → exit 127 with the install page.
 - **Credentials** - the ones `/automate:setup` saved.
@@ -42,12 +42,12 @@ All CLI calls go through the plugin's wrapper `<plugin-root>/skills/run-interact
 
 Every command is self-contained - no env vars to manage between calls:
 
-    bash <plugin-root>/skills/run-interactive-session/scripts/run.sh <cli-args>
+    bash ${CLAUDE_PLUGIN_ROOT}/skills/run-interactive-session/scripts/run.sh <cli-args>
 
-`$KOBITON_BIN` is used as shorthand throughout this document. In every Bash command, write the full `bash <plugin-root>/skills/run-interactive-session/scripts/run.sh` in its place - a shell variable does not persist between Bash calls, and the full command is what the plugin pre-approves.
+`$KOBITON_BIN` is used as shorthand throughout this document. In every Bash command, write the full `bash ${CLAUDE_PLUGIN_ROOT}/skills/run-interactive-session/scripts/run.sh` in its place - a shell variable does not persist between Bash calls, and the full command is what the plugin pre-approves.
 Never call a `kobiton` on `PATH` directly: the wrapper is what passes the credentials and keeps the session token out of the transcript.
 
-The skill reaches the sibling `drive-automation-session` skill at `<plugin-root>/skills/drive-automation-session/`.
+The skill reaches the sibling `drive-automation-session` skill at `${CLAUDE_PLUGIN_ROOT}/skills/drive-automation-session/`.
 
 ## Conventions
 
@@ -167,7 +167,7 @@ Decode the screenshot into its file, save the source as the full source, then wr
       | base64 -d \
       > .kobiton/sessions/<session-id>/screenshot-$TS.png
     $KOBITON_BIN wd get source > .kobiton/sessions/<session-id>/source-$TS.full.xml
-    node <plugin-root>/skills/drive-automation-session/scripts/ui-tree.js \
+    node ${CLAUDE_PLUGIN_ROOT}/skills/drive-automation-session/scripts/ui-tree.js \
       .kobiton/sessions/<session-id>/source-$TS.full.xml \
       > .kobiton/sessions/<session-id>/source-$TS.xml
     echo "$TS"
@@ -194,7 +194,7 @@ This terminates the Kobiton-side session and frees the device. The local artifac
     $KOBITON_BIN wd post <path> '<json>'   # POST /session/<current-session>/<path>
     $KOBITON_BIN wd get <path>             # GET  /session/<current-session>/<path>
 
-Every operation's `<path>` and body (find, click, type, clear, text, source, screenshot, window size, orientation, URL, alerts, back / home, swipe and tap), the selector rules, the find-then-act workflow and the response and error shapes live in the reference shared with `drive-automation-session`: [`<plugin-root>/skills/drive-automation-session/references/webdriver.md`](../drive-automation-session/references/webdriver.md).
+Every operation's `<path>` and body (find, click, type, clear, text, source, screenshot, window size, orientation, URL, alerts, back / home, swipe and tap), the selector rules, the find-then-act workflow and the response and error shapes live in the reference shared with `drive-automation-session`: [`${CLAUDE_PLUGIN_ROOT}/skills/drive-automation-session/references/webdriver.md`](../drive-automation-session/references/webdriver.md).
 Read it before the first `wd` call in a session.
 For example, `wd post element '{"using":"accessibility id","value":"Open Settings"}'` finds an element and `wd get window/rect` returns the window size.
 
@@ -486,7 +486,7 @@ Assumes a session is already active (run `session ping` first; if expired, creat
        TS=$(date +%s)
        $KOBITON_BIN wd get source \
          > .kobiton/sessions/12345/source-$TS.full.xml
-       node <plugin-root>/skills/drive-automation-session/scripts/ui-tree.js \
+       node ${CLAUDE_PLUGIN_ROOT}/skills/drive-automation-session/scripts/ui-tree.js \
          .kobiton/sessions/12345/source-$TS.full.xml \
          > .kobiton/sessions/12345/source-$TS.xml
 

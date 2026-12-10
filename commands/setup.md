@@ -1,27 +1,27 @@
 ---
 name: setup
 description: Fetch Kobiton credentials through the authenticated MCP server and save them for the plugin's scripts.
-allowed-tools: Read, Bash(bash <plugin-root>/scripts/legacy-cleanup.sh)
+allowed-tools: Read, Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/legacy-cleanup.sh)
 ---
 
 # Kobiton Automate Setup
 
 Set up the plugin: remove the plugin's wrapper links from `~/.kobiton/bin/`, then have the bundled `write-credentials.js` script fetch the user's Kobiton credentials and save them. The API key goes straight from Kobiton to the saved profile: it never appears in a tool result, a command you run, or your replies. After writing, recommend running `/automate:doctor` to verify.
 
-`<plugin-root>` is the folder this plugin is installed in: this file is `<plugin-root>/commands/setup.md`.
+`${CLAUDE_PLUGIN_ROOT}` is the folder this plugin is installed in: this file is `${CLAUDE_PLUGIN_ROOT}/commands/setup.md`.
 
 Every host runs this command once after install. GitHub Copilot CLI and Gemini CLI load it too (Copilot via this Claude-format `.md`, Gemini via the bundled TOML at `commands/automate/setup.toml`). Cursor CLI loads this same `.md` via the `commands` field in `.cursor-plugin/plugin.json`, but registers it without the plugin namespace (it appears as `/setup`, distinguishable from Cursor's built-in `/setup` by its Kobiton description). Codex CLI has no plugin slash commands: there this file ships as the plugin skill `automate:setup`. On Codex, read every `/automate:setup` / `/automate:doctor` mention as the `automate:setup` / `automate:doctor` skill.
 
 ## Step 0: Remove the plugin's links from `~/.kobiton/bin/`
 
 ```bash
-bash <plugin-root>/scripts/legacy-cleanup.sh
+bash ${CLAUDE_PLUGIN_ROOT}/scripts/legacy-cleanup.sh
 ```
 
 It removes `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/vusb` only when they are links to this plugin's wrappers (`removed=<path>`; anything else stays, with a `kept=<path> (<reason>)` line), and prints `cache=<dir> <size>` for each folder of downloaded kobiton CLI or virtualUSB builds under `~/.kobiton/`.
 
 - **No `cache=` line**: continue to Step 1.
-- **`cache=` lines**: ask the user once: "<dirs> hold kobiton CLI and virtualUSB builds (<sizes>) that the plugin does not use. Delete them?" If they agree, run `bash <plugin-root>/scripts/legacy-cleanup.sh --delete-caches` and relay its `deleted=` and `kept=` lines. Either way, continue to Step 1.
+- **`cache=` lines**: ask the user once: "<dirs> hold kobiton CLI and virtualUSB builds (<sizes>) that the plugin does not use. Delete them?" If they agree, run `bash ${CLAUDE_PLUGIN_ROOT}/scripts/legacy-cleanup.sh --delete-caches` and relay its `deleted=` and `kept=` lines. Either way, continue to Step 1.
 
 Setup does not install the kobiton CLI or the virtualUSB client; the user installs them from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli) and [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb), and `/automate:doctor` checks both.
 
@@ -33,12 +33,12 @@ Setup does not install the kobiton CLI or the virtualUSB client; the user instal
 - Steps 0, 1 and 6 write under `~/.kobiton/`, and Step 6 needs network access. When the host runs commands in a sandbox that blocks either (Codex CLI does by default), ask the user to approve running that exact command outside the sandbox; never change the command or its environment to get around it.
 - On Windows, run the `bash` blocks in Git Bash (Git for Windows' `bash.exe`, not WSL's); the `node` commands run in any shell.
 
-Steps 1 to 6 run the bundled script `<plugin-root>/scripts/write-credentials.js`.
+Steps 1 to 6 run the bundled script `${CLAUDE_PLUGIN_ROOT}/scripts/write-credentials.js`.
 
 ## Step 1: Create a setup challenge
 
 ```bash
-node "<plugin-root>/scripts/write-credentials.js" --init
+node "${CLAUDE_PLUGIN_ROOT}/scripts/write-credentials.js" --init
 ```
 
 It prints one line, `CHALLENGE <challenge>`. Keep `<challenge>` for Step 2. Each run replaces the previous setup secret, so always pass the challenge from the most recent `--init`. The matching secret stays in a private file on disk that only the script reads.
@@ -67,7 +67,7 @@ The exchange token is single-use and expires in a few minutes; it is not an API 
 Run:
 
 ```bash
-node "<plugin-root>/scripts/write-credentials.js" --show-profile default
+node "${CLAUDE_PLUGIN_ROOT}/scripts/write-credentials.js" --show-profile default
 ```
 
 - **`PROFILE_FREE`** (file missing, or no `[default]` section): use profile name `default` without asking the user, and skip Step 4.
@@ -82,7 +82,7 @@ node "<plugin-root>/scripts/write-credentials.js" --show-profile default
 Run:
 
 ```bash
-node "<plugin-root>/scripts/write-credentials.js" --show-profile <chosen>
+node "${CLAUDE_PLUGIN_ROOT}/scripts/write-credentials.js" --show-profile <chosen>
 ```
 
 - **`PROFILE_FREE`**: skip to Step 5.
@@ -116,7 +116,7 @@ Then ask the user:
 ## Step 6: Write the profile
 
 ```bash
-node "<plugin-root>/scripts/write-credentials.js" --token=<exchangeToken> --portal=<portal> --profile=<chosen>
+node "${CLAUDE_PLUGIN_ROOT}/scripts/write-credentials.js" --token=<exchangeToken> --portal=<portal> --profile=<chosen>
 ```
 
 Keep the `=` form: a token can begin with `-`. Add `--overwrite` only when the user chose (1) in Step 4. Substitute `<exchangeToken>` and `<portal>` from Step 2. The script redeems the token directly with Kobiton, writes the profile atomically with mode 0600 (other profiles and their positions are preserved), and prints `WROTE <chosen> (key …<last4>)`.
