@@ -2,6 +2,8 @@
 
 Cross-tool agent instructions for the Kobiton mobile testing platform's MCP plugin. This file is the host-agnostic equivalent of `skills/run-automation-suite/SKILL.md`. It's read by Gemini CLI (via `contextFileName`), GitHub Copilot CLI, and Cursor CLI. Codex CLI reads the mirrored `.codex/skills/*/SKILL.md` instead; Claude Code reads `skills/*/SKILL.md` directly.
 
+A note for Claude Code users: the `create-test-run` skill is served to Claude Code from the Kobiton MCP server at `https://api.kobiton.com/mcp` over the MCP Resources primitive (requires Claude Code v2.1.331+). The bundled copy under `skills/create-test-run/SKILL.md` is retained for every other host and as a safety fallback; skill behavior is identical in both delivery modes.
+
 ## What this plugin does
 
 Kobiton is a real-device mobile cloud for Android + iOS testing. This MCP plugin gives AI agents tools to:

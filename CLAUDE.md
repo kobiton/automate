@@ -80,6 +80,8 @@ When adding a new tool YAML or skill that hits a new validation path, extend `se
 
 Hosts (Claude Code, Copilot CLI, Gemini CLI, Codex CLI, Cursor CLI) read a host-specific MCP config from this repo, then open an MCP connection to `https://api.kobiton.com/mcp` where the actual tools live. **This repo ships manifests, schemas, skills, slash commands, and one SessionStart hook — none of the tool logic is local.** `tools/*.yaml` are the source of the tool catalog the MCP server serves and validates tool arguments against: they are published as the `@kobiton/mcp-tools` package (`packages/mcp-tools/`), so a YAML edit reaches users once a new package version is published and the server deploys it.
 
+A subset of skills follows the same path over the MCP **Resources** primitive: the `create-test-run` SKILL.md ships in `@kobiton/mcp-skills` (`packages/mcp-skills/`), and the server advertises it on `resources/list` / `resources/read`. On Claude Code, these skills reach the agent from the server; on other hosts (Codex, Gemini, Copilot, Cursor) the bundled copy in `skills/` is used. Skills with bundled scripts, references, or templates stay plugin-only.
+
 There is no local way to test that a new tool YAML matches a deployed server-side tool. Schema changes are validated structurally by `pnpm run validate`; functional verification happens after Kobiton deploys the corresponding server change. Coordinate via an issue before adding new tool YAMLs.
 
 ### Tool inventory
@@ -105,18 +107,19 @@ All five tool YAMLs set the full annotation block (`readOnlyHint`, `destructiveH
 | `run-automation-suite` | `scripts/render-capabilities.js` parses Appium test scripts and reconciles capabilities against the selected device | refs: `references/capabilities.md`, `references/templates/appium.ejs` |
 | `run-interactive-session` | `scripts/run.sh` wraps the kobiton CLI (downloaded by `scripts/install-cli.sh` per the `CLI_VERSION` pin, cached at `~/.kobiton/cli/<version>/`) for natural-language WebDriver / device / file commands | binary is **downloaded, not bundled**; runs on macOS arm64, Linux x64, Windows x64 (Git Bash). Intel Macs unsupported — use `run-automation-suite` instead |
 | `drive-automation-session` | `scripts/appium.js` (`node:https`-only Appium HTTP client) drives an automation-type session from a natural-language intent; `scripts/ui-tree.js` writes the lean UI-tree view (webview via `scripts/strip-webview-dom.js`, native trees filtered) that both WebDriver skills read | refs: `references/webdriver.md` (the WebDriver reference shared with `run-interactive-session`: operations, selectors, observe rules, response shapes), `references/endpoint-reference.md` (`appium.js` helpers, capture allowlist), `references/loop-discipline.md`, `references/capabilities.md` |
-| `create-test-run` | Conversational glue over the `createTestRun` MCP tool (no local runtime): fills defaults from the createTestRun schema, confirms a summary, creates the run, then offers monitoring in one prompt and delegates to `monitor-test-run` | uses `Skill` to delegate; no `scripts/` |
+| `create-test-run` | Conversational glue over the `createTestRun` MCP tool (no local runtime): fills defaults from the createTestRun schema, confirms a summary, creates the run, then offers monitoring in one prompt and delegates to `monitor-test-run` | uses `Skill` to delegate; no `scripts/`. On Claude Code, reached over MCP via `@kobiton/mcp-skills` (Resources primitive) — see "Skill catalog package" below. Other hosts read the bundled copy. |
 | `monitor-test-run` | `scripts/poll-test-run.js` (`node:https`-only; reads `~/.kobiton/.credentials`) polls run state over REST and emits only on change; host streams it (Claude Code: `Monitor` tool). Surfaces blockers + the live-remediation URL; auto-opens the window via the shared chromeless launcher when opted in | refs: the bundled poller; reuses `run-automation-suite`'s `chromeless-launcher.*` |
 | `debug-device-over-vusb` | `scripts/vusb-preflight.sh` installs the virtualUSB client pinned in `VUSB_VERSION` on first use (macOS: sha256- and Developer-ID-verified `macos.pkg` unpacked to `~/.kobiton/vusb/<version>/virtualUSB.app`; Windows: verified `windows.msi` cached and handed to the user) and installs the `~/.kobiton/bin/vusb` wrapper; `scripts/vusb.sh` resolves the binary by absolute path and injects credentials on `login`. The skill then connects a vUSB-ready private device (`listDevices({virtualUsb: true})`) with `vusb connect --udid`, drives `adb` / `xcrun`, and always `vusb disconnect`s | client is **downloaded on first use of this skill only** (not by the hook); refs: `references/limitations.md`, `references/error-map.md`, `references/cli-reference.md` |
 | `upload-app` | Conversational glue: probes `~/.kobiton/bin/kobiton --version`, then uploads with `kobiton app upload` or, without the CLI, with `uploadAppToStore` → PUT (`curl`) → `confirmAppUpload` → `getAppParsingStatus`. `run-automation-suite` and `drive-automation-session` delegate uploads to it with `Skill` | refs: `references/cli.md`, `references/mcp.md`; no `scripts/` |
 
 ### Build pipeline
 
-`pnpm run build` runs three sub-steps. Each has a corresponding `--check` mode wired into `pnpm run validate`:
+`pnpm run build` runs four sub-steps. Each has a corresponding `--check` mode wired into `pnpm run validate`:
 
 1. `build:tools` (`scripts/build-tool-definitions.js`) — concatenates `tools/*.yaml` into `dist/tool-definitions.yaml` (gitignored). `--out <path>` writes the catalog elsewhere; `packages/mcp-tools` uses it to build its `tool-definitions.yaml` at pack time.
-2. `build:codex` (`scripts/sync-codex-artifacts.js`) — mirrors `skills/`, `assets/`, `hooks/` and the runtime scripts in `scripts/` (`install-cli.sh`, `write-credentials.js`) into `.codex/`. Codex CLI's plugin installer silently skips symlinks, so the mirror must ship real files. It also renders each top-level `commands/*.md` as the Codex skill `.codex/skills/<name>/SKILL.md` (Codex has no plugin slash commands), writes `.codex/package.json` (`"type": "module"`, so the bundled `.js` scripts load as ES modules on an installed copy), and fails when a Codex skill or the Codex hook references a `<plugin-root>/…` file the bundle doesn't ship. **`.cursor/mcp.json` is NOT mirrored** — Cursor reads MCP config natively at install time.
-3. `build:version` (`scripts/sync-version.js`) — writes `package.json`'s `version` into every host manifest (`.claude-plugin/plugin.json`, `.codex/.codex-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `gemini-extension.json`, plus the plugin entry in both `.claude-plugin/marketplace.json` and `.cursor-plugin/marketplace.json`) and into the MCP Registry listing `server.json`, and verifies the top `## X.Y.Z` entry in `CHANGELOG.md` matches.
+2. `build:skills` (`scripts/build-skill-definitions.js`) — reads each shipped skill's `SKILL.md` from `skills/<name>/SKILL.md` and emits `dist/skill-definitions.yaml` with the shape `{skills: [{name, uri, mimeType, text}]}` (gitignored). `--out <path>` writes elsewhere; `packages/mcp-skills` uses it at pack time. The shipped set is the `MCP_SHIPPED_SKILLS` constant inside the script — a skill with sibling files (scripts, references, templates) is rejected until it is cleaned up for server delivery.
+3. `build:codex` (`scripts/sync-codex-artifacts.js`) — mirrors `skills/`, `assets/`, `hooks/` and the runtime scripts in `scripts/` (`install-cli.sh`, `write-credentials.js`) into `.codex/`. Codex CLI's plugin installer silently skips symlinks, so the mirror must ship real files. It also renders each top-level `commands/*.md` as the Codex skill `.codex/skills/<name>/SKILL.md` (Codex has no plugin slash commands), writes `.codex/package.json` (`"type": "module"`, so the bundled `.js` scripts load as ES modules on an installed copy), and fails when a Codex skill or the Codex hook references a `<plugin-root>/…` file the bundle doesn't ship. **`.cursor/mcp.json` is NOT mirrored** — Cursor reads MCP config natively at install time.
+4. `build:version` (`scripts/sync-version.js`) — writes `package.json`'s `version` into every host manifest (`.claude-plugin/plugin.json`, `.codex/.codex-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `gemini-extension.json`, plus the plugin entry in both `.claude-plugin/marketplace.json` and `.cursor-plugin/marketplace.json`) and into the MCP Registry listing `server.json`, and verifies the top `## X.Y.Z` entry in `CHANGELOG.md` matches.
 
 `package.json` is the single source of truth for `version`; never hand-edit a manifest's `version` field. `dist/` is gitignored.
 
@@ -126,6 +129,15 @@ All five tool YAMLs set the full annotation block (`readOnlyHint`, `destructiveH
 
 - Any change under `tools/` bumps `packages/mcp-tools/package.json` `version` in the same PR — CI fails otherwise.
 - `.github/workflows/publish-mcp-tools.yml` publishes it: on push to `main` for a stable `X.Y.Z` (dist-tag `latest`), or by a manual run on a branch for a pre-release `X.Y.Z-<channel>.N` (dist-tag `<channel>`, via `scripts/mcp-tools-dist-tag.js`). A stable version off `main` fails; a push to `main` publishes only when it changed the version. A credential-free `build` job installs, tests and packs; the `publish` job (environment `npm-publish`) publishes that tarball with npm trusted publishing (OIDC) and `--ignore-scripts` — no npm token is stored. The workflow never runs on pull requests.
+
+### Skill catalog package (`packages/mcp-skills`)
+
+`@kobiton/mcp-skills` ships one file, `skill-definitions.yaml`, built from each shipped skill's `SKILL.md` by its `prepack` script (gitignored, never committed). It has no JavaScript entry and no dependencies; consumers resolve `@kobiton/mcp-skills/skill-definitions.yaml` by path and pin an exact version. Its `version` is independent of the plugin version and from `@kobiton/mcp-tools`'s version.
+
+The shipped set is the `MCP_SHIPPED_SKILLS` constant in `scripts/build-skill-definitions.js`. A skill with sibling files (scripts, references, templates) is rejected at build time — the server only accepts single-file skills today. Resource URIs follow the scheme `kobiton://skills/<name>/SKILL.md`.
+
+- A change to any shipped skill's `SKILL.md` bumps `packages/mcp-skills/package.json` `version` in the same PR — the publish workflow fails otherwise.
+- `.github/workflows/publish-mcp-skills.yml` mirrors the tools' publish workflow: on push to `main` for a stable `X.Y.Z` (dist-tag `latest`), or by a manual run on a branch for a pre-release `X.Y.Z-<channel>.N` (dist-tag `<channel>`). Trusted publishing via OIDC, environment `npm-publish`, no long-lived tokens.
 
 ## Cross-tool surface
 
@@ -225,6 +237,7 @@ Skill directories under `skills/` are auto-discovered. To add a skill:
 - `.codex/**` — regenerated by `pnpm run build:codex`, except the hand-written `.codex/.codex-plugin/plugin.json` and `.codex/.mcp.json`
 - `dist/**` — build output, gitignored
 - `packages/mcp-tools/tool-definitions.yaml` — built at pack time, gitignored
+- `packages/mcp-skills/skill-definitions.yaml` — built at pack time, gitignored
 - `CHANGELOG.md` — maintainer-managed at release cut
 - Every host manifest's `version` field — `pnpm run build:version` propagates from `package.json`
 
