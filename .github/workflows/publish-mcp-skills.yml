@@ -56,7 +56,13 @@ jobs:
         id: release
         run: |
           version=$(node -p "require('./packages/mcp-skills/package.json').version")
-          tag=$(node scripts/mcp-tools-dist-tag.js "$version")
+          # Reuse distTagFor from mcp-tools-dist-tag.js (its CLI hardcodes the mcp-tools path, so call the exported function with this package's version).
+          export VERSION="$version"
+          tag=$(node --input-type=module -e "
+            import {distTagFor} from './scripts/mcp-tools-dist-tag.js'
+            try { console.log(distTagFor(process.env.VERSION, process.env.GITHUB_REF)) }
+            catch (err) { console.error(err.message); process.exit(1) }
+          ")
           if [ -z "$tag" ]; then
             echo "::error::no dist-tag resolved for $version"
             exit 1
