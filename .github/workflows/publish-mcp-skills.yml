@@ -9,7 +9,10 @@ name: Publish MCP skills
 # no checkout, no dependency install, no lifecycle scripts.
 on:
   push:
-    branches: [main]
+    # TODO(KOB-57085): remove `KOB-57085` after this branch merges. Temporary
+    # entry so the beta can publish before the workflow file lands on main
+    # (workflow_dispatch and main-only paths both need the file on main first).
+    branches: [main, KOB-57085]
     paths:
       - 'skills/create-test-run/SKILL.md'
       - 'packages/mcp-skills/**'
