@@ -9,12 +9,12 @@ name: Publish MCP skills
 # no checkout, no dependency install, no lifecycle scripts.
 on:
   push:
-    # TODO(KOB-57085): remove `KOB-57085` after this branch merges. Temporary
-    # entry so the beta can publish before the workflow file lands on main
-    # (workflow_dispatch and main-only paths both need the file on main first).
-    branches: [main, KOB-57085]
+    branches: [main]
+    # `skills/**` keeps the trigger forward-compatible with Phase 2 skills. The
+    # git-diff guard below re-checks against the exact `MCP_SHIPPED_SKILLS`
+    # constant and only requires a version bump when a shipped skill changed.
     paths:
-      - 'skills/create-test-run/SKILL.md'
+      - 'skills/**'
       - 'packages/mcp-skills/**'
       - 'scripts/build-skill-definitions.js'
   workflow_dispatch:
@@ -68,7 +68,11 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       # A restricted package can't be looked up without a token, so a push publishes only when it
-      # changed the version; a manual run always publishes (npm rejects an existing version)
+      # changed the version; a manual run always publishes (npm rejects an existing version).
+      # The paths that matter for the version-bump requirement are the shipped-skill SKILL.md
+      # bodies — enumerated by MCP_SHIPPED_SKILLS in the build script — plus the build pipeline
+      # and the package itself. A doc-only change to a bundled-but-not-shipped skill does not
+      # require a bump.
       - name: Decide whether to publish
         id: changed
         env:
@@ -83,8 +87,14 @@ jobs:
           before_version=$(git show "$BEFORE:packages/mcp-skills/package.json" 2>/dev/null \
             | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version' 2>/dev/null || true)
           if [ "$before_version" = "$VERSION" ]; then
-            if ! git diff --quiet "$BEFORE" HEAD -- 'skills/create-test-run/SKILL.md'; then
-              echo "::error::create-test-run/SKILL.md changed in this push but packages/mcp-skills is still at $VERSION; bump the version so the change is published"
+            # Compute the shipped-skill paths from the exported constant so Phase 2 skills
+            # are covered automatically.
+            mapfile -t shipped_paths < <(node -e "
+              const {MCP_SHIPPED_SKILLS} = require('./scripts/build-skill-definitions.js')
+              for (const name of MCP_SHIPPED_SKILLS) console.log('skills/' + name + '/SKILL.md')
+            ")
+            if ! git diff --quiet "$BEFORE" HEAD -- "${shipped_paths[@]}"; then
+              echo "::error::a shipped SKILL.md changed in this push but packages/mcp-skills is still at $VERSION; bump the version so the change is published"
               exit 1
             fi
             echo "::notice::packages/mcp-skills is still at $VERSION; nothing to publish"
