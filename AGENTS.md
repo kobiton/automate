@@ -222,6 +222,7 @@ Plugin install paths for every supported host (listed for reference; only Gemini
 | Cursor CLI / IDE | `/plugin marketplace add github.com/kobiton/automate`, then install (commands surface as `/setup` + `/doctor`) |
 | Codex CLI | `codex plugin marketplace add kobiton/automate`, then install from the plugin browser, then run the `automate:setup` skill once for credentials (Codex reads `.codex/skills/*/SKILL.md`, not this file; setup and doctor ship there as the skills `automate:setup` / `automate:doctor`) |
 | GitHub Copilot CLI | `/plugin marketplace add kobiton/automate` then `/plugin install automate@kobiton` (uses `.mcp.json` + this `AGENTS.md`) |
+| VS Code (MCP server only) | Search `@mcp kobiton` in the Extensions view and click Install, then sign in (see README § VS Code) |
 | ChatGPT Apps SDK | Add `https://api.kobiton.com/mcp` in ChatGPT developer mode |
 | Continue / Cline | Add to `~/.continue/config.json` or equivalent (see README) |
 
