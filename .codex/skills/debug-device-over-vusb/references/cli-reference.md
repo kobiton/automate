@@ -6,7 +6,7 @@ Everything here was captured from client build `2609.111336.0+master.a033b54`. A
 
 ```
 vusb --version                 # prints: virtualUSB <version>
-vusb login                     # through the wrapper: signs in with the credentials /automate:setup saved
+vusb login                     # signs in from the profile /automate:setup saved (KOBITON_PROFILE, or default)
 vusb logout
 vusb connect --udid <udid>     # books the device and attaches it; stays running and holds the device until the process ends
 vusb disconnect --udid <udid>  # detaches it and releases the device
@@ -17,8 +17,8 @@ vusb export-logs [--out <dir>] [--days <n>]
 
 - `connect` does not return while the device is attached: it prints "The device will remain connected while this process is running. Send SIGINT (Ctrl+C) or SIGTERM to release the device and exit." Run it in the background (Claude Code: `run_in_background: true`; elsewhere `nohup … &`); `disconnect --udid` (or ending the process) releases the device.
 - `--udid` is required on `connect` and `disconnect`; omitting it prints `error: The following required arguments were not provided:` and the usage.
-- `vusb <subcommand> --help` prints that subcommand's options. `vusb login --help` passes through the wrapper untouched.
-- Sign-in is API-key only, and plain `$VUSB login` is the whole command: the wrapper signs in with the credentials `/automate:setup` saved.
+- `vusb <subcommand> --help` prints that subcommand's options.
+- Sign-in is API-key only, and plain `$VUSB login` is the whole command: the client reads the profile `/automate:setup` saved. Never pass `--username` or `--apikey`.
 - `connect` does the device booking itself: never call the `reserveDevice` MCP tool before it (the connect would then be refused as already retained), and never `terminateReservation` after — `disconnect --udid` is the release.
 - First `connect` on macOS (and after every version bump) installs the client's background daemon through an **administrator dialog in the GUI session**. Approve it once; it cannot be answered over SSH.
 

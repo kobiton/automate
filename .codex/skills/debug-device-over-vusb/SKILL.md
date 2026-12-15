@@ -24,7 +24,7 @@ Use it when the user wants to debug or reproduce a problem *locally against a re
 Before the flow can succeed:
 
 - **virtualUSB client** - installed by the user from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb). The Step 1 preflight finds the installed client; on Windows it also prints the one-time `vusb setup-adb` steps for an administrator terminal.
-- **`/automate:setup` has run** - the wrapper signs the client in with the credentials it saved; Step 2 reports when there are none.
+- **`/automate:setup` has run** - the client signs in from the profile it saved; Step 2 reports when there is none.
 - **Kobiton MCP connection** - `listDevices({virtualUsb: true, …})` is how vUSB-ready devices are found. MCP tool names below are bare (`listDevices`); the host resolves its registered prefix.
 - **Local tooling** - `adb` on `PATH` for Android; Xcode command line tools (`xcrun devicectl`) on macOS for iOS. On Windows, adb must be installed before the one-time `vusb setup-adb`, and an administrator terminal that runs as another account needs adb's folder added to its own `PATH` (the preflight's hand-off names it).
 - **Account and devices** - an organization with the virtualUSB add-on and at least one *private* device whose host machine has virtualUSB enabled with reachable routing (`virtual_usb_ready: true`). Public cloud devices are never offered.
@@ -36,8 +36,9 @@ Before the flow can succeed:
 Every client call goes through the plugin's wrapper `<plugin-root>/skills/debug-device-over-vusb/scripts/vusb.sh`, which:
 
 - **finds the client** - the first `vusb` on `PATH` (`vusb.exe` on Windows), else where the installer puts it: `/Applications/virtualUSB.app/Contents/MacOS/vusb`, `/opt/kobiton/bin/vusb`, `C:\Program Files\virtualUSB\vusb.exe`. No client → exit 127 with the install page;
-- **signs the client in** - `login` uses the credentials `/automate:setup` saved;
-- **passes everything else through verbatim** - the exit code is the client's own.
+- **passes every argument through verbatim** - the exit code is the client's own.
+
+`vusb login` signs the client in from the profile `/automate:setup` saved (`KOBITON_PROFILE` names another saved profile). Never pass `--username` or `--apikey`, and never put an API key in an environment variable.
 
 `vusb connect --udid <udid>` books the device *and* attaches it; there is no separate reservation. `vusb disconnect --udid <udid>` releases it. `vusb status` lists attached devices, but its exit code is not a reliable success signal - always parse its output (shapes in [`references/cli-reference.md`](references/cli-reference.md)).
 
@@ -76,7 +77,7 @@ Never re-run the preflight in a loop.
 
     $VUSB login
 
-Nothing sensitive is printed. `Error: Missing …` or `Error: Profile [...] not found` → relay the wrapper's `/automate:doctor` / `/automate:setup` line and **STOP**. Any `Authentication error` or `Login failed:` (for example `Invalid username/email or API key`) → error-map row, **STOP**. Success → continue.
+Nothing sensitive is printed. A line about credentials or a profile (`No Kobiton credentials found`, `Profile [...] not found`, `has no KOBITON_API_KEY`, `is not a valid TOML file`), or a prompt for a username → ask the user to run `/automate:doctor`, then `/automate:setup`, and **STOP**. Any `Authentication error` or `Login failed:` (for example `Invalid username/email or API key`) → error-map row, **STOP**. Success → continue.
 
 ### 3. Pick a device
 
@@ -177,7 +178,7 @@ Every failure surfaces as `<plain-language meaning> → <next step>` from [`refe
 - **iOS device on a Windows host** - list-only; redirect to a macOS host.
 - **Connected but `adb devices` empty** - `adb kill-server` and re-check once, then disconnect + connect once, then report.
 - **Preflight `redirected (limitation)`** - a host OS virtualUSB does not support; offer `run-interactive-session` from this host or a macOS / Windows / Linux machine.
-- **Missing credentials** - `/automate:doctor`, then `/automate:setup`.
+- **`login` reports missing credentials or a profile, or asks for a username** - `/automate:doctor`, then `/automate:setup`.
 
 ## Examples
 

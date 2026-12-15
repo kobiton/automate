@@ -71,9 +71,10 @@ function soleTs(dir) {
 let credsFilePath
 function makeCredsFile({portal = `http://127.0.0.1:${port}`, user = 'u', apiKey = 'k'} = {}) {
   credsFilePath = writeTemp('.credentials', [
-    `KOBITON_USER=${user}`,
-    `KOBITON_API_KEY=${apiKey}`,
-    `KOBITON_PORTAL=${portal}`
+    '[default]',
+    `KOBITON_USER = ${JSON.stringify(user)}`,
+    `KOBITON_API_KEY = ${JSON.stringify(apiKey)}`,
+    `KOBITON_PORTAL = ${JSON.stringify(portal)}`
   ].join('\n') + '\n')
   return credsFilePath
 }
@@ -199,22 +200,49 @@ describe('appium.js credentials', () => {
   })
 
   it('partial credentials file (missing KOBITON_API_KEY) → exit 0; stderr names the missing key family', async () => {
-    const partial = writeTemp('.credentials', 'KOBITON_USER=u\nKOBITON_PORTAL=http://x\n')
+    const partial = writeTemp('.credentials', '[default]\nKOBITON_USER = "u"\nKOBITON_PORTAL = "http://x"\n')
     const r = await run(
       ['--method', 'GET', '--url', '/session/s/source'],
       {KOBITON_CREDENTIALS_FILE: partial}
     )
     expect(r.ok).toBe(true)
-    expect(r.stderr).toMatch(/missing one or more/)
-    expect(r.stderr).toContain('KOBITON_API_KEY')
+    expect(r.stderr).toMatch(/has no KOBITON_API_KEY\./)
+    expect(r.stderr).toContain('/automate:setup')
+  })
+
+  it('signs in with the profile KOBITON_PROFILE names', async () => {
+    reset(() => ({status: 200, body: {value: '<x/>'}}))
+    const two = writeTemp('.credentials', [
+      '[default]', 'KOBITON_USER = "u"', 'KOBITON_API_KEY = "k"', 'KOBITON_PORTAL = "http://127.0.0.1:1"', '',
+      '[test]', 'KOBITON_USER = "tester"', 'KOBITON_API_KEY = "test-key"', `KOBITON_PORTAL = "http://127.0.0.1:${port}"`, ''
+    ].join('\n'))
+    await run(
+      ['--method', 'GET', '--url', '/session/s/source'],
+      {KOBITON_CREDENTIALS_FILE: two, KOBITON_PROFILE: 'test'}
+    )
+    expect(state.hits[0].headers['authorization']).toBe('Basic ' + Buffer.from('tester:test-key').toString('base64'))
+  })
+
+  it('a file in the earlier format → exit 0; stderr names the line and /automate:setup, never a value', async () => {
+    const earlier = writeTemp('.credentials', '[default]\nKOBITON_USER=u\nKOBITON_API_KEY=earlier-key\nKOBITON_PORTAL=http://x\n')
+    const r = await run(
+      ['--method', 'GET', '--url', '/session/s/source'],
+      {KOBITON_CREDENTIALS_FILE: earlier}
+    )
+    expect(r.ok).toBe(true)
+    expect(JSON.parse(r.stderr).error).toBe('no-credentials')
+    expect(r.stderr).toContain('line 2 is not a KEY = \\"value\\" line')
+    expect(r.stderr).toContain('/automate:setup')
+    expect(r.stderr).not.toContain('earlier-key')
   })
 
   it('credentials with shell metacharacters are read as LITERAL strings (no eval)', async () => {
     reset(() => ({status: 200, body: {value: '<x/>'}}))
     const tampered = writeTemp('.credentials',
-      'KOBITON_USER=alice; rm -rf /tmp/should-not-execute\n' +
-      'KOBITON_API_KEY=secret`whoami`\n' +
-      `KOBITON_PORTAL=http://127.0.0.1:${port}\n`
+      '[default]\n' +
+      'KOBITON_USER = "alice; rm -rf /tmp/should-not-execute"\n' +
+      "KOBITON_API_KEY = 'secret`whoami`'\n" +
+      `KOBITON_PORTAL = "http://127.0.0.1:${port}"\n`
     )
     await run(
       ['--method', 'GET', '--url', '/session/s/source'],

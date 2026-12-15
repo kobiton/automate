@@ -1,17 +1,16 @@
-# Finds the kobiton CLI the user installed. Sourced by run.sh and the plugin's
-# doctor.
+# Finds the kobiton CLI the user installed. Sourced by the plugin's doctor.
 #
 # Environment override (tests): KOBITON_CLI_BIN, the CLI to use, skipping the lookup.
 
 KOBITON_CLI_INSTALL_PAGE="https://docs.kobiton.com/kobiton-cli/set-up-cli"
 
-# find_kobiton <wrapper-dir> -> prints the CLI's path, or nothing.
+# find_kobiton -> prints the CLI's path, or nothing.
 # KOBITON_CLI_BIN, else the first kobiton on PATH, else the installer's own
 # folder (~/.local/bin, for a shell whose PATH predates the install).
-# ~/.kobiton/bin and the wrapper's own folder are skipped: a kobiton there can be
-# a link back to this wrapper (see scripts/legacy-cleanup.sh).
+# ~/.kobiton/bin is skipped: a kobiton there can be a link an earlier plugin
+# version left (see scripts/legacy-cleanup.sh).
 find_kobiton() {
-  local self="$1" name=kobiton d
+  local name=kobiton d
   if [ -n "${KOBITON_CLI_BIN:-}" ]; then
     if [ -f "$KOBITON_CLI_BIN" ] && [ -x "$KOBITON_CLI_BIN" ]; then printf '%s' "$KOBITON_CLI_BIN"; fi
     return 0
@@ -24,7 +23,7 @@ find_kobiton() {
     rest="${rest#*:}"
     # Only absolute folders: a relative entry would resolve against the working directory.
     case "$d" in "~/"*) d="$HOME/${d#\~/}" ;; /*) ;; *) continue ;; esac
-    case "${d%/}" in "$HOME/.kobiton/bin"|"$self") continue ;; esac
+    case "${d%/}" in "$HOME/.kobiton/bin") continue ;; esac
     if [ -f "$d/$name" ] && [ -x "$d/$name" ]; then
       printf '%s' "$d/$name"
       return 0

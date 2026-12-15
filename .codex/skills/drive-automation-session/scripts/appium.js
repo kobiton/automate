@@ -11,10 +11,10 @@ import {createHash} from 'node:crypto'
 import {request as httpsRequest} from 'node:https'
 import {request as httpRequest} from 'node:http'
 import {join} from 'node:path'
-import {homedir} from 'node:os'
 import {URL} from 'node:url'
 import {stripWebviewDom} from './strip-webview-dom.js'
 import {detectKind, leanTree} from './ui-tree.js'
+import {loadProfile, profileProblem} from '../../../scripts/profile-file.js'
 
 // Stashed by main() so fail() can find the session artifacts without re-parsing argv.
 let currentFlags = null
@@ -47,31 +47,16 @@ function readBodyArg(arg) {
   catch (err) { fail(1, 'bad-input', `--req-body is not valid JSON: ${err.message}`) }
 }
 
-// File written by /automate:setup. Reading it here (not from argv or env)
-// keeps credentials out of the AI host's transcript.
-const CREDENTIALS_FILE = process.env.KOBITON_CREDENTIALS_FILE
-  || join(homedir(), '.kobiton', '.credentials')
-
+// Reads the profile the kobiton CLI would use: the table named by
+// KOBITON_PROFILE (default `default`) in the TOML file /automate:setup saves.
+// Reading it here (not from argv or env) keeps credentials out of the AI
+// host's transcript.
 function loadCredentialsFromFile() {
-  if (!existsSync(CREDENTIALS_FILE)) {
-    fail(1, 'no-credentials',
-      `${CREDENTIALS_FILE} not found — run /automate:setup first to fetch credentials from the Kobiton MCP server`)
-  }
-  const out = {portal: '', user: '', apiKey: ''}
-  for (const line of readFileSync(CREDENTIALS_FILE, 'utf8').split('\n')) {
-    const eq = line.indexOf('=')
-    if (eq < 0) continue
-    const key = line.slice(0, eq).trim()
-    const val = line.slice(eq + 1)  // raw — no eval; metacharacters are literal
-    if (key === 'KOBITON_USER')    out.user = val
-    else if (key === 'KOBITON_API_KEY') out.apiKey = val
-    else if (key === 'KOBITON_PORTAL')  out.portal = val
-  }
-  if (!out.portal || !out.user || !out.apiKey) {
-    fail(1, 'no-credentials',
-      `${CREDENTIALS_FILE} is missing one or more of KOBITON_USER / KOBITON_API_KEY / KOBITON_PORTAL — re-run /automate:setup`)
-  }
-  return out
+  const result = loadProfile()
+  const problem = profileProblem(result)
+  if (problem) fail(1, 'no-credentials', problem)
+  const {KOBITON_PORTAL: portal, KOBITON_USER: user, KOBITON_API_KEY: apiKey} = result.fields
+  return {portal, user, apiKey}
 }
 
 function resolveTarget(flags) {
