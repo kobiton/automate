@@ -4,7 +4,7 @@
 [![Cloud](https://img.shields.io/badge/Cloud-☁️-blue)](https://kobiton.com)
 [![Twitter Follow](https://img.shields.io/twitter/follow/KobitonMobile?style=social)](https://x.com/KobitonMobile)
 
-Plugin for the [Kobiton](https://kobiton.com) mobile testing platform. Works with [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview), [GitHub Copilot CLI](https://docs.github.com/en/copilot/github-copilot-in-the-cli), [Gemini CLI](https://github.com/google-gemini/gemini-cli), [Codex CLI](https://github.com/openai/codex), and [Cursor](https://cursor.com) (CLI and IDE). Manage devices, upload apps, run automation sessions, and view test results directly from your AI coding assistant.
+Plugin for the [Kobiton](https://kobiton.com) mobile testing platform. Works with [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview), [GitHub Copilot CLI](https://docs.github.com/en/copilot/github-copilot-in-the-cli), [Gemini CLI](https://github.com/google-gemini/gemini-cli), [Codex CLI](https://github.com/openai/codex), and [Cursor](https://cursor.com) (CLI and IDE), and its MCP server installs in [VS Code](#vs-code) with one click. Manage devices, upload apps, run automation sessions, and view test results directly from your AI coding assistant.
 
 ## Contents
 
@@ -16,6 +16,7 @@ Plugin for the [Kobiton](https://kobiton.com) mobile testing platform. Works wit
   - [Codex CLI](#codex-cli)
   - [Cursor CLI](#cursor-cli)
   - [Cursor IDE](#cursor-ide)
+  - [VS Code](#vs-code)
   - [Other MCP Clients](#other-mcp-clients)
   - [Claude Surface Compatibility](#claude-surface-compatibility)
 - [Login](#login)
@@ -182,11 +183,34 @@ curl -sLO --output-dir .cursor https://raw.githubusercontent.com/kobiton/automat
 Works for both the Cursor IDE and the `agent` CLI. You won't get the bundled skills, the setup and doctor commands, or the CLI wrapper.
 </details>
 
+### VS Code
+
+Kobiton is listed in VS Code's MCP server gallery (from the [GitHub MCP Registry](https://github.com/mcp)) as `com.kobiton/mcp`, so it installs with one click.
+This adds the MCP server only: GitHub Copilot Chat can call the Kobiton [tools](#tools), but the [skills](#skills) and slash commands aren't installed.
+
+1. Make sure **GitHub Copilot Chat** is installed and you're signed in to GitHub with a Copilot plan (Copilot Free works)
+2. Open the **Extensions** view (<kbd>⇧⌘X</kbd> / <kbd>Ctrl+Shift+X</kbd>), search for `@mcp kobiton`, and click **Install** on **Kobiton**
+3. Sign in with your Kobiton account when VS Code asks. If it doesn't, click the **Accounts** icon (bottom left) and choose **Sign in with api.kobiton.com to use Kobiton**
+4. Open Copilot Chat, switch it to **Agent** mode, check that **Kobiton** is ticked in the tools picker, and ask something like `List my available Kobiton devices`
+
+To set it up by hand instead, add the server to `.vscode/mcp.json` in your project (or run **MCP: Add Server** from the Command Palette):
+
+```json
+{
+  "servers": {
+    "kobiton": {
+      "type": "http",
+      "url": "https://api.kobiton.com/mcp"
+    }
+  }
+}
+```
+
 ### Other MCP Clients
 
 Kobiton's MCP server is built on the open [Model Context Protocol](https://modelcontextprotocol.io), so **any MCP-compatible client can connect to it**. Same endpoint (`https://api.kobiton.com/mcp`), same browser-based OAuth login as the clients above.
 
-> **Good to know:** End-to-end tested only on Claude Code, Copilot CLI, Gemini CLI, Codex CLI, Cursor CLI, and the Cursor IDE; entries below are configs we expect to work but have not yet validated. Please [open an issue](https://github.com/kobiton/automate/issues/new?template=bug_report.yml) if any do not work for your setup. We're happy to help.
+> **Good to know:** End-to-end tested only on Claude Code, Copilot CLI, Gemini CLI, Codex CLI, Cursor CLI, the Cursor IDE, and VS Code; entries below are configs we expect to work but have not yet validated. Please [open an issue](https://github.com/kobiton/automate/issues/new?template=bug_report.yml) if any do not work for your setup. We're happy to help.
 
 #### ChatGPT (Apps SDK)
 
@@ -810,6 +834,26 @@ Cursor CLI caches plugin state per session, and older builds didn't load plugin-
 <summary><strong><code>~/.kobiton/bin/kobiton</code> CLI wrapper missing (interactive testing fails)</strong></summary>
 
 Cursor CLI does not run the plugin's SessionStart hook, so the CLI wrapper isn't created automatically like on Claude Code or Codex. Run `/setup` (the plugin's command with the Kobiton description, not Cursor's built-in) once after install; re-run it if the wrapper goes missing.
+</details>
+
+### VS Code
+
+<details>
+<summary><strong>Copilot Chat says "Language model unavailable"</strong></summary>
+
+That's Copilot, not Kobiton: the chat has no model to answer with, so the request never reaches the Kobiton server.
+Sign in to GitHub from the **Accounts** icon with an account that has a Copilot plan, then pick a model from the chat's model picker.
+If your Copilot seat comes from an organization, an org owner may also need to enable the **MCP servers in Copilot** policy.
+</details>
+
+<details>
+<summary><strong>Kobiton tools return 401 Unauthorized</strong></summary>
+
+VS Code hasn't finished signing in to Kobiton. If the **MCP: List Servers** > **Kobiton** > **Show Output** log shows `Error getting token from server metadata: Canceled`, the sign-in prompt was dismissed or is still waiting:
+
+1. Click the **Accounts** icon (bottom left) and choose **Sign in with api.kobiton.com to use Kobiton**, then complete the login in the browser
+2. If no such entry appears, run **Authentication: Remove Dynamic Authentication Providers** from the Command Palette and remove Kobiton
+3. Run **MCP: List Servers** > **Kobiton** > **Restart Server** and click **Allow** when VS Code asks to sign in
 </details>
 
 ### Still Stuck?
