@@ -50,7 +50,9 @@ function setupFixture(root) {
   mkdirSync(join(root, 'scripts'))
   writeFileSync(join(root, 'scripts/doctor.sh'), '#!/bin/bash\n# stub')
   writeFileSync(join(root, 'scripts/legacy-cleanup.sh'), '#!/bin/bash\n# stub')
-  writeFileSync(join(root, 'scripts/write-credentials.js'), '// credential script stub')
+  writeFileSync(join(root, 'scripts/write-credentials.js'), "import {setProfile} from './profile-file.js'\n")
+  writeFileSync(join(root, 'scripts/profile-file.js'), '// profile module stub')
+  writeFileSync(join(root, 'scripts/cli-lib.sh'), '# stub')
   // Dev-only file in scripts/ — verifies the include filter keeps it out of .codex/.
   writeFileSync(join(root, 'scripts/devtool.js'), '// dev tooling, must not ship with the plugin')
 
@@ -124,8 +126,20 @@ describe('syncCodexArtifacts', () => {
       expect(existsSync(join(dir, '.codex/scripts/doctor.sh'))).toBe(true)
       expect(existsSync(join(dir, '.codex/scripts/legacy-cleanup.sh'))).toBe(true)
       expect(existsSync(join(dir, '.codex/scripts/write-credentials.js'))).toBe(true)
+      expect(existsSync(join(dir, '.codex/scripts/profile-file.js'))).toBe(true)
+      expect(existsSync(join(dir, '.codex/scripts/cli-lib.sh'))).toBe(true)
       expect(existsSync(join(dir, '.codex/scripts/devtool.js'))).toBe(false)
       expect(existsSync(join(dir, '.codex/hooks'))).toBe(false)
+    })
+
+    it('fails when a mirrored script imports a file the mirror leaves out', () => {
+      setupFixture(dir)
+      mkdirSync(join(dir, 'skills/run-foo/scripts'))
+      writeFileSync(join(dir, 'skills/run-foo/scripts/poll.js'), "import {x} from '../../../scripts/devtool.js'\n")
+      writeFileSync(join(dir, 'skills/run-foo/scripts/poll.test.js'), "import {y} from '../../../scripts/devtool.js'\n")
+      expect(syncCodexArtifacts(dir)).toEqual([
+        '.codex/skills/run-foo/scripts/poll.js imports ../../../scripts/devtool.js, which .codex/ does not ship — add it to the Codex mirror in scripts/sync-codex-artifacts.js'
+      ])
     })
 
     it('keeps <plugin-root> in skill and command Markdown as written', () => {

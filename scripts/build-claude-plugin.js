@@ -5,14 +5,17 @@
 //  - README.md, from .claude-plugin/README.md
 //  - skills/ without tests (*.test.js) and test fixtures (__fixtures__/)
 //  - the top-level commands/*.md (Gemini's commands/automate/*.toml stay out)
-//  - the scripts in scripts/ that the commands run (the `include` list)
+//  - the scripts in scripts/ that the commands and the skills' scripts run (the `include` list)
+//  - hooks/, from .claude-plugin/hooks/: the hook Claude Code runs. It lives under .claude-plugin/ in the sources so
+//    that no other host, which reads the repository root, loads it
 //  - copies of .mcp.json and LICENSE
 //  - a package.json holding only `"type": "module"`, so Node loads the scripts as ES modules whatever package.json
 //    sits in a folder above the install
 //
 // SKILL.md and command files get `<plugin-root>` written as `${CLAUDE_PLUGIN_ROOT}`, which Claude Code fills in there
 // (and only there). The build fails when the README has fewer than README_MIN_WORDS words, when the non-image files
-// total more than SIZE_LIMIT bytes, or when a shipped file names a `<plugin-root>/<path>` the folder lacks.
+// total more than SIZE_LIMIT bytes, when a shipped file names a `<plugin-root>/<path>` the folder lacks, or when a
+// shipped script imports a file the folder lacks.
 // Run:
 //  node scripts/build-claude-plugin.js [--out <dir>] [--prerelease <id>]   build into <dir> (default dist/claude-plugin)
 //  node scripts/build-claude-plugin.js --check                             build into a temporary folder, report, delete it
@@ -21,7 +24,7 @@ import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync} from
 import {dirname, extname, isAbsolute, join, relative, resolve} from 'node:path'
 import {tmpdir} from 'node:os'
 import {parseArgs} from 'node:util'
-import {listFiles, syncBundle, findMissingRefs} from './bundle.js'
+import {listFiles, syncBundle, findMissingRefs, findMissingImports} from './bundle.js'
 
 export const OUT_DIR = 'dist/claude-plugin'
 export const SIZE_LIMIT = 500 * 1024
@@ -54,7 +57,8 @@ const PAIRS = [
     exclude: (path) => path.includes('/') || !path.endsWith('.md'),
     markdown: claudePluginRoot
   },
-  {src: 'scripts', dest: 'scripts', include: ['write-credentials.js', 'doctor.sh', 'legacy-cleanup.sh']}
+  {src: 'scripts', dest: 'scripts', include: ['write-credentials.js', 'profile-file.js', 'doctor.sh', 'cli-lib.sh', 'legacy-cleanup.sh']},
+  {src: '.claude-plugin/hooks', dest: 'hooks'}
 ]
 
 function generatedFiles(rootDir, version, errors) {
@@ -128,6 +132,9 @@ export function buildClaudePlugin(rootDir, outDir, {prerelease = ''} = {}) {
   errors.push(...findMissingRefs(dirname(out), out, files.filter((f) => /\.(md|json)$/.test(f)).map((f) => join(out, f)), {
     pattern: PLUGIN_ROOT_REF,
     shown: '<plugin-root>',
+    hint: 'add it to the bundle in scripts/build-claude-plugin.js'
+  }))
+  errors.push(...findMissingImports(dirname(out), out, files.filter((f) => f.endsWith('.js')).map((f) => join(out, f)), {
     hint: 'add it to the bundle in scripts/build-claude-plugin.js'
   }))
 

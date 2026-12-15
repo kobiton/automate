@@ -1,0 +1,17 @@
+{
+  "description": "Refuses a kobiton session create without --hide, so the CLI never prints a session token into the conversation.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/require-session-hide.sh\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,133 @@
+import {describe, it, expect} from 'vitest'
+import {spawnSync} from 'node:child_process'
+import {readFileSync} from 'node:fs'
+import {resolve, join} from 'node:path'
+
+const HOOKS = resolve(import.meta.dirname, '..', '.claude-plugin', 'hooks')
+const HOOK = join(HOOKS, 'require-session-hide.sh')
+const BASH = '/bin/bash'
+
+// Runs the hook as Claude Code does: the PreToolUse input on stdin. PATH names no folder, so the
+// script can start no other program.
+function runRaw(stdin) {
+  const r = spawnSync(BASH, [HOOK], {input: stdin, encoding: 'utf8', timeout: 10000, env: {PATH: '/nonexistent'}})
+  return {code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? ''}
+}
+function run(command, {description = 'Run a command', pretty = false} = {}) {
+  const input = {
+    session_id: 's', transcript_path: '/tmp/t.jsonl', cwd: '/work', hook_event_name: 'PreToolUse',
+    tool_name: 'Bash', tool_input: {command, description}
+  }
+  return runRaw(pretty ? JSON.stringify(input, null, 2) : JSON.stringify(input))
+}
+const refused = (r) => {
+  if (r.stdout === '') return false
+  const out = JSON.parse(r.stdout).hookSpecificOutput
+  expect(out.hookEventName).toBe('PreToolUse')
+  expect(out.permissionDecision).toBe('deny')
+  expect(out.permissionDecisionReason).toContain('--hide')
+  return true
+}
+
+describe('require-session-hide.sh', () => {
+  it.each([
+    'kobiton session create',
+    'kobiton -u R5CT1234ABC session create',
+    'kobiton --udid R5CT1234ABC session create --capture screenshots,logs',
+    'kobiton --udid=R5CT1234ABC session create -t 30',
+    'kobiton -l debug -p https://api.kobiton.com -u R5CT1234ABC session create',
+    'kobiton session -u R5CT1234ABC create',
+    '/Users/a/.local/bin/kobiton -u R5CT1234ABC session create',
+    '"$HOME/.local/bin/kobiton" -u R5CT1234ABC session create',
+    '~/.local/bin/kobiton.exe -u R5CT1234ABC session create',
+    'KOBITON_PROFILE=test kobiton -u R5CT1234ABC session create',
+    'mkdir -p .kobiton && kobiton -u R5CT1234ABC session create',
+    'kobiton session ping || kobiton -u R5CT1234ABC session create',
+    'ID=$(kobiton -u R5CT1234ABC session create | cut -d" " -f2)',
+    'echo start\nkobiton -u R5CT1234ABC session create\necho done',
+    'kobiton -u R5CT1234ABC session create > "out file.txt" 2>&1'
+  ])('refuses %j', (command) => {
+    const r = run(command)
+    expect(r.code).toBe(0)
+    expect(refused(r)).toBe(true)
+  })
+
+  it.each([
+    'kobiton -u R5CT1234ABC session create --hide',
+    'kobiton -u R5CT1234ABC session create --hide --capture screenshots,view-trees,foreground-apps,video,logs,metrics,user-action,wait-for-idle',
+    'kobiton session create --help',
+    'kobiton session create -h',
+    'kobiton help session create',
+    'kobiton session help create',
+    'kobiton session ping',
+    'kobiton session end',
+    'kobiton session list --state COMPLETE',
+    'kobiton --version',
+    'kobiton wd post element \'{"using":"xpath","value":"//*[@text=\\"session create\\"]"}\'',
+    'kobiton device shell input text session create',
+    'kobiton app upload ./session/create/app.apk',
+    'echo "kobiton session create"',
+    'grep -rn "kobiton session create" skills/',
+    'git commit -m "docs: kobiton session create"',
+    'ls -la',
+    'kobiton-helper session create',
+    'mykobiton session create'
+  ])('allows %j', (command) => {
+    const r = run(command)
+    expect(r.code).toBe(0)
+    expect(r.stdout).toBe('')
+    expect(r.stderr).toBe('')
+  })
+
+  it('reads the command alone: a --hide in the description does not allow it', () => {
+    expect(refused(run('kobiton -u R5CT1234ABC session create', {description: 'Create a session with --hide'}))).toBe(true)
+  })
+
+  it('reads the command alone: a session create in the description does not refuse it', () => {
+    expect(run('kobiton session ping', {description: 'kobiton session create'}).stdout).toBe('')
+  })
+
+  it('reads input printed with spaces after the colons', () => {
+    expect(refused(run('kobiton -u R5CT1234ABC session create', {pretty: true}))).toBe(true)
+    expect(run('kobiton -u R5CT1234ABC session create --hide', {pretty: true}).stdout).toBe('')
+  })
+
+  it('keeps a backslash before a quote apart from an escaped quote', () => {
+    // The command ends in a backslash: the JSON holds `\\"` and the string closes there.
+    expect(refused(run('kobiton session create \\'))).toBe(true)
+    expect(run('echo \\').stdout).toBe('')
+  })
+
+  it.each(['', 'not json', '{"tool_name":"Bash"}', '{"tool_name":"Bash","tool_input":{"note":"kobiton session create"}}'])(
+    'allows input it cannot read: %j', (stdin) => {
+      const r = runRaw(stdin)
+      expect(r.code).toBe(0)
+      expect(r.stdout).toBe('')
+    })
+
+  it.each([
+    ['4000 commands on one line', `${'echo line; '.repeat(4000)}kobiton -u R5CT1234ABC session create`],
+    ['a 2000-line script', `${'echo "a line"\n'.repeat(2000)}kobiton -u R5CT1234ABC session create`],
+    ['2000 escaped quotes and backslashes', `${'printf "%s\\n" "x"; '.repeat(1000)}kobiton -u R5CT1234ABC session create`]
+  ])('reads %s well inside the hook timeout', (_name, command) => {
+    const started = Date.now()
+    expect(refused(run(command))).toBe(true)
+    expect(Date.now() - started).toBeLessThan(2000)
+  })
+
+  it('reads a command that follows a line ending in a backslash escape', () => {
+    expect(refused(run('printf "a\\n"\nkobiton -u R5CT1234ABC session create'))).toBe(true)
+    expect(run('echo "kobiton\\nsession create"').stdout).toBe('')
+  })
+})
+
+describe('hooks.json', () => {
+  it('runs the one script on every Bash call, by its full path under the plugin folder', () => {
+    const config = JSON.parse(readFileSync(join(HOOKS, 'hooks.json'), 'utf8'))
+    expect(Object.keys(config.hooks)).toEqual(['PreToolUse'])
+    expect(config.hooks.PreToolUse).toEqual([{
+      matcher: 'Bash',
+      hooks: [{type: 'command', command: 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/require-session-hide.sh"', timeout: 5}]
+    }])
+  })
+})

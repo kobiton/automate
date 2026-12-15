@@ -6,6 +6,9 @@ import {buildClaudePlugin, OUT_DIR, README_MIN_WORDS, SIZE_LIMIT} from './build-
 import {listFiles} from './bundle.js'
 
 const README = `# automate\n\n${'word '.repeat(README_MIN_WORDS)}\n`
+const HOOKS_JSON = JSON.stringify({
+  hooks: {PreToolUse: [{matcher: 'Bash', hooks: [{type: 'command', command: 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/check.sh"'}]}]}
+})
 
 function setupFixture(root) {
   mkdirSync(join(root, 'skills/run-foo/scripts/__fixtures__'), {recursive: true})
@@ -21,15 +24,18 @@ function setupFixture(root) {
   writeFileSync(join(root, 'commands/automate/doctor.toml'), 'prompt = "Gemini only"')
 
   mkdirSync(join(root, 'scripts'))
-  for (const file of ['write-credentials.js', 'doctor.sh', 'legacy-cleanup.sh', 'validate.js']) {
+  for (const file of ['write-credentials.js', 'profile-file.js', 'doctor.sh', 'cli-lib.sh', 'legacy-cleanup.sh', 'validate.js']) {
     writeFileSync(join(root, 'scripts', file), `// ${file}`)
   }
+  writeFileSync(join(root, 'skills/run-foo/scripts/poll.js'), "import {loadProfile} from '../../../scripts/profile-file.js'\n")
 
   writeFileSync(join(root, '.mcp.json'), '{"mcpServers": {}}\n')
   writeFileSync(join(root, 'LICENSE'), 'MIT\n')
   writeFileSync(join(root, 'package.json'), '{"name": "automate", "version": "1.2.3", "devDependencies": {"x": "1.0.0"}}')
 
-  mkdirSync(join(root, '.claude-plugin'))
+  mkdirSync(join(root, '.claude-plugin/hooks'), {recursive: true})
+  writeFileSync(join(root, '.claude-plugin/hooks/hooks.json'), HOOKS_JSON)
+  writeFileSync(join(root, '.claude-plugin/hooks/check.sh'), '#!/bin/bash\n')
   writeFileSync(join(root, '.claude-plugin/plugin.json'), '{"name": "automate", "version": "0.0.0", "mcpServers": "./.mcp.json"}')
   writeFileSync(join(root, '.claude-plugin/marketplace.json'), '{"name": "kobiton"}')
   writeFileSync(join(root, '.claude-plugin/README.md'), README)
@@ -49,7 +55,7 @@ describe('buildClaudePlugin', () => {
     rmSync(dir, {recursive: true, force: true})
   })
 
-  it('writes only the plugin: manifest, README, skills without tests or fixtures, Markdown commands, runtime scripts, .mcp.json, LICENSE and package.json', () => {
+  it('writes only the plugin: manifest, README, skills without tests or fixtures, Markdown commands, runtime scripts, hooks, .mcp.json, LICENSE and package.json', () => {
     expect(buildClaudePlugin(dir, out)).toEqual([])
     expect(listFiles(out)).toEqual([
       '.claude-plugin/plugin.json',
@@ -57,14 +63,20 @@ describe('buildClaudePlugin', () => {
       'LICENSE',
       'README.md',
       'commands/doctor.md',
+      'hooks/check.sh',
+      'hooks/hooks.json',
       'package.json',
+      'scripts/cli-lib.sh',
       'scripts/doctor.sh',
       'scripts/legacy-cleanup.sh',
+      'scripts/profile-file.js',
       'scripts/write-credentials.js',
       'skills/run-foo/SKILL.md',
       'skills/run-foo/references/notes.md',
+      'skills/run-foo/scripts/poll.js',
       'skills/run-foo/scripts/run.sh'
     ])
+    expect(readFileSync(join(out, 'hooks/hooks.json'), 'utf8')).toBe(HOOKS_JSON)
     const read = (path) => readFileSync(join(out, path), 'utf8')
     expect(JSON.parse(read('.claude-plugin/plugin.json'))).toEqual({name: 'automate', version: '1.2.3', mcpServers: './.mcp.json'})
     expect(read('README.md')).toBe(README)
@@ -87,6 +99,21 @@ describe('buildClaudePlugin', () => {
     expect(JSON.parse(readFileSync(join(out, '.claude-plugin/plugin.json'), 'utf8')).version).toBe('1.2.3-beta.1')
     expect(buildClaudePlugin(dir, out, {prerelease: 'beta 1'})).toEqual([
       'pre-release id "beta 1" is not dot-separated letters, digits and hyphens, such as beta.1'
+    ])
+  })
+
+  it('fails when a hook names a script the folder does not ship', () => {
+    writeFileSync(join(dir, '.claude-plugin/hooks/hooks.json'), HOOKS_JSON.replace('check.sh', 'missing.sh'))
+    expect(buildClaudePlugin(dir, out)).toEqual([
+      `${OUT_DIR.split('/').at(-1)}/hooks/hooks.json references <plugin-root>/hooks/missing.sh, which ${OUT_DIR.split('/').at(-1)}/ does not ship — add it to the bundle in scripts/build-claude-plugin.js`
+    ])
+  })
+
+  it('fails when a shipped script imports a file the folder does not ship', () => {
+    writeFileSync(join(dir, 'skills/run-foo/scripts/poll.js'), "import {x} from '../../../scripts/validate.js'\nimport {y} from './missing.js'\n")
+    expect(buildClaudePlugin(dir, out)).toEqual([
+      `${OUT_DIR.split('/').at(-1)}/skills/run-foo/scripts/poll.js imports ../../../scripts/validate.js, which ${OUT_DIR.split('/').at(-1)}/ does not ship — add it to the bundle in scripts/build-claude-plugin.js`,
+      `${OUT_DIR.split('/').at(-1)}/skills/run-foo/scripts/poll.js imports ./missing.js, which ${OUT_DIR.split('/').at(-1)}/ does not ship — add it to the bundle in scripts/build-claude-plugin.js`
     ])
   })
 
