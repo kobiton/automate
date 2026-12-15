@@ -25,7 +25,7 @@ When the CLI cannot start the capture, the skill shows the CLI's error and stops
 
 Without `--hide` the CLI prints the session token into the conversation.
 The Claude Code plugin now runs one hook, before a Bash command runs, that refuses such a command and asks for `--hide`.
-It also refuses a `session create` at log level trace (`-l trace`), where the CLI prints the response that carries the token.
+It also refuses a `session create` whose log level is not `off`, `error`, `warn`, `info` or `debug`: at trace the CLI prints the response that carries the token.
 It reads the command text only, runs no other program and changes nothing.
 No other host runs a hook; there the skill's own rule applies.
 

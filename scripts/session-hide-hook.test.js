@@ -134,12 +134,57 @@ describe('require-session-hide.sh', () => {
   it.each([
     'kobiton -l trace -u R5CT1234ABC session create --hide',
     'kobiton --log-level=TRACE -u R5CT1234ABC session create --hide --capture logs',
-    'kobiton -u R5CT1234ABC session create --hide --log-level trace'
+    'kobiton -u R5CT1234ABC session create --hide --log-level trace',
+    'kobiton -ltrace -u R5CT1234ABC session create --hide',
+    'kobiton -l=trace -u R5CT1234ABC session create --hide',
+    'kobiton --log-level="trace" -u R5CT1234ABC session create --hide',
+    'kobiton --log-level=\'Trace\' -u R5CT1234ABC session create --hide',
+    'kobiton -l "trace" -u R5CT1234ABC session create --hide',
+    'kobiton -l"trace" -u R5CT1234ABC session create --hide',
+    'ID=$(kobiton -u R5CT1234ABC session create --hide -l trace)'
   ])('refuses a hidden create at log level trace, which prints the response that carries the token: %j', (command) => {
     const r = run(command)
     expect(refused(r)).toBe(true)
     expect(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason).toContain('log level trace')
     expect(r.stderr).toBe('')
+  })
+
+  it.each([
+    'kobiton -l trace,info -u R5CT1234ABC session create --hide',
+    'kobiton -l debug,kobiton_api=trace -u R5CT1234ABC session create --hide',
+    'kobiton -l "debug),kobiton_api=trace" -u R5CT1234ABC session create --hide',
+    'kobiton -l \'\' -u R5CT1234ABC session create --hide',
+    'kobiton --log-level= -u R5CT1234ABC session create --hide',
+    'kobiton -l $LEVEL -u R5CT1234ABC session create --hide',
+    `kobiton --log-level=${'x'.repeat(4000)} -u R5CT1234ABC session create --hide`
+  ])('refuses a hidden create whose log level it cannot read as off, error, warn, info or debug: %j', (command) => {
+    const r = run(command)
+    expect(refused(r)).toBe(true)
+    expect(r.stderr).toBe('')
+  })
+
+  it.each([
+    'kobiton -l debug -u R5CT1234ABC session create --hide',
+    'kobiton -linfo -u R5CT1234ABC session create --hide',
+    'kobiton -l=error -u R5CT1234ABC session create --hide',
+    'kobiton --log-level="warn" -u R5CT1234ABC session create --hide',
+    'kobiton -l"debug" -u R5CT1234ABC session create --hide',
+    'kobiton --log-level OFF -u R5CT1234ABC session create --hide',
+    'ID=$(kobiton -u R5CT1234ABC session create --hide -l debug)',
+    'ID=$(kobiton -u R5CT1234ABC session create --hide -l "debug")',
+    'ID=`kobiton -u R5CT1234ABC session create --hide --log-level=info`',
+    'kobiton -ltrace session list',
+    'kobiton -l=trace -u R5CT1234ABC device shell getprop'
+  ])('allows a hidden create at a level that prints no response, and trace on other commands: %j', (command) => {
+    const r = run(command)
+    expect(r.code).toBe(0)
+    expect(r.stdout).toBe('')
+    expect(r.stderr).toBe('')
+  })
+
+  it('does not join a comment line that ends in a backslash with the command after it', () => {
+    expect(refused(run('# make a session \\\nkobiton -u R5CT1234ABC session create'))).toBe(true)
+    expect(run('  # make a session \\\nkobiton -u R5CT1234ABC session create --hide').stdout).toBe('')
   })
 
   it('reads the command alone: a --hide in the description does not allow it', () => {

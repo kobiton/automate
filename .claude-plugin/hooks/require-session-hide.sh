@@ -2,7 +2,8 @@
 # Claude Code PreToolUse hook for the Bash tool: refuses `kobiton ... session create`
 # without --hide, or at log level trace. Without that flag the CLI prints the session
 # token, and at trace it prints the response that carries it; either would land in
-# the conversation.
+# the conversation. A log level passes only when it reads as off, error, warn, info
+# or debug: the CLI takes any text as the level, and other text can turn trace on.
 #
 # stdin:  the hook's JSON input.
 # stdout: a deny decision, or nothing (the command runs).
@@ -14,8 +15,8 @@
 # time, command, exec and timeout, after if, then, do and the like, and where a
 # subshell or a command substitution opens. It is refused when its first command
 # word is `session`, the next subcommand word is `create`, it has no help flag, and
-# it has no --hide or sets the log level to trace. A kobiton inside another
-# program's arguments (bash -c "...", xargs) or behind a variable is not seen.
+# it has no --hide or sets a log level other than those five. A kobiton inside
+# another program's arguments (bash -c "...", xargs) or behind a variable is not seen.
 #
 # Bash builtins only: it starts no other program and writes no file (no here-string,
 # which bash 3.2 keeps in a temporary file). Every step over the whole text is one
@@ -31,7 +32,7 @@ refuse() {
   exit 0
 }
 NEEDS_HIDE='kobiton session create needs --hide: without it the CLI prints the session token into this conversation. Run the same command with --hide after create.'
-NO_TRACE='kobiton session create at log level trace prints the response that carries the session token into this conversation, with --hide too. Run the same command at log level debug or lower.'
+NO_TRACE='kobiton session create at log level trace prints the response that carries the session token into this conversation, with --hide too. Run the same command at log level off, error, warn, info or debug, or with no log level option.'
 
 # is_kobiton <word>: the word, less its quotes and folders, is kobiton or kobiton.exe
 is_kobiton() {
@@ -44,17 +45,45 @@ is_kobiton() {
   return 1
 }
 
+# safe_level <the log level as written>: 0 when it is off, error, warn, info or
+# debug, in any case, with or without quotes around it.
+safe_level() {
+  local v=$1
+  [ ${#v} -le 32 ] || return 1
+  # Less what closes a substitution after the value
+  while :; do
+    case "$v" in *[\)\`\}]) v=${v%?} ;; *) break ;; esac
+  done
+  v=${v//[\"\']/}
+  case "$v" in
+    [Oo][Ff][Ff]|[Ee][Rr][Rr][Oo][Rr]|[Ww][Aa][Rr][Nn]|[Ii][Nn][Ff][Oo]|[Dd][Ee][Bb][Uu][Gg]) return 0 ;;
+  esac
+  return 1
+}
+
 # check_args <the words after kobiton>: refuses `session create` without --hide or
-# at log level trace. The command is the first word that names one, so a value this
-# script does not know (a new flag's, a `$(...)` in several words) is passed over.
+# at a log level that is not safe. The command is the first word that names one, so
+# a value this script does not know (a new flag's, a `$(...)` in several words) is
+# passed over.
 check_args() {
-  local w command="" sub="" hide="" help="" level="" skip=""
+  local w command="" sub="" hide="" help="" loud="" skip=""
   for w in "$@"; do
-    # Less a quote before the word, and a quote or the end of a substitution after it
+    # Less a quote before the word
     w=${w#[\"\']}
+    if [ "$skip" = level ]; then
+      safe_level "$w" || loud=1
+      skip=""
+      continue
+    fi
+    # The log level written in one word: --log-level=<v>, -l=<v>, -l<v>
+    case "$w" in
+      --log-level=*) safe_level "${w#--log-level=}" || loud=1; continue ;;
+      -l=*) safe_level "${w#-l=}" || loud=1; continue ;;
+      -l?*) safe_level "${w#-l}" || loud=1; continue ;;
+    esac
+    # Less a quote or the end of a substitution after the word
     w=${w%%[\"\'\)\`\}]*}
     if [ -n "$skip" ]; then
-      [ "$skip" != level ] || level=$w
       skip=""
       continue
     fi
@@ -63,7 +92,6 @@ check_args() {
       --help|-h) help=1 ;;
       # Flags that take a value in the next word
       -l|--log-level) skip=level ;;
-      --log-level=*) level=${w#--log-level=} ;;
       -a|-u|-p|-s|-t|--session-token|--udid|--portal|--username|--api-key|--deviceconnect|--session-id|--timeout|--capture) skip=1 ;;
       -*) ;;
       *)
@@ -77,7 +105,7 @@ check_args() {
   done
   [ "$command" = session ] && [ "$sub" = create ] && [ -z "$help" ] || return 0
   [ -n "$hide" ] || refuse "$NEEDS_HIDE"
-  case "$level" in [Tt][Rr][Aa][Cc][Ee]) refuse "$NO_TRACE" ;; esac
+  [ -z "$loud" ] || refuse "$NO_TRACE"
   return 0
 }
 
@@ -175,8 +203,14 @@ for piece in "${pieces[@]}"; do
       n)
         case "$line" in
           *\\\\) check_line "$line"; line="" ;;
-          # A backslash that ends the line: the command goes on in the next line
-          *\\) line="${line%\\} " ;;
+          # A backslash that ends the line: the command goes on in the next line,
+          # unless the line is a comment, which ends at the newline
+          *\\)
+            case "${line#"${line%%[!	 ]*}"}" in
+              \#*) line="" ;;
+              *) line="${line%\\} " ;;
+            esac
+            ;;
           *) check_line "$line"; line="" ;;
         esac
         ;;

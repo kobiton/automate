@@ -22,7 +22,7 @@ The plugin connects Claude Code to the Kobiton MCP server and adds skills that r
 
 ## Hook
 
-The plugin runs one hook, before a Bash command runs: it refuses a `kobiton session create` command that lacks `--hide` or sets the log level to trace, so the CLI never prints a session token into the conversation.
+The plugin runs one hook, before a Bash command runs: it refuses a `kobiton session create` command that lacks `--hide` or sets a log level other than `off`, `error`, `warn`, `info` or `debug`, so the CLI never prints a session token into the conversation.
 The hook reads the command text only. It runs no other program, sends nothing anywhere and changes no file.
 
 ## Requirements
