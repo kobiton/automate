@@ -1,5 +1,50 @@
 # Changelog
 
+## 1.20.0 - 2026-12-15
+
+### Changed: the credentials file is TOML, and the kobiton CLI and the virtualUSB client read it themselves
+
+`/automate:setup` saves `~/.kobiton/.credentials` as TOML, one table per profile with quoted string values, which is the file the kobiton CLI and the virtualUSB client sign in from.
+The skills no longer pass either program a username or an API key: `kobiton …` and `vusb login` sign in from the saved profile (`KOBITON_PROFILE` names another one).
+Every plugin script that signs in (`monitor-test-run`'s poller, `drive-automation-session`'s Appium client, setup and doctor) reads the file through one module and picks the profile the way the CLIs do.
+
+### Changed: `run-interactive-session` runs `kobiton` directly, on Windows without Git Bash too
+
+The skill runs the `kobiton` on your `PATH` and its instructions hold what the CLI's own help does not say; `kobiton long-help` is the command reference.
+It needs no `bash`: on Windows without Git Bash the agent runs the same commands in PowerShell.
+`upload-app` probes and uploads with `kobiton` directly as well.
+One session at a time: each `session create` replaces the saved session token, so the skill ends a session before it creates another.
+The skill's device shell notes follow the CLI: `device shell` (still also `device adb-shell`), and on public cloud and trial devices the server refuses only commands that can take a device out of service.
+
+### Changed: sessions the plugin starts record Session Explorer data
+
+`run-interactive-session` creates every session with `--hide --capture screenshots,view-trees,foreground-apps,video,logs,metrics,user-action,wait-for-idle`, so the session's Session Explorer in the Portal has screenshots, view trees, video, device logs, metrics and the actions run.
+When the CLI cannot start the capture, the skill shows the CLI's error and stops; it never continues with a session that records nothing.
+
+### Added: on Claude Code, a hook refuses `kobiton session create` without `--hide`
+
+Without `--hide` the CLI prints the session token into the conversation.
+The Claude Code plugin now runs one hook, before a Bash command runs, that refuses such a command and asks for `--hide`.
+It reads the command text only, runs no other program and changes nothing.
+No other host runs a hook; there the skill's own rule applies.
+
+### Changed: `/automate:doctor` checks that both programs can use the saved profile
+
+The kobiton CLI check, and the virtualUSB client check when the client is installed, fail for a build that does not sign in from the saved profile, and name the install page for a current build.
+The credentials file check fails for a file that is not TOML, with the number of the first such line.
+
+### Removed: `skills/run-interactive-session/scripts/run.sh`
+
+The kobiton CLI wrapper is gone, with its `KOBITON_CLI_BIN` override.
+`vusb.sh` now only finds the virtualUSB client and passes every argument through.
+
+### Upgrade note
+
+- Update the kobiton CLI and the virtualUSB client first: a build that does not read the credentials file cannot sign in from it. `/automate:doctor` says which one is too old.
+- Run `/automate:setup` once: it rewrites a file that an earlier plugin version saved, and keeps every profile in it.
+- Every AI host on the machine shares that file. After the rewrite, a plugin copy older than 1.20.0 on another host reads the quotes as part of each value and fails to sign in, so update the plugin on every host you use.
+- On Gemini CLI, a session the skill starts can carry no AI tool name: the kobiton CLI names the tool from the host's environment, and the wrapper's fallback to the plugin's install path is gone.
+
 ## 1.19.0 - 2026-12-08
 
 ### Changed: you install the kobiton CLI and the virtualUSB client; the plugin downloads nothing
