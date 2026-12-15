@@ -215,6 +215,17 @@ describe('vusb.sh wrapper', () => {
     expect(r.stdout.split('\n').filter(Boolean)).toEqual(['ARG:login'])
   })
 
+  it('passes login and connect through on a machine with no credentials file', () => {
+    makeFakeVusb(bin, VERSION)
+    let r = run(WRAPPER, ['login'], darwin())
+    expect(r.code).toBe(0)
+    expect(r.stdout.split('\n').filter(Boolean)).toEqual(['ARG:login'])
+    r = run(WRAPPER, ['connect', '--udid', 'R5CT1234ABC'], darwin())
+    expect(r.code).toBe(0)
+    expect(r.stdout.split('\n').filter(Boolean)).toEqual(['ARG:connect', 'ARG:--udid', 'ARG:R5CT1234ABC'])
+    expect(existsSync(join(home, '.kobiton'))).toBe(false)
+  })
+
   it('passes explicit login flags through unchanged', () => {
     makeFakeVusb(bin, VERSION)
     const r = run(WRAPPER, ['login', '--apikey', 'k', '--username', 'u', '--apibaseurl', 'https://api.example.com'], darwin())
