@@ -104,6 +104,17 @@ describe('write-credentials.js --init', () => {
     expect(readFileSync(credsFile, 'utf8')).toBe(toml)
   })
 
+  it('stops on a value that is other TOML, which the earlier format never held, and leaves the file untouched', async () => {
+    const other = '[default]\nKOBITON_USER = "a"\nNOTE = """n"""\n'
+    writeFileSync(credsFile, other)
+
+    const r = await run(['--init'])
+
+    expect(r.code).toBe(1)
+    expect(r.stdout).toMatch(/^ERROR UNREADABLE_FILE line 3 of /)
+    expect(readFileSync(credsFile, 'utf8')).toBe(other)
+  })
+
   it('stops on a line it cannot rewrite, names the line and leaves the file untouched', async () => {
     const broken = '[default]\nKOBITON_USER=a\nsecret-looking text\n'
     writeFileSync(credsFile, broken)
@@ -209,6 +220,20 @@ describe('write-credentials.js --token', () => {
     expect(r.stdout).toMatch(/^ERROR PROFILE_EXISTS/)
     expect(state.requests).toHaveLength(0)
     expect(existsSync(join(dir, '.setup-pending'))).toBe(true)
+  })
+
+  it('refuses a profile that only dotted keys define, before spending the token', async () => {
+    const dotted = 'default.KOBITON_USER = "a"\n'
+    writeFileSync(credsFile, dotted)
+    await initChallenge()
+
+    const r = await run(['--token', 't', '--portal', portal, '--profile', 'default', '--overwrite'])
+
+    expect(r.code).toBe(1)
+    expect(r.stdout).toMatch(/^ERROR PROFILE_NOT_A_TABLE profile \[default\] in /)
+    expect(state.requests).toHaveLength(0)
+    expect(existsSync(join(dir, '.setup-pending'))).toBe(true)
+    expect(readFileSync(credsFile, 'utf8')).toBe(dotted)
   })
 
   it('refuses a non-Kobiton portal without sending anything', async () => {

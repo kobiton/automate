@@ -23,5 +23,7 @@ The script ran five offline, read-only checks: one line per check (`✓` pass, `
 
 Checks 3 and 4 read the profile with Node.js and are skipped when `node` is not on `PATH`.
 
+If the output above says `bash` was not found (Windows without Git Bash), neither script ran. Check by hand, and report each result to the user: `kobiton --version`; `kobiton --help`, which names `~/.kobiton/.credentials` in a build that signs in from the saved profile; and `node $HOME/.gemini/extensions/kobiton-automate/scripts/profile-file.js --check`, which prints one word and never a value: `OK`, `NO_FILE`, `UNREADABLE <line>` (not TOML), `NO_PROFILE`, `MISSING <fields>` or `CANNOT_READ <reason>`.
+
 Then name the next step for each `✗` or `-` line: the install page the hint names for a missing program or a build that does not sign in from the saved profile, or `/automate:setup` for the credentials checks.
 '''

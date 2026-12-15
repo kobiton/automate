@@ -1,7 +1,8 @@
 #!/bin/bash
 # Claude Code PreToolUse hook for the Bash tool: refuses `kobiton ... session create`
-# without --hide. Without that flag the CLI prints the session token, which would
-# land in the conversation.
+# without --hide, or at log level trace. Without that flag the CLI prints the session
+# token, and at trace it prints the response that carries it; either would land in
+# the conversation.
 #
 # stdin:  the hook's JSON input.
 # stdout: a deny decision, or nothing (the command runs).
@@ -12,22 +13,25 @@
 # path, or kobiton.exe): at the start, after NAME=value words, after env, nohup,
 # time, command, exec and timeout, after if, then, do and the like, and where a
 # subshell or a command substitution opens. It is refused when its first command
-# word is `session`, the next subcommand word is `create`, and it has no --hide and
-# no help flag. A kobiton inside another program's arguments (bash -c "...", xargs)
-# or behind a variable is not seen.
+# word is `session`, the next subcommand word is `create`, it has no help flag, and
+# it has no --hide or sets the log level to trace. A kobiton inside another
+# program's arguments (bash -c "...", xargs) or behind a variable is not seen.
 #
-# Bash builtins only: it starts no other program. Every step over the whole text is
-# one pass, because bash 3.2 (macOS) takes seconds to replace many matches in a
-# long string.
+# Bash builtins only: it starts no other program and writes no file (no here-string,
+# which bash 3.2 keeps in a temporary file). Every step over the whole text is one
+# pass, because bash 3.2 (macOS) takes seconds to replace many matches in a long string.
 
 LC_ALL=C
 IFS= read -r -d '' input || true
 case "$input" in *kobiton*) ;; *) exit 0 ;; esac
 
+# refuse <reason, with no quote or backslash in it>
 refuse() {
-  printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"kobiton session create needs --hide: without it the CLI prints the session token into this conversation. Run the same command with --hide after create."}}'
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$1"
   exit 0
 }
+NEEDS_HIDE='kobiton session create needs --hide: without it the CLI prints the session token into this conversation. Run the same command with --hide after create.'
+NO_TRACE='kobiton session create at log level trace prints the response that carries the session token into this conversation, with --hide too. Run the same command at log level debug or lower.'
 
 # is_kobiton <word>: the word, less its quotes and folders, is kobiton or kobiton.exe
 is_kobiton() {
@@ -40,20 +44,27 @@ is_kobiton() {
   return 1
 }
 
-# check_args <the words after kobiton>: refuses `session create` without --hide.
-# The command is the first word that names one, so a value this script does not
-# know (a new flag's, a `$(...)` in several words) is passed over.
+# check_args <the words after kobiton>: refuses `session create` without --hide or
+# at log level trace. The command is the first word that names one, so a value this
+# script does not know (a new flag's, a `$(...)` in several words) is passed over.
 check_args() {
-  local w command="" sub="" allowed="" skip=""
+  local w command="" sub="" hide="" help="" level="" skip=""
   for w in "$@"; do
-    if [ -n "$skip" ]; then skip=""; continue; fi
     # Less a quote before the word, and a quote or the end of a substitution after it
     w=${w#[\"\']}
     w=${w%%[\"\'\)\`\}]*}
+    if [ -n "$skip" ]; then
+      [ "$skip" != level ] || level=$w
+      skip=""
+      continue
+    fi
     case "$w" in
-      --hide|--help|-h) allowed=1 ;;
+      --hide) hide=1 ;;
+      --help|-h) help=1 ;;
       # Flags that take a value in the next word
-      -a|-u|-p|-s|-l|-t|--session-token|--udid|--portal|--username|--api-key|--session-id|--log-level|--timeout|--capture) skip=1 ;;
+      -l|--log-level) skip=level ;;
+      --log-level=*) level=${w#--log-level=} ;;
+      -a|-u|-p|-s|-t|--session-token|--udid|--portal|--username|--api-key|--deviceconnect|--session-id|--timeout|--capture) skip=1 ;;
       -*) ;;
       *)
         if [ -z "$command" ]; then
@@ -64,7 +75,9 @@ check_args() {
         ;;
     esac
   done
-  if [ "$command" = session ] && [ "$sub" = create ] && [ -z "$allowed" ]; then refuse; fi
+  [ "$command" = session ] && [ "$sub" = create ] && [ -z "$help" ] || return 0
+  [ -n "$hide" ] || refuse "$NEEDS_HIDE"
+  case "$level" in [Tt][Rr][Aa][Cc][Ee]) refuse "$NO_TRACE" ;; esac
   return 0
 }
 
@@ -73,7 +86,12 @@ check_args() {
 check_line() {
   case "$1" in *kobiton*) ;; *) return 0 ;; esac
   local commands simple w opened start
-  IFS=';&|' read -r -a commands <<< "$1"
+  set -f
+  IFS=';&|'
+  # shellcheck disable=SC2206
+  commands=($1)
+  IFS=$' \t\n'
+  set +f
   for simple in "${commands[@]}"; do
     case "$simple" in *kobiton*) ;; *) continue ;; esac
     set -f
@@ -130,7 +148,12 @@ case "$rest" in \"*) rest=${rest:1} ;; *) exit 0 ;; esac
 
 # Split at every backslash: each piece after the first starts with the character
 # an escape names (n, ", t, ...); an empty piece is the first half of `\\`.
-IFS='\' read -r -d '' -a pieces <<< "$rest" || true
+set -f
+IFS='\'
+# shellcheck disable=SC2206
+pieces=($rest)
+IFS=$' \t\n'
+set +f
 
 line=""
 first=1
@@ -149,7 +172,14 @@ for piece in "${pieces[@]}"; do
   else
     text=${piece:1}
     case "${piece:0:1}" in
-      n) check_line "$line"; line="" ;;
+      n)
+        case "$line" in
+          *\\\\) check_line "$line"; line="" ;;
+          # A backslash that ends the line: the command goes on in the next line
+          *\\) line="${line%\\} " ;;
+          *) check_line "$line"; line="" ;;
+        esac
+        ;;
       \") line="$line\"" ;;
       *) line="$line " ;;
     esac

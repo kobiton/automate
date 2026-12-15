@@ -45,7 +45,7 @@ node "<plugin-root>/scripts/write-credentials.js" --init
 It prints `CHALLENGE <challenge>`. Keep `<challenge>` for Step 2. Each run replaces the previous setup secret, so always pass the challenge from the most recent `--init`. The matching secret stays in a private file on disk that only the script reads.
 
 - **A `REWROTE <n>` line first**: the saved file held `KEY=value` lines, the format plugin versions before 1.20.0 wrote, and the script rewrote it as TOML. Tell the user: "Rewrote `~/.kobiton/.credentials` as TOML, the format the kobiton CLI and the virtualUSB client read. All <n> profiles are kept." Continue to Step 2.
-- **`ERROR UNREADABLE_FILE <message>`**: one line of the saved file is neither a `[profile]` header, a `KEY=value` line nor a comment, so the script left the file as it was. Show the message, which names the line number, and stop: the user fixes or removes that line, then runs `/automate:setup` again.
+- **`ERROR UNREADABLE_FILE <message>`**: one line of the saved file is neither a `[profile]` header, a `KEY=value` line with a plain or one-string value, nor a comment, so the script left the file as it was. Show the message, which names the line number, and stop: the user fixes or removes that line, then runs `/automate:setup` again.
 
 ## Step 2: Request a setup token via MCP
 
@@ -132,6 +132,7 @@ If it prints `ERROR <CODE> <message>`:
 - **`HTTP_400`**: the token expired (it lasts only a few minutes), was already used, or doesn't match the latest `--init`. Run Steps 1 and 2 again **without asking the user anything** (keep the profile name, overwrite choice and confirmation already given), then retry this step with the new token. If that also fails with `HTTP_400`, stop and show the message.
 - **`HTTP_429`**, **`HTTP_503`** or **`REQUEST_FAILED`**: wait about a minute, then retry this exact command (same token); the script keeps the setup secret for this retry. If the retry returns `HTTP_400`, follow the `HTTP_400` rule.
 - **`UNTRUSTED_PORTAL`**: the `portal` value is not a Kobiton API host. Stop and show the message to the user; do not retry with a different URL.
+- **`PROFILE_NOT_A_TABLE`**: the saved file defines this profile with dotted keys, not as a `[profile]` table, so the script left the file and the token as they were. Stop and show the message: the user rewrites those lines as a table, then runs `/automate:setup` again.
 
 ## Step 7: Confirm to the user
 

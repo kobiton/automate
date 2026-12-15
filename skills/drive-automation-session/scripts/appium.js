@@ -47,10 +47,11 @@ function readBodyArg(arg) {
   catch (err) { fail(1, 'bad-input', `--req-body is not valid JSON: ${err.message}`) }
 }
 
-// Reads the profile the kobiton CLI would use: the table named by
+// Reads the saved profile as the kobiton CLI reads it: the table named by
 // KOBITON_PROFILE (default `default`) in the TOML file /automate:setup saves.
 // Reading it here (not from argv or env) keeps credentials out of the AI
-// host's transcript.
+// host's transcript; KOBITON_USER and KOBITON_API_KEY in the environment,
+// which the CLI takes first, are not read.
 function loadCredentialsFromFile() {
   const result = loadProfile()
   const problem = profileProblem(result)

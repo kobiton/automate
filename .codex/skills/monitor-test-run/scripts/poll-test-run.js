@@ -33,8 +33,10 @@ import {loadProfile, profileProblem} from '../../../scripts/profile-file.js'
 function emit(line) { process.stdout.write(line + '\n') }
 function fatal(code, message) { emit(`ERROR ${code} ${message}`); process.exit(1) }
 
-// Reads the profile the kobiton CLI would use: the table named by
+// Reads the saved profile as the kobiton CLI reads it: the table named by
 // KOBITON_PROFILE (default `default`) in the TOML file /automate:setup saves.
+// KOBITON_USER and KOBITON_API_KEY in the environment, which the CLI takes
+// first, are not read.
 // KOBITON_PORTAL in a profile is the API base URL (e.g. https://api.kobiton.com).
 // We poll REST against it and derive the human portal host from it for the
 // launch URL.

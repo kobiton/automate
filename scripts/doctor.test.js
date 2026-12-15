@@ -1,7 +1,7 @@
 import {describe, it, expect, beforeEach, afterEach} from 'vitest'
 import {spawnSync} from 'node:child_process'
 import {resolve, join} from 'node:path'
-import {mkdtempSync, rmSync, existsSync, writeFileSync, mkdirSync, readFileSync, symlinkSync, chmodSync, lstatSync} from 'node:fs'
+import {mkdtempSync, rmSync, existsSync, writeFileSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, chmodSync, lstatSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -25,7 +25,7 @@ afterEach(() => {
   rmSync(home, {recursive: true, force: true})
 })
 
-function run(script, args = [], extra = {}) {
+function run(script, args = [], extra = {}, {cwd} = {}) {
   const env = {
     HOME: home,
     // The host's own kobiton / vusb (/usr/local/bin, /Applications, /opt) must not leak in.
@@ -34,8 +34,24 @@ function run(script, args = [], extra = {}) {
     KOBITON_VUSB_SYSTEM_APP: join(home, 'nope.app'),
     ...extra
   }
-  const r = spawnSync(BASH, [script, ...args], {encoding: 'utf8', timeout: 20000, env})
+  const r = spawnSync(BASH, [script, ...args], {encoding: 'utf8', timeout: 20000, env, cwd})
   return {code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? ''}
+}
+
+// Every file, folder and link under `dir` with its mode, and for a file its content and change time
+function snapshot(dir, at = '') {
+  const out = {}
+  for (const name of readdirSync(join(dir, at)).sort()) {
+    const path = join(at, name)
+    const stat = lstatSync(join(dir, path))
+    out[path] = stat.isSymbolicLink()
+      ? `link ${readlinkSync(join(dir, path))}`
+      : stat.isDirectory()
+        ? `dir ${stat.mode}`
+        : `file ${stat.mode} ${stat.mtimeMs} ${readFileSync(join(dir, path), 'base64')}`
+    if (stat.isDirectory()) Object.assign(out, snapshot(dir, path))
+  }
+  return out
 }
 
 // The line a build that signs in from the saved profile prints in its help.
@@ -109,9 +125,23 @@ describe('doctor.sh', () => {
     expect(r.stdout).not.toContain('All checks passed.')
   })
 
-  it('counts a KOBITON_CLI_BIN that does not exist as not installed', () => {
-    credentials()
-    const r = run(DOCTOR, [], {KOBITON_CLI_BIN: join(home, 'missing')})
+  it('skips a relative PATH entry, which would resolve against the working directory', () => {
+    fakeCli(join(home, 'here'), CLI_BUILD)
+    const r = run(DOCTOR, [], {PATH: `here:.:${nodeBin}:/usr/bin:/bin`}, {cwd: home})
+    expect(r.stdout).toContain('✗ kobiton CLI (not installed)')
+  })
+
+  it('reads a PATH entry that starts with ~/ as a folder of the home folder', () => {
+    fakeCli(join(home, 'tools'), CLI_BUILD)
+    const r = run(DOCTOR, [], {PATH: `~/tools:${nodeBin}:/usr/bin:/bin`})
+    expect(r.stdout).toContain(`✓ kobiton CLI ${CLI_BUILD} (${join(home, 'tools', 'kobiton')})`)
+  })
+
+  it('passes over a kobiton that is a folder or is not executable', () => {
+    mkdirSync(join(bin, 'kobiton'))
+    mkdirSync(join(home, 'other'))
+    writeFileSync(join(home, 'other', 'kobiton'), '#!/bin/bash\n', {mode: 0o644})
+    const r = run(DOCTOR, [], {PATH: `${bin}:${join(home, 'other')}:${nodeBin}:/usr/bin:/bin`})
     expect(r.stdout).toContain('✗ kobiton CLI (not installed)')
   })
 
@@ -197,6 +227,49 @@ describe('doctor.sh', () => {
     expect(r.stdout).toContain('✗ Required fields (missing: KOBITON_API_KEY KOBITON_PORTAL)')
   })
 
+  it('counts a blank value as a missing field', () => {
+    fakeCli(bin, CLI_BUILD)
+    credentials('[default]\nKOBITON_USER = " "\nKOBITON_API_KEY = "k"\nKOBITON_PORTAL = "https://api.kobiton.com"\n')
+    expect(run(DOCTOR).stdout).toContain('✗ Required fields (missing: KOBITON_USER)')
+  })
+
+  it('reads KOBITON_PROFILE as the CLIs do: less the blanks around it, and default when it is blank', () => {
+    fakeCli(bin, CLI_BUILD)
+    credentials('[default]\nKOBITON_USER = "a"\nKOBITON_API_KEY = "k"\nKOBITON_PORTAL = "https://api.kobiton.com"\n'
+      + '[test]\nKOBITON_USER = "b"\nKOBITON_API_KEY = "k"\nKOBITON_PORTAL = "https://api.kobiton.com"\n')
+    expect(run(DOCTOR, [], {KOBITON_PROFILE: '   '}).stdout).toContain('✓ Active profile [default]')
+    expect(run(DOCTOR, [], {KOBITON_PROFILE: ' test '}).stdout).toContain('✓ Active profile [test]')
+  })
+
+  it('fails a credentials file that is a link or a folder, and skips the profile checks', () => {
+    fakeCli(bin, CLI_BUILD)
+    credentials()
+    const file = join(home, '.kobiton', '.credentials')
+    const real = join(home, 'real-credentials')
+    writeFileSync(real, readFileSync(file))
+    rmSync(file)
+    symlinkSync(real, file)
+    let lines = run(DOCTOR).stdout.split('\n')
+    expect(lines).toContain('✗ Credentials file (is a symlink, not a regular file)')
+    expect(lines).toContain('- Active profile (skipped - credentials file missing)')
+    expect(lines).toContain('Summary: 1/5 checks passed, 3 skipped.')
+    rmSync(file)
+    mkdirSync(file)
+    lines = run(DOCTOR).stdout.split('\n')
+    expect(lines).toContain('✗ Credentials file (is a directory)')
+    expect(lines).toContain('- Required fields (skipped - earlier check failed)')
+    expect(lines).toContain('Fix the issues above and rerun /automate:doctor.')
+  })
+
+  it('passes a credentials file that others can read, and names its mode', () => {
+    fakeCli(bin, CLI_BUILD)
+    credentials()
+    chmodSync(join(home, '.kobiton', '.credentials'), 0o644)
+    const lines = run(DOCTOR).stdout.split('\n')
+    expect(lines).toContain('✓ Credentials file (mode is 644, expected 600)')
+    expect(lines).toContain('Summary: 4/5 checks passed, 1 skipped.')
+  })
+
   it.skipIf(process.getuid?.() === 0)('reports a credentials file it cannot read', () => {
     fakeCli(bin, CLI_BUILD)
     credentials()
@@ -207,11 +280,15 @@ describe('doctor.sh', () => {
   })
 
   it('changes nothing on disk', () => {
+    fakeCli(bin, CLI_BUILD)
+    fakeVusb(bin, VUSB_BUILD)
     fakeCli(join(home, '.kobiton', 'bin'), CLI_BUILD)
     mkdirSync(join(home, '.kobiton', 'cli', CLI_BUILD), {recursive: true})
-    run(DOCTOR)
-    expect(existsSync(join(home, '.kobiton', 'bin', 'kobiton'))).toBe(true)
-    expect(existsSync(join(home, '.kobiton', 'cli', CLI_BUILD))).toBe(true)
+    credentials()
+    chmodSync(join(home, '.kobiton', '.credentials'), 0o644)
+    const before = snapshot(home)
+    expect(run(DOCTOR).stdout).toContain('Summary: 5/5 checks passed.')
+    expect(snapshot(home)).toEqual(before)
   })
 })
 

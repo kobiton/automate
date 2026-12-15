@@ -12,6 +12,7 @@ The bundled cleanup script removed `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/
 Parse the output above:
 - `removed=<path>`: a wrapper link was removed. `kept=<path> (<reason>)`: something else was there, and it stays.
 - `cache=<dir> <size>`: a folder of downloaded kobiton CLI or virtualUSB builds that the plugin does not use. Ask the user once whether to delete them; if they agree, run `bash $HOME/.gemini/extensions/kobiton-automate/scripts/legacy-cleanup.sh --delete-caches` and relay its `deleted=` and `kept=` lines.
+- An error that `bash` was not found (Windows without Git Bash): nothing was cleaned up.
 - Then continue to Step 1.
 
 Setup does not install the kobiton CLI or the virtualUSB client; the user installs them from https://docs.kobiton.com/kobiton-cli/set-up-cli and https://docs.kobiton.com/debugging/set-up-virtualusb, and `/automate:doctor` checks both.
@@ -33,7 +34,7 @@ node $HOME/.gemini/extensions/kobiton-automate/scripts/write-credentials.js --in
 It prints `CHALLENGE <challenge>`. Keep `<challenge>` for Step 2. Each run replaces the previous setup secret, so always pass the challenge from the most recent `--init`.
 
 - A `REWROTE <n>` line first: the saved file held `KEY=value` lines, the format plugin versions before 1.20.0 wrote, and the script rewrote it as TOML. Tell the user: "Rewrote `~/.kobiton/.credentials` as TOML, the format the kobiton CLI and the virtualUSB client read. All <n> profiles are kept." Continue to Step 2.
-- `ERROR UNREADABLE_FILE <message>`: one line of the saved file is neither a `[profile]` header, a `KEY=value` line nor a comment, so the script left the file as it was. Show the message, which names the line number, and stop: the user fixes or removes that line, then runs `/automate:setup` again.
+- `ERROR UNREADABLE_FILE <message>`: one line of the saved file is neither a `[profile]` header, a `KEY=value` line with a plain or one-string value, nor a comment, so the script left the file as it was. Show the message, which names the line number, and stop: the user fixes or removes that line, then runs `/automate:setup` again.
 
 ## Step 2: Request a setup token via the `kobiton` MCP server
 
@@ -65,7 +66,7 @@ node $HOME/.gemini/extensions/kobiton-automate/scripts/write-credentials.js --to
 
 Substitute `<exchangeToken>` and `<portal>` from Step 2, keeping the `=` form (a token can begin with `-`). The script redeems the token directly with Kobiton, writes `[default]` as a TOML table atomically with mode 0600 (other profiles and comments are preserved; on Windows, POSIX modes don't map to NTFS ACLs, so 644 may be reported — informational), and prints `WROTE default (key …<last4>)`.
 
-If it prints `ERROR HTTP_400` (the token expired, was already used, or doesn't match the latest `--init`), run Steps 1 and 2 again without asking the user anything, then retry Step 4 with the new token; if that also fails with `HTTP_400`, stop and show the message. If it prints `ERROR HTTP_429`, `ERROR HTTP_503` or `ERROR REQUEST_FAILED`, wait about a minute and retry the exact same command (the script keeps the setup secret for this retry). For `ERROR UNTRUSTED_PORTAL`, show the message to the user and stop; do not retry with a different URL.
+If it prints `ERROR HTTP_400` (the token expired, was already used, or doesn't match the latest `--init`), run Steps 1 and 2 again without asking the user anything, then retry Step 4 with the new token; if that also fails with `HTTP_400`, stop and show the message. If it prints `ERROR HTTP_429`, `ERROR HTTP_503` or `ERROR REQUEST_FAILED`, wait about a minute and retry the exact same command (the script keeps the setup secret for this retry). For `ERROR UNTRUSTED_PORTAL`, show the message to the user and stop; do not retry with a different URL. For `ERROR PROFILE_NOT_A_TABLE` (the saved file defines this profile with dotted keys, not as a `[profile]` table; the file and the token are as they were), show the message and stop: the user rewrites those lines as a table, then runs `/automate:setup` again.
 
 ## Step 5: Confirm to the user
 

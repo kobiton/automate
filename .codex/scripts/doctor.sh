@@ -32,7 +32,10 @@ skip() { echo "- $1"; [ -z "${2:-}" ] || echo "    → $2"; SKIPPED=$((SKIPPED +
 # reads_profile <program> [args...] -> success when the program's help names the
 # credentials file, which a build that signs in from the saved profile prints.
 reads_profile() {
-  "$@" --help 2>/dev/null | grep -q -F '.credentials'
+  local help
+  help="$("$@" --help 2>/dev/null)" || true
+  case "$help" in *.credentials*) return 0 ;; esac
+  return 1
 }
 
 # --- 1. kobiton CLI -----------------------------------------------------------
@@ -43,7 +46,7 @@ else
   CLI_VER="$(kobiton_version "$CLI")"
   if reads_profile "$CLI"; then
     ok "kobiton CLI ${CLI_VER:-(unknown version)} ($CLI)"
-    if ! command -v kobiton >/dev/null 2>&1 && [ -z "${KOBITON_CLI_BIN:-}" ]; then
+    if ! command -v kobiton >/dev/null 2>&1; then
       echo "    → Its folder is not on PATH in this shell yet; open a new terminal, or run it by the path above."
     fi
   else
@@ -55,7 +58,11 @@ fi
 # The profile is read as the CLIs read it: TOML, the table KOBITON_PROFILE names,
 # in ~/.kobiton/.credentials only.
 F="$HOME/.kobiton/.credentials"
-PROFILE="${KOBITON_PROFILE:-default}"
+# KOBITON_PROFILE less the blanks around it, or `default`
+PROFILE="${KOBITON_PROFILE:-}"
+PROFILE="${PROFILE#"${PROFILE%%[![:space:]]*}"}"
+PROFILE="${PROFILE%"${PROFILE##*[![:space:]]}"}"
+[ -n "$PROFILE" ] || PROFILE=default
 file_ok() {
   # GNU stat first (-c), BSD stat as fallback (-f is "filesystem status" on GNU).
   local mode

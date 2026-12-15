@@ -56,9 +56,14 @@ export function activeProfile(env = process.env) {
   return (env.KOBITON_PROFILE || '').trim() || 'default'
 }
 
-// The API base URL of a saved portal value: no trailing slash, and https://portal.<host> read as https://api.<host>
+// The API base URL of a saved portal value: no trailing slash, and a portal.<host> read as api.<host>
 export function apiBaseUrl(portal) {
-  return portal.replace(/\/+$/, '').replace(/^https:\/\/portal\./, 'https://api.')
+  return portal.replace(/\/+$/, '').replace(/^(https?:\/\/)portal\./, '$1api.')
+}
+
+// The keys a profile lacks. A blank value counts as missing, as it does for the CLIs.
+function missingKeys(fields, keys) {
+  return keys.filter((key) => !(fields[key] ?? '').trim())
 }
 
 function splitLines(text) {
@@ -319,7 +324,8 @@ export function setProfile(doc, name, fields) {
 }
 
 // A value of the earlier format as a string. Text that is one TOML string, with or without a comment after it, is
-// decoded (`comment` holds that comment); anything else is the value as written.
+// decoded (`comment` holds that comment); plain text is the value as written. Null for other text that opens with a
+// quote or a bracket: a TOML value (a multi-line string, an array, an inline table) that the earlier format never held.
 function earlierValue(text) {
   if (text[0] === '"' || text[0] === "'") {
     try {
@@ -328,7 +334,9 @@ function earlierValue(text) {
       if (rest === '' || rest.startsWith('#')) return {value, comment: rest}
     }
     catch {}
+    return null
   }
+  if (text[0] === '[' || text[0] === '{') return null
   return {value: text, comment: ''}
 }
 
@@ -345,7 +353,7 @@ function earlierName(text) {
 // Reads a file in the plugin's earlier format: [profile] headers, KEY=value lines with the value unquoted, and # or ;
 // comments. Returns the same content as a TOML document: every value a quoted string, a name with a dot as one quoted
 // table, a profile that appears twice merged (the later value of a key wins). A value that is already a TOML string
-// keeps its content. Throws ProfileFileError on a line that is none of these.
+// keeps its content. Throws ProfileFileError on a line that is none of these, and on a value that is other TOML.
 export function parseEarlierFormat(text) {
   const {lines, bom, eol} = splitLines(text)
   const root = {lines: [], at: new Map()}
@@ -371,7 +379,9 @@ export function parseEarlierFormat(text) {
     const equals = line.indexOf('=')
     if (equals <= 0) throw new ProfileFileError(index + 1, 'not a [profile] header, a KEY=value line or a comment')
     const key = earlierName(line.slice(0, equals).trim())
-    const {value, comment} = earlierValue(line.slice(equals + 1).trim())
+    const read = earlierValue(line.slice(equals + 1).trim())
+    if (!read) throw new ProfileFileError(index + 1, 'a value that is neither plain text nor one quoted string')
+    const {value, comment} = read
     const written = `${encodeKey(key)} = ${encodeString(value)}${comment && ' ' + comment}`
     if (current.at.has(key)) current.lines[current.at.get(key)] = written
     else current.at.set(key, current.lines.push(written) - 1)
@@ -425,7 +435,7 @@ export function profileProblem(result, needed = PROFILE_KEYS) {
     return `Profile [${result.profile}] not found in ${result.file}. Run /automate:setup, or set KOBITON_PROFILE to a `
       + 'saved profile.'
   }
-  const missing = needed.filter((key) => !result.fields[key])
+  const missing = missingKeys(result.fields, needed)
   if (missing.length === 0) return null
   return `Profile [${result.profile}] in ${result.file} has no ${missing.join(', ')}. Run /automate:setup.`
 }
@@ -436,7 +446,7 @@ function check(profile) {
   if (result.status === 'cannot-read') return `CANNOT_READ ${result.reason}`
   if (result.status === 'unreadable') return `UNREADABLE ${result.line}`
   if (result.status === 'no-profile') return 'NO_PROFILE'
-  const missing = PROFILE_KEYS.filter((key) => !result.fields[key])
+  const missing = missingKeys(result.fields, PROFILE_KEYS)
   return missing.length ? `MISSING ${missing.join(' ')}` : 'OK'
 }
 

@@ -489,7 +489,44 @@ describe('validateProject', () => {
       rmSync(join(hooksDir(), 'hooks.json'))
       expect(claudeHookErrors(tmpDir)).toEqual(['.claude-plugin/hooks/hooks.json missing'])
     })
+
+    it('fails a hooks.json that is not JSON', () => {
+      setupValidProject(tmpDir)
+      writeFileSync(join(hooksDir(), 'hooks.json'), '{not json')
+      expect(claudeHookErrors(tmpDir)).toEqual([expect.stringMatching(/^\.claude-plugin\/hooks\/hooks\.json is not valid JSON: /)])
+    })
+
+    it.each([
+      ['an event that is not a list', {PreToolUse: {matcher: 'Bash'}}],
+      ['a group without a hooks list', {PreToolUse: [{matcher: 'Bash'}]}],
+      ['a group whose hooks is not a list', {PreToolUse: [{matcher: 'Bash', hooks: 'check.sh'}]}]
+    ])('fails %s', (_name, hooks) => {
+      setupValidProject(tmpDir)
+      writeFileSync(join(hooksDir(), 'hooks.json'), JSON.stringify({hooks}))
+      expect(claudeHookErrors(tmpDir)).toEqual([
+        '.claude-plugin/hooks/hooks.json PreToolUse: every entry must be a group with a "hooks" list',
+        '.claude-plugin/hooks/check.sh is not run by a hook in hooks.json'
+      ])
+    })
   })
+
+  it.each(['.codex/hooks/hooks.json', '.cursor/hooks/hooks.json'])('fails a hooks file in another host\'s folder: %s', (file) => {
+    setupValidProject(tmpDir)
+    mkdirSync(join(tmpDir, file, '..'), {recursive: true})
+    writeFileSync(join(tmpDir, file), '{}')
+    expect(validateProject(tmpDir).errors).toContain(
+      `${file} exists; the Claude plugin's hook lives in .claude-plugin/hooks/ and no other host runs one`)
+  })
+
+  it.each(['.claude-plugin/marketplace.json', '.cursor-plugin/marketplace.json', '.agents/plugins/marketplace.json'])(
+    'fails a marketplace entry that declares hooks: %s', (file) => {
+      setupValidProject(tmpDir)
+      const marketplace = JSON.parse(readFileSync(join(tmpDir, file), 'utf8'))
+      marketplace.plugins[0].hooks = {PreToolUse: []}
+      writeFileSync(join(tmpDir, file), JSON.stringify(marketplace))
+      expect(validateProject(tmpDir).errors).toContain(
+        `${file} declares "hooks"; the Claude plugin's hook lives in .claude-plugin/hooks/ and no other host runs one`)
+    })
 
   describe('skill and command frontmatter', () => {
     function writeSkill(frontmatter, body = '# Body') {

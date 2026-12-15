@@ -164,7 +164,11 @@ export function claudeHookErrors(rootDir) {
   const errors = []
   const scripts = new Set()
   for (const [event, groups] of Object.entries(events)) {
-    for (const hook of (Array.isArray(groups) ? groups : []).flatMap((group) => group?.hooks ?? [])) {
+    if (!Array.isArray(groups) || groups.some((group) => !Array.isArray(group?.hooks))) {
+      errors.push(`${configFile} ${event}: every entry must be a group with a "hooks" list`)
+      continue
+    }
+    for (const hook of groups.flatMap((group) => group.hooks)) {
       const script = hook?.type === 'command' && typeof hook.command === 'string' ? hook.command.match(HOOK_COMMAND)?.[1] : null
       if (!script) {
         errors.push(`${configFile} ${event}: a hook must be a command of the form bash "\${CLAUDE_PLUGIN_ROOT}/hooks/<script>.sh"`)
@@ -262,6 +266,22 @@ export function validateProject(rootDir) {
   for (const hooksFile of ['hooks/hooks.json', '.codex/hooks/hooks.json', '.cursor/hooks/hooks.json']) {
     if (existsSync(join(rootDir, hooksFile))) {
       fail(`${hooksFile} exists; the Claude plugin's hook lives in ${CLAUDE_HOOKS_DIR}/ and no other host runs one`)
+    }
+  }
+  // A marketplace entry can declare a plugin's components too
+  for (const marketplacePath of ['.claude-plugin/marketplace.json', '.cursor-plugin/marketplace.json', '.agents/plugins/marketplace.json']) {
+    let entries
+    try {
+      entries = JSON.parse(readFileSync(join(rootDir, marketplacePath), 'utf8')).plugins
+    }
+    catch {
+      // A missing file has no entry; invalid JSON is reported above
+      continue
+    }
+    for (const entry of Array.isArray(entries) ? entries : []) {
+      if (entry?.hooks !== undefined) {
+        fail(`${marketplacePath} declares "hooks"; the Claude plugin's hook lives in ${CLAUDE_HOOKS_DIR}/ and no other host runs one`)
+      }
     }
   }
   for (const message of claudeHookErrors(rootDir)) fail(message)

@@ -121,8 +121,8 @@ function rewriteEarlierFormat() {
   }
   catch (err) {
     if (!(err instanceof ProfileFileError)) throw err
-    fatal('UNREADABLE_FILE', `line ${err.line} of ${CREDENTIALS_FILE} is not a [profile] header, a KEY=value line or a `
-      + 'comment; fix or remove that line, then run setup again')
+    fatal('UNREADABLE_FILE', `line ${err.line} of ${CREDENTIALS_FILE} is not a [profile] header, a KEY=value line `
+      + 'with a plain or one-string value, or a comment; fix or remove that line, then run setup again')
   }
   saveDoc(doc)
   emit(`REWROTE ${profileCount(doc)}`)
@@ -203,11 +203,18 @@ async function redeem({token, portal, profile, overwrite}) {
   if (!isTrustedPortal(portal)) {
     fatal('UNTRUSTED_PORTAL', `${portal} is not a Kobiton API host; refusing to send the setup token there`)
   }
-  // Read and checked before redeeming, so a file that is not TOML or a conflict
-  // doesn't burn the single-use token.
+  // Read and checked before redeeming, so a file that is not TOML, a conflict or
+  // a profile that cannot be written doesn't burn the single-use token.
   const doc = readDoc() ?? parseProfileFile('')
   if (!overwrite && findProfile(doc, profile)) {
     fatal('PROFILE_EXISTS', `profile [${profile}] already exists; pass --overwrite to replace it`)
+  }
+  // A profile that only dotted keys define has no table to write into
+  try { setProfile(doc, profile, {}) }
+  catch (err) {
+    if (!(err instanceof ProfileFileError)) throw err
+    fatal('PROFILE_NOT_A_TABLE', `profile [${profile}] in ${CREDENTIALS_FILE} is written as dotted keys; write it as a `
+      + `[${profile}] table, then run setup again`)
   }
   if (!existsSync(PENDING_FILE)) {
     fatal('NO_PENDING_SETUP', 'no pending setup found; run --init first')

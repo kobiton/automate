@@ -36,7 +36,7 @@ Don't pre-flight these: run the command and act on its error as [Error Handling]
 Every command is `kobiton <args>`, run in the host's shell. The CLI handles:
 
 - **Credentials** - it signs in from the profile `/automate:setup` saved (`KOBITON_PROFILE` names another saved profile). Never put a username, an API key or a token on a command line or in an environment variable.
-- **Session token** - `session create` saves it and every later command uses it. Always create sessions with `--hide`, so the token is never printed into the transcript.
+- **Session token** - `session create` saves it and every later command uses it. Always create sessions with `--hide`, so the token is never printed into the transcript. Never pass `-l trace` (`--log-level trace`) to `session create`: at that level the CLI prints the response that carries the token. Never open or print `~/.kobiton/.session`.
 
 **One session at a time.** Each `session create` replaces the saved token, so the CLI drives only the session created last. End the current session before creating another one. A session left running after another was created is ended with the `terminateSession` MCP tool.
 
@@ -205,7 +205,7 @@ CLI-specific behaviour:
 
 **Platform guard.** iOS devices have no shell: on an iOS session, do **not** call `device shell`. Reach for the WebDriver equivalent (`wd post execute/sync '{"script":"mobile: ...","args":[{...}]}'`) or `device log`.
 
-**Public cloud and trial devices.** There is no interactive shell there - every call names a command - and the server refuses commands that can take a device out of service (flashing, wiping, powering off, changing the screen lock and the like). A refused command prints one line in place of its output, such as `Command is denied: '<name>'.` or `Argument is denied: '<token>'.`. Show that line to the user; never reword the command to get it past the check. Dedicated devices (private cloud, on-premise) have neither limit.
+**Public cloud and trial devices.** There is no interactive shell there - every call names a command - and the server refuses commands that can take a device out of service (flashing, wiping, powering off, changing the screen lock and the like). A refused command prints one line in place of its output, the reason (such as `Command is denied: '<name>'.` or `Argument is denied: '<token>'.`) followed by `Shell access on this device is restricted.`. Show that line to the user; never reword the command to get it past the check. Dedicated devices (private cloud, on-premise) have neither limit.
 
 **Quoting rules.** The local shell parses pipes, redirects, globs and variable expansion *before* `kobiton` sees them. Anything inside quotes reaches the device's shell; anything outside is interpreted on this machine.
 
@@ -330,12 +330,13 @@ The page is the live view while the session runs, and its Session Explorer shows
 - **Unexpected argument / unknown flag**: run `kobiton <command> --help` to discover the correct syntax, then retry with the right arguments. Never drop `--hide` or `--capture` from `session create` to get past this error: a CLI that rejects either one is too old - ask the user to install a current build from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli).
 - **`kobiton: command not found`** (PowerShell: `'kobiton' is not recognized`): ask the user to run `/automate:doctor`. When it prints the CLI's path with "not on PATH in this shell yet", run the CLI by that path for the rest of the session; when it says the CLI is not installed, ask the user to install it from the page it names and open a new terminal. If the CLI has no build for this machine, recommend `run-automation-suite` or `drive-automation-session` instead.
 - **Credential errors from the CLI** (`No Kobiton credentials found`, `Profile [<name>] not found`, `has no KOBITON_USER` / `has no KOBITON_API_KEY`, `is not a valid TOML file`): ask the user to run `/automate:doctor` to see what is wrong, then `/automate:setup`. Never open or print the credentials file.
-- **`kobiton session create needs --hide`** (Claude Code refused the command before it ran): run the same command with `--hide`.
+- **`environment variable not found`**: this CLI build does not sign in from the saved profile. Ask the user to install a current build from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli); never set the credential variables to get past it.
+- **`kobiton session create needs --hide`** or **`kobiton session create at log level trace …`** (Claude Code refused the command before it ran): run the same command with `--hide`, and without `-l trace`.
 - **`session create` failed**: the device may be offline, already reserved, or the UDID is wrong - verify availability with the `listDevices` MCP tool before retrying. A failure after the `Session <id> created` line is a capture failure: follow Step 2.
 - **`wd` errors**: WebDriver failures (e.g. no such element) print a top-level `{"error":"<error>","message":"…"}` and exit 0 - check `.error` in the output. Transport failures (`Failed to connect to Direct Hub`, `Invalid session '<id>'`) print plain text on stderr and exit non-zero - check `$?` as well, and retry the command once. A `device log` you stopped is not a failure.
 - **Session expired / auth error mid-flow**: `session ping` fails or a command returns an auth error - offer to create a new session.
 - **`no such element`, `stale element reference` and other WebDriver errors**: see [`webdriver.md` § Responses and errors](../drive-automation-session/references/webdriver.md#responses-and-errors) for the next move; capture the page source (Step 4) before re-planning a selector.
-- **`Command is denied` / `Argument is denied`** from `device shell`: the server refused the command on this device; show the line to the user and do not try another spelling.
+- **A line that ends `Shell access on this device is restricted.`** from `device shell` (`Command is denied: …`, `Argument is denied: …` and the like): the server refused the command on this device; show the line to the user and do not try another spelling.
 - **`A newer kobiton CLI build is available`** (stderr): the command still ran. Relay the line once and leave the update to the user; never run the update command it prints.
 
 ## Examples

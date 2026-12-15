@@ -186,6 +186,26 @@ describe('setProfile', () => {
     expect(serializeProfileFile(doc)).toContain('KOBITON_USER = "a\\"b\\\\c\\n\\td\\u0001"')
     expect(profileFields(findProfile(parseProfileFile(serializeProfileFile(doc)), 'default'))).toEqual(odd)
   })
+
+  it.each(['é日本語😀', 'a=b#c', 'x\r\f\b\x7f', 'say "hi" \\', ' padded ', '[x]', '{x}'])(
+    'writes the value %j so that it reads back the same', (value) => {
+      const doc = setProfile(parseProfileFile(''), 'default', {KOBITON_USER: value})
+      expect(fieldsOf(serializeProfileFile(doc), 'default')).toEqual({KOBITON_USER: value})
+    })
+
+  it.each(['a b', 'a"b', 'a]b', 'a#b', 'é'])('writes the profile name %j so that it is found again', (name) => {
+    expect(fieldsOf(serializeProfileFile(setProfile(parseProfileFile(''), name, NEW)), name)).toEqual(NEW)
+  })
+
+  it('keeps a byte order mark and CRLF line ends when it adds a key', () => {
+    const doc = setProfile(parseProfileFile('\ufeff[default]\r\nKOBITON_USER = "a"\r\n'), 'default', {KOBITON_API_KEY: 'k'})
+    expect(serializeProfileFile(doc)).toBe('\ufeff[default]\r\nKOBITON_USER = "a"\r\nKOBITON_API_KEY = "k"\r\n')
+  })
+
+  it('adds keys to an empty profile before the next one', () => {
+    const doc = setProfile(parseProfileFile('[default]\n[test]\nKOBITON_USER = "c"\n'), 'default', {KOBITON_USER: 'x'})
+    expect(serializeProfileFile(doc)).toBe('[default]\nKOBITON_USER = "x"\n[test]\nKOBITON_USER = "c"\n')
+  })
 })
 
 describe('parseEarlierFormat', () => {
@@ -280,6 +300,21 @@ describe('parseEarlierFormat', () => {
     expect(lineOf(() => parseEarlierFormat('[default]\nKOBITON_USER=alice\nnot a pair\n'))).toBe(3)
     expect(lineOf(() => parseEarlierFormat('[default]\n=value\n'))).toBe(2)
   })
+
+  it('keeps a plain value as written, with the quotes, backslashes and # inside it', () => {
+    const doc = parseEarlierFormat('[default]\nKOBITON_API_KEY=ab"c\\d#e\n')
+    expect(profileFields(findProfile(doc, 'default'))).toEqual({KOBITON_API_KEY: 'ab"c\\d#e'})
+  })
+
+  it.each([
+    ['a multi-line string written on one line', 'KOBITON_API_KEY = """k"""'],
+    ['a multi-line string that opens', 'KOBITON_API_KEY = """'],
+    ['an array', 'TAGS = ["a", "b"]'],
+    ['an inline table', 'EXTRA = {a = 1}'],
+    ['a string that does not close', 'KOBITON_USER = "alice']
+  ])('reports %s: a TOML value the earlier format never held', (_name, line) => {
+    expect(lineOf(() => parseEarlierFormat(`[default]\nKOBITON_USER=alice\n${line}\n`))).toBe(3)
+  })
 })
 
 describe('loadProfile and profileProblem', () => {
@@ -312,14 +347,21 @@ describe('loadProfile and profileProblem', () => {
     expect(profileProblem(loadProfile({file, profile: 'default'}), ['KOBITON_USER'])).toBeNull()
   })
 
+  it('reports a path it cannot read, with the reason', () => {
+    const result = loadProfile({file: dir, profile: 'default'})
+    expect(result).toMatchObject({status: 'cannot-read', reason: 'EISDIR'})
+    expect(profileProblem(result)).toBe(`Cannot read ${dir} (EISDIR).`)
+  })
+
   it('takes the profile from KOBITON_PROFILE, and default when it is unset or blank', () => {
     expect(activeProfile({KOBITON_PROFILE: ' test '})).toBe('test')
     expect(activeProfile({KOBITON_PROFILE: '  '})).toBe('default')
     expect(activeProfile({})).toBe('default')
   })
 
-  it('reads only https://portal.<host> as the API host', () => {
+  it('reads a portal.<host> as the API host, and no other host', () => {
     expect(apiBaseUrl('https://portal.kobiton.com')).toBe('https://api.kobiton.com')
+    expect(apiBaseUrl('http://portal.lab.example/')).toBe('http://api.lab.example')
     expect(apiBaseUrl('https://api-test.kobiton.com//')).toBe('https://api-test.kobiton.com')
     expect(apiBaseUrl('https://portal-test.kobiton.com')).toBe('https://portal-test.kobiton.com')
   })
@@ -355,9 +397,31 @@ describe('profile-file.js --check', () => {
     expect(check()).toEqual({code: 0, out: 'OK'})
   })
 
+  it('prints the reason for a path it cannot read', () => {
+    expect(check([], {KOBITON_CREDENTIALS_FILE: dir})).toEqual({code: 0, out: 'CANNOT_READ EISDIR'})
+  })
+
+  it('counts a blank value as missing, as the CLIs do', () => {
+    writeFileSync(file, '[default]\nKOBITON_USER = "  "\nKOBITON_API_KEY = "k"\nKOBITON_PORTAL = "https://api.kobiton.com"\n')
+    expect(check()).toEqual({code: 0, out: 'MISSING KOBITON_USER'})
+    expect(profileProblem(loadProfile({file, profile: 'default'}))).toContain('has no KOBITON_USER')
+  })
+
+  it('reads KOBITON_PROFILE less the blanks around it', () => {
+    writeFileSync(file, TOML)
+    expect(check([], {KOBITON_PROFILE: ' default '})).toEqual({code: 0, out: 'OK'})
+    expect(check([], {KOBITON_PROFILE: '  '})).toEqual({code: 0, out: 'OK'})
+  })
+
   it('exits 1 on an unknown option', () => {
     const r = spawnSync(process.execPath, [SCRIPT, '--show'], {encoding: 'utf8'})
     expect(r.status).toBe(1)
     expect(r.stdout).toMatch(/^ERROR /)
+  })
+
+  it('exits 1 without --check', () => {
+    const r = spawnSync(process.execPath, [SCRIPT, '--profile', 'test'], {encoding: 'utf8'})
+    expect(r.status).toBe(1)
+    expect(r.stdout).toMatch(/^ERROR use --check/)
   })
 })

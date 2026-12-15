@@ -8,9 +8,10 @@ const HOOK = join(HOOKS, 'require-session-hide.sh')
 const BASH = '/bin/bash'
 
 // Runs the hook as Claude Code does: the PreToolUse input on stdin. PATH names no folder, so the
-// script can start no other program.
+// script can start no other program, and TMPDIR names none, so it can keep no temporary file.
 function runRaw(stdin) {
-  const r = spawnSync(BASH, [HOOK], {input: stdin, encoding: 'utf8', timeout: 10000, env: {PATH: '/nonexistent'}})
+  const env = {PATH: '/nonexistent', TMPDIR: '/nonexistent/tmp'}
+  const r = spawnSync(BASH, [HOOK], {input: stdin, encoding: 'utf8', timeout: 10000, env})
   return {code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? ''}
 }
 function run(command, {description = 'Run a command', pretty = false} = {}) {
@@ -65,7 +66,11 @@ describe('require-session-hide.sh', () => {
     'kobiton -u "${UDID}" session create',
     'kobiton -u $(cat udid.txt) session create',
     'kobiton --api-base https://api.example.com session create',
-    'kobiton -u R5CT1234ABC --capture video session create'
+    'kobiton -u R5CT1234ABC --capture video session create',
+    'kobiton --deviceconnect device.example.com -u R5CT1234ABC session create',
+    'kobiton "session" "create"',
+    'kobiton -u R5CT1234ABC \\\n  session create --capture logs',
+    'kobiton -u R5CT1234ABC session create \\\n  --capture logs'
   ])('refuses %j', (command) => {
     const r = run(command)
     expect(r.code).toBe(0)
@@ -102,7 +107,12 @@ describe('require-session-hide.sh', () => {
     'ID=$(kobiton -u R5CT1234ABC session create --hide)',
     'kobiton -u "${UDID}" session create --hide --capture video',
     'kobiton -u test session list',
-    'kobiton --username test --api-key k session ping'
+    'kobiton --username test --api-key k session ping',
+    'kobiton -u R5CT1234ABC session create \\\n  --hide --capture logs',
+    'kobiton -u R5CT1234ABC \\\n  session create --hide',
+    'kobiton -l debug -u R5CT1234ABC session create --hide',
+    'kobiton -l trace session list',
+    'kobiton -l trace session create --help'
   ])('allows %j', (command) => {
     const r = run(command)
     expect(r.code).toBe(0)
@@ -118,6 +128,17 @@ describe('require-session-hide.sh', () => {
     const r = run(command)
     expect(r.code).toBe(0)
     expect(r.stdout).toBe('')
+    expect(r.stderr).toBe('')
+  })
+
+  it.each([
+    'kobiton -l trace -u R5CT1234ABC session create --hide',
+    'kobiton --log-level=TRACE -u R5CT1234ABC session create --hide --capture logs',
+    'kobiton -u R5CT1234ABC session create --hide --log-level trace'
+  ])('refuses a hidden create at log level trace, which prints the response that carries the token: %j', (command) => {
+    const r = run(command)
+    expect(refused(r)).toBe(true)
+    expect(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason).toContain('log level trace')
     expect(r.stderr).toBe('')
   })
 

@@ -25,6 +25,7 @@ When the CLI cannot start the capture, the skill shows the CLI's error and stops
 
 Without `--hide` the CLI prints the session token into the conversation.
 The Claude Code plugin now runs one hook, before a Bash command runs, that refuses such a command and asks for `--hide`.
+It also refuses a `session create` at log level trace (`-l trace`), where the CLI prints the response that carries the token.
 It reads the command text only, runs no other program and changes nothing.
 No other host runs a hook; there the skill's own rule applies.
 
@@ -43,6 +44,7 @@ The kobiton CLI wrapper is gone, with its `KOBITON_CLI_BIN` override.
 - Update the kobiton CLI and the virtualUSB client first: a build that does not read the credentials file cannot sign in from it. `/automate:doctor` says which one is too old.
 - Run `/automate:setup` once: it rewrites a file that an earlier plugin version saved, and keeps every profile in it.
 - Every AI host on the machine shares that file. After the rewrite, a plugin copy older than 1.20.0 on another host reads the quotes as part of each value and fails to sign in, so update the plugin on every host you use.
+- Do not run `/automate:setup` or `/automate:doctor` from a copy older than 1.20.0 after the rewrite: that setup writes `KEY=value` lines back into the file, which then stops being TOML for the CLIs and for every updated copy until setup runs again from 1.20.0, and that doctor reports the rewritten file as healthy.
 - On Gemini CLI, a session the skill starts can carry no AI tool name: the kobiton CLI names the tool from the host's environment, and the wrapper's fallback to the plugin's install path is gone.
 
 ## 1.19.0 - 2026-12-08

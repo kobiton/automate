@@ -1,20 +1,14 @@
 # Finds the kobiton CLI the user installed. Sourced by the plugin's doctor.
-#
-# Environment override (tests): KOBITON_CLI_BIN, the CLI to use, skipping the lookup.
 
 KOBITON_CLI_INSTALL_PAGE="https://docs.kobiton.com/kobiton-cli/set-up-cli"
 
 # find_kobiton -> prints the CLI's path, or nothing.
-# KOBITON_CLI_BIN, else the first kobiton on PATH, else the installer's own
-# folder (~/.local/bin, for a shell whose PATH predates the install).
+# The first kobiton on PATH, else the installer's own folder (~/.local/bin, for a
+# shell whose PATH predates the install).
 # ~/.kobiton/bin is skipped: a kobiton there can be a link an earlier plugin
 # version left (see scripts/legacy-cleanup.sh).
 find_kobiton() {
   local name=kobiton d
-  if [ -n "${KOBITON_CLI_BIN:-}" ]; then
-    if [ -f "$KOBITON_CLI_BIN" ] && [ -x "$KOBITON_CLI_BIN" ]; then printf '%s' "$KOBITON_CLI_BIN"; fi
-    return 0
-  fi
   case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) name=kobiton.exe ;; esac
   # Split PATH by hand: `read` would stop at a newline inside an entry.
   local rest="${PATH:-}:$HOME/.local/bin:"
