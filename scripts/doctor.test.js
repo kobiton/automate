@@ -11,11 +11,15 @@ const CLI_BUILD = '2612.081200.0+master.abcdef0'
 const VUSB_BUILD = '2609.111336.0+master.a033b54'
 const BASH = '/bin/bash'
 
-let home, bin
+let home, bin, nodeBin
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'doctor-'))
   bin = join(home, 'bin')
   mkdirSync(bin)
+  // A folder holding node alone, so the host's other programs stay off PATH.
+  nodeBin = join(home, 'node-bin')
+  mkdirSync(nodeBin)
+  symlinkSync(process.execPath, join(nodeBin, 'node'))
 })
 afterEach(() => {
   rmSync(home, {recursive: true, force: true})
@@ -25,7 +29,7 @@ function run(script, args = [], extra = {}) {
   const env = {
     HOME: home,
     // The host's own kobiton / vusb (/usr/local/bin, /Applications, /opt) must not leak in.
-    PATH: `${bin}:/usr/bin:/bin`,
+    PATH: `${bin}:${nodeBin}:/usr/bin:/bin`,
     KOBITON_VUSB_PLATFORM_OVERRIDE: 'Darwin',
     KOBITON_VUSB_SYSTEM_APP: join(home, 'nope.app'),
     ...extra
@@ -34,15 +38,33 @@ function run(script, args = [], extra = {}) {
   return {code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? ''}
 }
 
-function fakeCli(dir, version) {
+// The line a build that signs in from the saved profile prints in its help.
+const PROFILE_HELP = '  3. ~/.kobiton/.credentials profile (KOBITON_PROFILE, or `default`)'
+
+// A stand-in CLI: its help for `helpArgs`, its version line for anything else.
+// `readsProfile: false` is a build whose help does not name the credentials file.
+function fakeProgram(dir, name, versionLine, helpArgs, readsProfile) {
   mkdirSync(dir, {recursive: true})
-  writeFileSync(join(dir, 'kobiton'), `#!/bin/bash\necho "kobiton ${version}"\n`, {mode: 0o755})
+  const help = ['Usage: ' + name, ...(readsProfile ? ['Credentials, highest priority first:', PROFILE_HELP] : [])]
+  writeFileSync(join(dir, name), [
+    '#!/bin/bash',
+    `if [ "$*" = "${helpArgs}" ]; then`,
+    "cat <<'HELP'",
+    ...help,
+    'HELP',
+    'else',
+    `echo "${versionLine}"`,
+    'fi',
+    ''
+  ].join('\n'), {mode: 0o755})
 }
-function fakeVusb(dir, version) {
-  mkdirSync(dir, {recursive: true})
-  writeFileSync(join(dir, 'vusb'), `#!/bin/bash\necho "virtualUSB ${version}"\n`, {mode: 0o755})
+function fakeCli(dir, version, {readsProfile = true} = {}) {
+  fakeProgram(dir, 'kobiton', `kobiton ${version}`, '--help', readsProfile)
 }
-function credentials(body = '[default]\nKOBITON_USER = alice\nKOBITON_API_KEY = k\nKOBITON_PORTAL = https://api.kobiton.com\n') {
+function fakeVusb(dir, version, {readsProfile = true} = {}) {
+  fakeProgram(dir, 'vusb', `virtualUSB ${version}`, 'login --help', readsProfile)
+}
+function credentials(body = '[default]\nKOBITON_USER = "alice"\nKOBITON_API_KEY = "k"\nKOBITON_PORTAL = "https://api.kobiton.com"\n') {
   mkdirSync(join(home, '.kobiton'), {recursive: true})
   const f = join(home, '.kobiton', '.credentials')
   writeFileSync(f, body)
@@ -106,12 +128,55 @@ describe('doctor.sh', () => {
     expect(r.stdout).toContain('not on PATH in this shell yet')
   })
 
-  it('passes any installed build, reporting it as found', () => {
+  it('judges a build by what its help says, whatever its version', () => {
     fakeCli(bin, '2601.1.0+master.0000000')
     fakeVusb(bin, '2601.1.0+master.0000000')
     const r = run(DOCTOR)
     expect(r.stdout).toContain(`✓ kobiton CLI 2601.1.0+master.0000000 (${join(bin, 'kobiton')})`)
     expect(r.stdout).toContain(`✓ vUSB client 2601.1.0+master.0000000 (${join(bin, 'vusb')})`)
+  })
+
+  it('fails a CLI and a vUSB client that do not sign in from the saved profile, with the install pages', () => {
+    fakeCli(bin, CLI_BUILD, {readsProfile: false})
+    fakeVusb(bin, VUSB_BUILD, {readsProfile: false})
+    credentials()
+    const lines = run(DOCTOR).stdout.split('\n')
+    expect(lines).toContain(`✗ kobiton CLI ${CLI_BUILD} (${join(bin, 'kobiton')}) does not sign in from the saved profile`)
+    expect(lines).toContain('    → Install a current build: https://docs.kobiton.com/kobiton-cli/set-up-cli')
+    expect(lines).toContain(`✗ vUSB client ${VUSB_BUILD} (${join(bin, 'vusb')}) does not sign in from the saved profile`)
+    expect(lines).toContain('    → Install a current build: https://docs.kobiton.com/debugging/set-up-virtualusb')
+    expect(lines).toContain('Summary: 3/5 checks passed.')
+    expect(lines).toContain('Fix the issues above and rerun /automate:doctor.')
+  })
+
+  it('names the line of a file an earlier plugin version saved and points to /automate:setup', () => {
+    fakeCli(bin, CLI_BUILD)
+    credentials('[default]\nKOBITON_USER=alice\nKOBITON_API_KEY=earlier-key\nKOBITON_PORTAL=https://api.kobiton.com\n')
+    const r = run(DOCTOR)
+    const lines = r.stdout.split('\n')
+    expect(lines).toContain('✗ Credentials file (line 2 is not a KEY = "value" line)')
+    expect(lines).toContain('    → Run /automate:setup: it rewrites a file that an earlier plugin version saved, and keeps every profile.')
+    expect(lines).toContain('- Active profile (skipped - earlier check failed)')
+    expect(lines).toContain('- Required fields (skipped - earlier check failed)')
+    expect(r.stdout + r.stderr).not.toContain('earlier-key')
+  })
+
+  it('reads the profile as the CLIs do: a quoted dotted name, and ~/.kobiton/.credentials only', () => {
+    fakeCli(bin, CLI_BUILD)
+    credentials('["team.prod"]\nKOBITON_USER = "alice"\nKOBITON_API_KEY = "k"\nKOBITON_PORTAL = "https://portal.kobiton.com/"\n')
+    const r = run(DOCTOR, [], {KOBITON_PROFILE: 'team.prod', KOBITON_CREDENTIALS_FILE: join(home, 'elsewhere')})
+    expect(r.stdout).toContain('✓ Active profile [team.prod]')
+    expect(r.stdout).toContain('✓ Required fields (KOBITON_USER, KOBITON_API_KEY, KOBITON_PORTAL)')
+  })
+
+  it('skips the profile checks, and fails none, when Node.js is not on PATH', () => {
+    fakeCli(bin, CLI_BUILD)
+    credentials()
+    const lines = run(DOCTOR, [], {PATH: `${bin}:/usr/bin:/bin`}).stdout.split('\n')
+    expect(lines).toContain('✓ Credentials file')
+    expect(lines).toContain('- Active profile (skipped - the profile was not read: Node.js 18 or later is not on PATH)')
+    expect(lines).toContain('- Required fields (skipped - earlier check did not run)')
+    expect(lines).toContain('Summary: 2/5 checks passed, 3 skipped.')
   })
 
   it('skips the profile checks without a credentials file', () => {
@@ -124,12 +189,21 @@ describe('doctor.sh', () => {
 
   it('reports a missing profile and missing fields', () => {
     fakeCli(bin, CLI_BUILD)
-    credentials('[default]\nKOBITON_USER = alice\nKOBITON_PORTAL =\n')
+    credentials('[default]\nKOBITON_USER = "alice"\nKOBITON_API_KEY = 12345\nKOBITON_PORTAL = ""\n')
     let r = run(DOCTOR, [], {KOBITON_PROFILE: 'test'})
     expect(r.stdout).toContain('✗ Active profile [test]')
     r = run(DOCTOR)
     expect(r.stdout).toContain('✓ Active profile [default]')
     expect(r.stdout).toContain('✗ Required fields (missing: KOBITON_API_KEY KOBITON_PORTAL)')
+  })
+
+  it.skipIf(process.getuid?.() === 0)('reports a credentials file it cannot read', () => {
+    fakeCli(bin, CLI_BUILD)
+    credentials()
+    chmodSync(join(home, '.kobiton', '.credentials'), 0o000)
+    const r = run(DOCTOR)
+    expect(r.stdout).toContain('✗ Credentials file (cannot be read: EACCES)')
+    expect(r.stdout).toContain('- Active profile (skipped - earlier check failed)')
   })
 
   it('changes nothing on disk', () => {

@@ -5,6 +5,7 @@ import {existsSync, mkdtempSync, readFileSync, statSync, writeFileSync} from 'no
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {isTrustedPortal, maskKey, s256} from './write-credentials.js'
+import {findProfile, parseProfileFile, profileFields} from './profile-file.js'
 
 const SCRIPT = resolve(import.meta.dirname, 'write-credentials.js')
 const API_KEY = 'fake-test-value-not-a-real-key-wxyz'
@@ -49,8 +50,18 @@ function run(args, env = {}) {
 
 async function initChallenge() {
   const r = await run(['--init'])
-  return r.stdout.trim().replace(/^CHALLENGE /, '')
+  return r.stdout.trim().split('\n').at(-1).replace(/^CHALLENGE /, '')
 }
+
+function savedProfile(name) {
+  const table = findProfile(parseProfileFile(readFileSync(credsFile, 'utf8')), name)
+  return table && profileFields(table)
+}
+
+const EARLIER_FORMAT = [
+  '[default]', 'KOBITON_USER=a', 'KOBITON_API_KEY=old-key', 'KOBITON_PORTAL=https://api.kobiton.com', '',
+  '[team.test]', 'KOBITON_USER=b', 'KOBITON_API_KEY=keep-key', 'KOBITON_PORTAL=https://api-test.kobiton.com', ''
+].join('\n')
 
 describe('write-credentials.js --init', () => {
   it('prints only an S256 challenge of the stored verifier', async () => {
@@ -66,6 +77,44 @@ describe('write-credentials.js --init', () => {
   it.skipIf(process.platform === 'win32')('stores the verifier with mode 0600', async () => {
     await run(['--init'])
     expect(statSync(join(dir, '.setup-pending')).mode & 0o777).toBe(0o600)
+  })
+
+  it('rewrites a file in the earlier format as TOML, with every profile it held', async () => {
+    writeFileSync(credsFile, EARLIER_FORMAT, {mode: 0o644})
+
+    const r = await run(['--init'])
+
+    expect(r.code).toBe(0)
+    expect(r.stdout).toMatch(/^REWROTE 2\nCHALLENGE [A-Za-z0-9_-]{43}\n$/)
+    expect(r.stdout + r.stderr).not.toContain('old-key')
+    expect(readFileSync(credsFile, 'utf8')).toBe([
+      '[default]', 'KOBITON_USER = "a"', 'KOBITON_API_KEY = "old-key"', 'KOBITON_PORTAL = "https://api.kobiton.com"', '',
+      '["team.test"]', 'KOBITON_USER = "b"', 'KOBITON_API_KEY = "keep-key"', 'KOBITON_PORTAL = "https://api-test.kobiton.com"', ''
+    ].join('\n'))
+    if (process.platform !== 'win32') expect(statSync(credsFile).mode & 0o777).toBe(0o600)
+  })
+
+  it('leaves a TOML file as it is', async () => {
+    const toml = '# mine\n[default]\nKOBITON_USER = "a"   # owner\n'
+    writeFileSync(credsFile, toml)
+
+    const r = await run(['--init'])
+
+    expect(r.stdout).toMatch(/^CHALLENGE /)
+    expect(readFileSync(credsFile, 'utf8')).toBe(toml)
+  })
+
+  it('stops on a line it cannot rewrite, names the line and leaves the file untouched', async () => {
+    const broken = '[default]\nKOBITON_USER=a\nsecret-looking text\n'
+    writeFileSync(credsFile, broken)
+
+    const r = await run(['--init'])
+
+    expect(r.code).toBe(1)
+    expect(r.stdout).toMatch(/^ERROR UNREADABLE_FILE line 3 of /)
+    expect(r.stdout).not.toContain('secret-looking')
+    expect(readFileSync(credsFile, 'utf8')).toBe(broken)
+    expect(existsSync(join(dir, '.setup-pending'))).toBe(false)
   })
 })
 
@@ -83,7 +132,7 @@ describe('write-credentials.js --token', () => {
     expect(state.requests[0].body.exchangeToken).toBe('tok-1')
     expect(s256(state.requests[0].body.verifier)).toBe(challenge)
     expect(readFileSync(credsFile, 'utf8')).toBe(
-      `[default]\nKOBITON_USER=jane\nKOBITON_API_KEY=${API_KEY}\nKOBITON_PORTAL=${portal}\n`)
+      `[default]\nKOBITON_USER = "jane"\nKOBITON_API_KEY = "${API_KEY}"\nKOBITON_PORTAL = "${portal}"\n`)
     expect(existsSync(join(dir, '.setup-pending'))).toBe(false)
   })
 
@@ -104,14 +153,14 @@ describe('write-credentials.js --token', () => {
 
     expect(r.code).toBe(0)
     const text = readFileSync(credsFile, 'utf8')
-    expect(text).toContain(`KOBITON_PORTAL=${portal}\n`)
+    expect(text).toContain(`KOBITON_PORTAL = "${portal}"\n`)
     expect(text).not.toContain('api-prod-blue')
   })
 
   it('keeps other profiles and their positions when overwriting one', async () => {
+    const test = ['[test]', '# sandbox', 'KOBITON_USER = "b"', 'KOBITON_API_KEY = "keep"', 'KOBITON_PORTAL = "https://api-test.kobiton.com"', ''].join('\n')
     writeFileSync(credsFile, [
-      '[prod]', 'KOBITON_USER=a', 'KOBITON_API_KEY=old', 'KOBITON_PORTAL=https://api.kobiton.com', '',
-      '[test]', 'KOBITON_USER=b', 'KOBITON_API_KEY=keep', 'KOBITON_PORTAL=https://api-test.kobiton.com', ''
+      '[prod]', 'KOBITON_USER = "a"', 'KOBITON_API_KEY = "old"', 'KOBITON_PORTAL = "https://api.kobiton.com"', '', test
     ].join('\n'))
     await initChallenge()
 
@@ -119,14 +168,39 @@ describe('write-credentials.js --token', () => {
 
     expect(r.code).toBe(0)
     const text = readFileSync(credsFile, 'utf8')
-    expect(text.indexOf('[prod]')).toBeLessThan(text.indexOf('[test]'))
-    expect(text).toContain(`KOBITON_API_KEY=${API_KEY}`)
-    expect(text).toContain('KOBITON_API_KEY=keep')
-    expect(text).not.toContain('KOBITON_API_KEY=old')
+    expect(text).toBe([
+      '[prod]', 'KOBITON_USER = "jane"', `KOBITON_API_KEY = "${API_KEY}"`, `KOBITON_PORTAL = "${portal}"`, '', test
+    ].join('\n'))
+  })
+
+  it('adds a profile to a file from an earlier version once --init has rewritten it', async () => {
+    writeFileSync(credsFile, EARLIER_FORMAT)
+    await initChallenge()
+
+    const r = await run(['--token', 't', '--portal', portal, '--profile', 'team.prod'])
+
+    expect(r.code).toBe(0)
+    expect(r.stdout).toBe('WROTE team.prod (key …wxyz)\n')
+    expect(readFileSync(credsFile, 'utf8')).toContain('\n["team.prod"]\n')
+    expect(savedProfile('team.prod')).toEqual({KOBITON_USER: 'jane', KOBITON_API_KEY: API_KEY, KOBITON_PORTAL: portal})
+    expect(savedProfile('default').KOBITON_API_KEY).toBe('old-key')
+    expect(savedProfile('team.test').KOBITON_API_KEY).toBe('keep-key')
+  })
+
+  it('refuses a file that is not TOML before spending the token', async () => {
+    await initChallenge()
+    writeFileSync(credsFile, EARLIER_FORMAT)
+
+    const r = await run(['--token', 't', '--portal', portal, '--profile', 'new'])
+
+    expect(r.code).toBe(1)
+    expect(r.stdout).toMatch(/^ERROR NOT_TOML line 2 of /)
+    expect(state.requests).toHaveLength(0)
+    expect(readFileSync(credsFile, 'utf8')).toBe(EARLIER_FORMAT)
   })
 
   it('refuses an existing profile without --overwrite, before spending the token', async () => {
-    writeFileSync(credsFile, '[default]\nKOBITON_USER=a\nKOBITON_API_KEY=k\nKOBITON_PORTAL=p\n')
+    writeFileSync(credsFile, '[default]\nKOBITON_USER = "a"\nKOBITON_API_KEY = "k"\nKOBITON_PORTAL = "p"\n')
     await initChallenge()
 
     const r = await run(['--token', 't', '--portal', portal, '--profile', 'default'])
@@ -218,12 +292,30 @@ describe('write-credentials.js --show-profile', () => {
   })
 
   it('shows an existing profile with the key masked to the last 4', async () => {
-    writeFileSync(credsFile, `[default]\nKOBITON_USER=jane\nKOBITON_API_KEY=${API_KEY}\nKOBITON_PORTAL=https://api.kobiton.com\n`)
+    writeFileSync(credsFile, `[default]\nKOBITON_USER = "jane"\nKOBITON_API_KEY = "${API_KEY}"\nKOBITON_PORTAL = "https://api.kobiton.com"\n`)
 
     const r = await run(['--show-profile', 'default'])
 
     expect(r.stdout).toBe('PROFILE_EXISTS\nKOBITON_USER=jane\nKOBITON_PORTAL=https://api.kobiton.com\nKOBITON_API_KEY=…wxyz\n')
     expect(r.stdout).not.toContain(API_KEY.slice(0, 8))
+  })
+
+  it('finds a profile whose name has a dot, written either way', async () => {
+    writeFileSync(credsFile, '["team.prod"]\nKOBITON_USER = "quoted"\n\n[team.test]\nKOBITON_USER = "nested"\n')
+
+    expect((await run(['--show-profile', 'team.prod'])).stdout).toContain('KOBITON_USER=quoted\n')
+    expect((await run(['--show-profile', 'team.test'])).stdout).toContain('KOBITON_USER=nested\n')
+    expect((await run(['--show-profile', 'team'])).stdout).toBe('PROFILE_EXISTS\nKOBITON_USER=\nKOBITON_PORTAL=\nKOBITON_API_KEY=…\n')
+  })
+
+  it('names the line of a file that is not TOML and prints none of it', async () => {
+    writeFileSync(credsFile, `[default]\nKOBITON_API_KEY=${API_KEY}\n`)
+
+    const r = await run(['--show-profile', 'default'])
+
+    expect(r.code).toBe(1)
+    expect(r.stdout).toMatch(/^ERROR NOT_TOML line 2 of /)
+    expect(r.stdout).not.toContain(API_KEY)
   })
 })
 

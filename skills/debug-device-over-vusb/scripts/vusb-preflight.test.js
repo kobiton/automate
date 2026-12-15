@@ -194,29 +194,28 @@ describe('vusb.sh wrapper', () => {
     expect(r.stdout.trim()).toBe('ARG:status')
   })
 
-  it('injects --apibaseurl/--username/--apikey from the credentials profile on login', () => {
+  it('passes login through as given: the client signs in from the saved profile itself', () => {
     makeFakeVusb(bin, VERSION)
     mkdirSync(join(home, '.kobiton'))
     writeFileSync(join(home, '.kobiton', '.credentials'),
-      '[default]\nKOBITON_USER = alice\nKOBITON_API_KEY = secret-key\nKOBITON_PORTAL = https://portal.example.com/\n')
+      '[default]\nKOBITON_USER = "alice"\nKOBITON_API_KEY = "secret-key"\nKOBITON_PORTAL = "https://api.example.com"\n')
     const r = run(WRAPPER, ['login'], darwin())
     expect(r.code).toBe(0)
-    expect(r.stdout.split('\n').filter(Boolean)).toEqual([
-      'ARG:login', 'ARG:--apibaseurl', 'ARG:https://api.example.com',
-      'ARG:--username', 'ARG:alice', 'ARG:--apikey', 'ARG:secret-key'
-    ])
+    expect(r.stdout.split('\n').filter(Boolean)).toEqual(['ARG:login'])
+    expect(r.stdout + r.stderr).not.toContain('secret-key')
   })
 
-  it('takes the API host from the plugin\'s .mcp.json on login when the profile has no portal', () => {
+  it('does not read the credentials file: login passes through whatever the file holds', () => {
     makeFakeVusb(bin, VERSION)
     mkdirSync(join(home, '.kobiton'))
-    writeFileSync(join(home, '.kobiton', '.credentials'), '[default]\nKOBITON_USER = alice\nKOBITON_API_KEY = secret-key\n')
-    const r = run(WRAPPER, ['login'], darwin())
+    writeFileSync(join(home, '.kobiton', '.credentials'), 'not a profile file\n')
+    const r = run(WRAPPER, ['login'], darwin({KOBITON_PROFILE: 'missing'}))
     expect(r.code).toBe(0)
-    expect(r.stdout.split('\n').filter(Boolean).slice(0, 3)).toEqual(['ARG:login', 'ARG:--apibaseurl', 'ARG:https://api.kobiton.com'])
+    expect(r.stderr).toBe('')
+    expect(r.stdout.split('\n').filter(Boolean)).toEqual(['ARG:login'])
   })
 
-  it('leaves login untouched when --apikey is given explicitly', () => {
+  it('passes explicit login flags through unchanged', () => {
     makeFakeVusb(bin, VERSION)
     const r = run(WRAPPER, ['login', '--apikey', 'k', '--username', 'u', '--apibaseurl', 'https://api.example.com'], darwin())
     expect(r.code).toBe(0)

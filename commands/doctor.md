@@ -1,12 +1,12 @@
 ---
 name: doctor
-description: Run read-only health checks on the Kobiton automate plugin (CLI, credentials, profile, vUSB client).
+description: Run read-only health checks on the Kobiton automate plugin (CLI, saved profile, vUSB client, and that both sign in from the profile).
 allowed-tools: Read, Bash(bash <plugin-root>/scripts/doctor.sh), Bash(bash <plugin-root>/scripts/legacy-cleanup.sh)
 ---
 
 # Kobiton Automate Doctor
 
-Check that the plugin can run: the kobiton CLI, the credentials file, the active profile, its required fields, and the virtualUSB client.
+Check that the plugin can run: the kobiton CLI, the credentials file, the active profile, its required fields, the virtualUSB client, and that both programs sign in from the saved profile.
 
 `<plugin-root>` is the folder this plugin is installed in: this file is `<plugin-root>/commands/doctor.md`.
 
@@ -37,10 +37,12 @@ bash <plugin-root>/scripts/doctor.sh
 
 It runs five offline, read-only checks and prints one line per check (`✓` pass, `✗` fail, `-` skipped), an indented `→` hint under each failed or skipped check, and a closing `Summary: <passed>/5 checks passed.` line (`Summary: <passed>/5 checks passed, <n> skipped.` when a check was skipped):
 
-1. **kobiton CLI**: on `PATH` or in `~/.local/bin`; its build is reported.
-2. **Credentials file**: the credentials `/automate:setup` saves exist; a file mode other than `600` is named (Windows may show `644` whatever the script set), and the check still passes.
-3. **Active profile**: the `$KOBITON_PROFILE` section (default `default`) exists.
-4. **Required fields**: the profile has a user, an API key and a portal.
-5. **virtualUSB client**: on `PATH` or where its installer puts it; its build is reported. Skipped when no client is installed: only the `debug-device-over-vusb` skill needs it.
+1. **kobiton CLI**: on `PATH` or in `~/.local/bin`; its build is reported. Fails when the build does not sign in from the saved profile: its `--help` does not name `~/.kobiton/.credentials`.
+2. **Credentials file**: `~/.kobiton/.credentials` exists and is the TOML file the CLIs read. A file that is not TOML fails with the number of the first such line; `/automate:setup` rewrites a file an earlier plugin version saved and keeps every profile. A file mode other than `600` is named (Windows may show `644` whatever the script set), and the check still passes.
+3. **Active profile**: the `$KOBITON_PROFILE` profile (default `default`) exists.
+4. **Required fields**: the profile has `KOBITON_USER`, `KOBITON_API_KEY` and `KOBITON_PORTAL`, each a quoted string.
+5. **virtualUSB client**: on `PATH` or where its installer puts it; its build is reported. Fails when the build does not sign in from the saved profile (`vusb login --help` does not name the file). Skipped when no client is installed: only the `debug-device-over-vusb` skill needs it.
 
-Show the output to the user as-is, in a code block. Then name the next step for each `✗` or `-` line: the install page the hint names for a missing program, or `/automate:setup` for the credentials checks.
+Checks 3 and 4 read the profile with Node.js and are skipped when `node` is not on `PATH`.
+
+Show the output to the user as-is, in a code block. Then name the next step for each `✗` or `-` line: the install page the hint names for a missing program or a build that does not sign in from the saved profile, or `/automate:setup` for the credentials checks.

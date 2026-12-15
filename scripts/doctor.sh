@@ -1,6 +1,8 @@
 #!/bin/bash
 # Health report for the automate plugin, run by /automate:doctor. Read-only and
-# offline: it changes no file and makes no network request.
+# offline: it changes no file and makes no network request. It runs each
+# installed CLI for its version and its help, and reads the saved profile
+# through scripts/profile-file.js, which prints no value.
 #
 # Usage: bash <plugin-root>/scripts/doctor.sh
 #
@@ -11,12 +13,14 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CLI_SKILL="$ROOT/skills/run-interactive-session"
 VUSB_SKILL="$ROOT/skills/debug-device-over-vusb"
-# shellcheck source=../skills/run-interactive-session/scripts/cli-lib.sh
-. "$CLI_SKILL/scripts/cli-lib.sh"
+# shellcheck source=cli-lib.sh
+. "$ROOT/scripts/cli-lib.sh"
 # shellcheck source=../skills/debug-device-over-vusb/scripts/vusb-lib.sh
 . "$VUSB_SKILL/scripts/vusb-lib.sh"
+
+# Keeps the kobiton CLI from looking for a newer build while this script runs it.
+export KOBITON_UPDATE_CHECK=0
 
 PASSED=0
 FAILED=0
@@ -25,73 +29,88 @@ ok()   { echo "✓ $1"; PASSED=$((PASSED + 1)); }
 fail() { echo "✗ $1"; echo "    → $2"; FAILED=$((FAILED + 1)); }
 skip() { echo "- $1"; [ -z "${2:-}" ] || echo "    → $2"; SKIPPED=$((SKIPPED + 1)); }
 
+# reads_profile <program> [args...] -> success when the program's help names the
+# credentials file, which a build that signs in from the saved profile prints.
+reads_profile() {
+  "$@" --help 2>/dev/null | grep -q -F '.credentials'
+}
+
 # --- 1. kobiton CLI -----------------------------------------------------------
-CLI="$(find_kobiton "$CLI_SKILL/scripts")"
+CLI="$(find_kobiton)"
 if [ -z "$CLI" ]; then
   fail "kobiton CLI (not installed)" "Install it: $KOBITON_CLI_INSTALL_PAGE - run-interactive-session needs it; upload-app uses it when present."
 else
   CLI_VER="$(kobiton_version "$CLI")"
-  ok "kobiton CLI ${CLI_VER:-(unknown version)} ($CLI)"
-  if ! command -v kobiton >/dev/null 2>&1 && [ -z "${KOBITON_CLI_BIN:-}" ]; then
-    echo "    → Its folder is not on PATH in this shell yet; open a new terminal to run kobiton yourself. The plugin finds it anyway."
+  if reads_profile "$CLI"; then
+    ok "kobiton CLI ${CLI_VER:-(unknown version)} ($CLI)"
+    if ! command -v kobiton >/dev/null 2>&1 && [ -z "${KOBITON_CLI_BIN:-}" ]; then
+      echo "    → Its folder is not on PATH in this shell yet; open a new terminal, or run it by the path above."
+    fi
+  else
+    fail "kobiton CLI ${CLI_VER:-(unknown version)} ($CLI) does not sign in from the saved profile" "Install a current build: $KOBITON_CLI_INSTALL_PAGE"
   fi
 fi
 
-# --- 2. Credentials file ------------------------------------------------------
+# --- 2, 3 and 4. Credentials file, active profile, required fields -------------
+# The profile is read as the CLIs read it: TOML, the table KOBITON_PROFILE names,
+# in ~/.kobiton/.credentials only.
 F="$HOME/.kobiton/.credentials"
-CRED_OK=""
+PROFILE="${KOBITON_PROFILE:-default}"
+file_ok() {
+  # GNU stat first (-c), BSD stat as fallback (-f is "filesystem status" on GNU).
+  local mode
+  mode="$(stat -c '%a' "$F" 2>/dev/null || stat -f '%A' "$F" 2>/dev/null)"
+  if [ "$mode" = "600" ]; then ok "Credentials file"; else ok "Credentials file (mode is $mode, expected 600)"; fi
+}
+CHECK=""
 if [ -L "$F" ]; then
   fail "Credentials file (is a symlink, not a regular file)" "Replace ~/.kobiton/.credentials with a regular file. Run /automate:setup."
+  CHECK=NO_FILE
 elif [ -d "$F" ]; then
   fail "Credentials file (is a directory)" "Remove the directory at ~/.kobiton/.credentials and run /automate:setup."
-elif [ -f "$F" ]; then
-  # GNU stat first (-c), BSD stat as fallback (-f is "filesystem status" on GNU).
-  MODE="$(stat -c '%a' "$F" 2>/dev/null || stat -f '%A' "$F" 2>/dev/null)"
-  if [ "$MODE" = "600" ]; then ok "Credentials file"; else ok "Credentials file (mode is $MODE, expected 600)"; fi
-  CRED_OK=1
-else
+  CHECK=NO_FILE
+elif [ ! -f "$F" ]; then
   fail "Credentials file" "~/.kobiton/.credentials does not exist. Run /automate:setup to create it."
+  CHECK=NO_FILE
+elif command -v node >/dev/null 2>&1; then
+  CHECK="$(KOBITON_CREDENTIALS_FILE='' node "$ROOT/scripts/profile-file.js" --check --profile "$PROFILE" 2>/dev/null)" || CHECK=""
 fi
-
-# --- 3 and 4. Active profile and its required fields -------------------------
-PROFILE="${KOBITON_PROFILE:-default}"
-if [ -z "$CRED_OK" ]; then
-  skip "Active profile (skipped - credentials file missing)"
-  skip "Required fields (skipped - earlier check failed)"
-else
-  RESULT="$(PROFILE="$PROFILE" awk '
-    function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
-    BEGIN { found = 0; in_p = 0 }
-    /^[[:space:]]*\[[[:space:]]*[^]]+[[:space:]]*\]/ {
-      n = $0; sub(/^[[:space:]]*\[[[:space:]]*/, "", n); sub(/[[:space:]]*\][[:space:]]*$/, "", n)
-      if (n == ENVIRON["PROFILE"]) { in_p = 1; found = 1 } else { if (in_p) exit 0; in_p = 0 }
-      next
-    }
-    in_p && /=/ {
-      k = trim(substr($0, 1, index($0, "=") - 1))
-      v = trim(substr($0, index($0, "=") + 1))
-      if (v != "") seen[k] = 1
-    }
-    END {
-      if (!found) { print "MISSING_PROFILE"; exit 0 }
-      miss = ""
-      n = split("KOBITON_USER KOBITON_API_KEY KOBITON_PORTAL", reqs, " ")
-      for (i = 1; i <= n; i++) if (!(reqs[i] in seen)) miss = miss " " reqs[i]
-      print (miss == "" ? "PASS" : "FAIL:" miss)
-    }
-  ' "$F")"
-  if [ "$RESULT" = "MISSING_PROFILE" ]; then
+case "$CHECK" in
+  NO_FILE)
+    skip "Active profile (skipped - credentials file missing)"
+    skip "Required fields (skipped - earlier check failed)"
+    ;;
+  CANNOT_READ\ *)
+    fail "Credentials file (cannot be read: ${CHECK#CANNOT_READ })" "Make ~/.kobiton/.credentials readable by your user (mode 600), or run /automate:setup."
+    skip "Active profile (skipped - earlier check failed)"
+    skip "Required fields (skipped - earlier check failed)"
+    ;;
+  UNREADABLE\ *)
+    fail "Credentials file (line ${CHECK#UNREADABLE } is not a KEY = \"value\" line)" "Run /automate:setup: it rewrites a file that an earlier plugin version saved, and keeps every profile."
+    skip "Active profile (skipped - earlier check failed)"
+    skip "Required fields (skipped - earlier check failed)"
+    ;;
+  NO_PROFILE)
+    file_ok
     fail "Active profile [$PROFILE]" "Profile [$PROFILE] not found in ~/.kobiton/.credentials. Run /automate:setup to create it, or unset KOBITON_PROFILE to use [default]."
     skip "Required fields (skipped - earlier check failed)"
-  else
+    ;;
+  MISSING\ *)
+    file_ok
     ok "Active profile [$PROFILE]"
-    if [ "$RESULT" = "PASS" ]; then
-      ok "Required fields (KOBITON_USER, KOBITON_API_KEY, KOBITON_PORTAL)"
-    else
-      fail "Required fields (missing:${RESULT#FAIL:})" "Run /automate:setup to refresh, or edit ~/.kobiton/.credentials to add the missing field(s)."
-    fi
-  fi
-fi
+    fail "Required fields (missing: ${CHECK#MISSING })" "Run /automate:setup to refresh, or edit ~/.kobiton/.credentials to add the missing field(s) as quoted strings."
+    ;;
+  OK)
+    file_ok
+    ok "Active profile [$PROFILE]"
+    ok "Required fields (KOBITON_USER, KOBITON_API_KEY, KOBITON_PORTAL)"
+    ;;
+  *)
+    file_ok
+    skip "Active profile (skipped - the profile was not read: Node.js 18 or later is not on PATH)" "Install Node.js; /automate:setup needs it too."
+    skip "Required fields (skipped - earlier check did not run)"
+    ;;
+esac
 
 # --- 5. virtualUSB client (only debug-device-over-vusb needs it) --------------
 PLATFORM="$(vusb_platform)"
@@ -103,7 +122,11 @@ else
     skip "vUSB client (skipped - not installed; only debug-device-over-vusb needs it)" "To debug on a real device over virtualUSB, install it: $VUSB_INSTALL_PAGE"
   else
     VUSB_VER="$(version_token "$VUSB")"
-    ok "vUSB client ${VUSB_VER:-(unknown version)} ($VUSB)"
+    if reads_profile "$VUSB" login; then
+      ok "vUSB client ${VUSB_VER:-(unknown version)} ($VUSB)"
+    else
+      fail "vUSB client ${VUSB_VER:-(unknown version)} ($VUSB) does not sign in from the saved profile" "Install a current build: $VUSB_INSTALL_PAGE"
+    fi
   fi
 fi
 
