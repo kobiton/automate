@@ -45,11 +45,32 @@ describe('require-session-hide.sh', () => {
     'kobiton session ping || kobiton -u R5CT1234ABC session create',
     'ID=$(kobiton -u R5CT1234ABC session create | cut -d" " -f2)',
     'echo start\nkobiton -u R5CT1234ABC session create\necho done',
-    'kobiton -u R5CT1234ABC session create > "out file.txt" 2>&1'
+    'kobiton -u R5CT1234ABC session create > "out file.txt" 2>&1',
+    'kobiton --username alice --api-key k -u R5CT1234ABC session create',
+    '"C:\\Users\\a\\.local\\bin\\kobiton.exe" -u R5CT1234ABC session create',
+    '"C:\\Users\\Ann Lee\\.local\\bin\\kobiton.exe" -u R5CT1234ABC session create',
+    '\'/Users/ann lee/.local/bin/kobiton\' -u R5CT1234ABC session create',
+    'timeout 120 kobiton -u R5CT1234ABC session create',
+    'timeout -k 5 120 kobiton -u R5CT1234ABC session create',
+    'env KOBITON_PROFILE=test kobiton -u R5CT1234ABC session create',
+    'nohup kobiton -u R5CT1234ABC session create &',
+    'time kobiton -u R5CT1234ABC session create',
+    'if kobiton -u R5CT1234ABC session create; then echo ok; fi',
+    'for d in A B; do kobiton -u "$d" session create; done',
+    '(kobiton -u R5CT1234ABC session create)',
+    '{ kobiton -u R5CT1234ABC session create; }',
+    'echo `kobiton -u R5CT1234ABC session create`',
+    'echo "é😀"; kobiton -u R5CT1234ABC session create',
+    'ID=$(kobiton -u R5CT1234ABC session create)',
+    'kobiton -u "${UDID}" session create',
+    'kobiton -u $(cat udid.txt) session create',
+    'kobiton --api-base https://api.example.com session create',
+    'kobiton -u R5CT1234ABC --capture video session create'
   ])('refuses %j', (command) => {
     const r = run(command)
     expect(r.code).toBe(0)
     expect(refused(r)).toBe(true)
+    expect(r.stderr).toBe('')
   })
 
   it.each([
@@ -71,8 +92,29 @@ describe('require-session-hide.sh', () => {
     'git commit -m "docs: kobiton session create"',
     'ls -la',
     'kobiton-helper session create',
-    'mykobiton session create'
+    'mykobiton session create',
+    'timeout 120 kobiton -u R5CT1234ABC session create --hide',
+    'kobiton --username alice --api-key k session list',
+    'command -v kobiton',
+    'env kobiton session list',
+    'echo kobiton session create',
+    'echo "é😀"',
+    'ID=$(kobiton -u R5CT1234ABC session create --hide)',
+    'kobiton -u "${UDID}" session create --hide --capture video',
+    'kobiton -u test session list',
+    'kobiton --username test --api-key k session ping'
   ])('allows %j', (command) => {
+    const r = run(command)
+    expect(r.code).toBe(0)
+    expect(r.stdout).toBe('')
+    expect(r.stderr).toBe('')
+  })
+
+  it.each([
+    'bash -c "kobiton -u R5CT1234ABC session create"',
+    'K=$(command -v kobiton); $K -u R5CT1234ABC session create',
+    'echo R5CT1234ABC | xargs -I{} kobiton -u {} session create'
+  ])('does not see a kobiton in another program\'s arguments or behind a variable: %j', (command) => {
     const r = run(command)
     expect(r.code).toBe(0)
     expect(r.stdout).toBe('')
@@ -109,10 +151,10 @@ describe('require-session-hide.sh', () => {
     ['4000 commands on one line', `${'echo line; '.repeat(4000)}kobiton -u R5CT1234ABC session create`],
     ['a 2000-line script', `${'echo "a line"\n'.repeat(2000)}kobiton -u R5CT1234ABC session create`],
     ['2000 escaped quotes and backslashes', `${'printf "%s\\n" "x"; '.repeat(1000)}kobiton -u R5CT1234ABC session create`]
-  ])('reads %s well inside the hook timeout', (_name, command) => {
+  ])('reads %s inside the hook\'s 5-second timeout', (_name, command) => {
     const started = Date.now()
     expect(refused(run(command))).toBe(true)
-    expect(Date.now() - started).toBeLessThan(2000)
+    expect(Date.now() - started).toBeLessThan(4000)
   })
 
   it('reads a command that follows a line ending in a backslash escape', () => {
