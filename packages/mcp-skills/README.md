@@ -1,7 +1,7 @@
 # @kobiton/mcp-skills
 
-The skill catalog served by the Kobiton MCP server at `https://api.kobiton.com/mcp` over the MCP Resources primitive: one YAML file holding every shipped skill's name, resource URI, MIME type, and SKILL.md body.
-The file is built from this repository's `skills/` directory when the package is packed, so each skill's `SKILL.md` stays the single source of truth.
+The skill catalog served by the Kobiton MCP server at `https://api.kobiton.com/mcp` through the MCP Skills extension (`io.modelcontextprotocol/skills`, backed by the generic Resources primitive): one YAML file holding every shipped skill's name, resource URI, MIME type, and SKILL.md body.
+The file is built from this repository's `skills/` directory when the package is packed, so each skill's `SKILL.md` stays the single source of truth. The bundled plugin copy remains primary on every host; the MCP surface is additive.
 
 ## Contents
 
