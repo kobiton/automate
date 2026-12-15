@@ -17,8 +17,13 @@ The plugin connects Claude Code to the Kobiton MCP server and adds skills that r
 
 ## Commands
 
-- `/automate:setup` signs the plugin's scripts in to your Kobiton account. Run it once on each machine.
+- `/automate:setup` saves the profile that the kobiton CLI, the virtualUSB client and the plugin's scripts sign in from. Run it once on each machine.
 - `/automate:doctor` checks the setup without changing anything.
+
+## Hook
+
+The plugin runs one hook, before a Bash command runs: it refuses a `kobiton session create` command that lacks `--hide`, so the CLI never prints a session token into the conversation.
+The hook reads the command text only. It runs no other program, sends nothing anywhere and changes no file.
 
 ## Requirements
 
