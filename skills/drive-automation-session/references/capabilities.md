@@ -22,11 +22,9 @@ The `--scriptlessCapture` flag emits `kobiton:scriptlessCapture: true`. This tel
 
 Output is the desired-caps JSON written to `.kobiton/sessions/<session-id>/caps.json` and fed to `scripts/appium.js create-session --caps-file <path>`.
 
-## Credentials → Hub URL
+## Hub URL
 
-`appium.js` reads `~/.kobiton/.credentials` (written by `/automate:setup`) on every invocation, so they stay out of the AI host's transcript, argv, and env.
-
-The composed hub URL is `https://{user}:{api_key}@{portal-host}/wd/hub` — for example, `https://api.kobiton.com/wd/hub`. The portal stored in `~/.kobiton/.credentials` is the API base (`https://api.kobiton.com`); the WebDriver path `/wd/hub` is appended by `appium.js`.
+`appium.js` builds the hub URL itself from the credentials `/automate:setup` saved: the API base (for example `https://api.kobiton.com`) plus `/wd/hub`.
 
 If `/automate:setup` has never been run on this host, the skill stops in Step 1 with a message pointing the user there. The setup command fetches credentials from the authenticated MCP context (the `getCredential` tool) and writes them to the file.
 

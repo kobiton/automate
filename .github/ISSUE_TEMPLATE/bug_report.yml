@@ -50,7 +50,7 @@ body:
     id: cli-version
     attributes:
       label: Kobiton CLI version (if the run-interactive-session skill or the kobiton CLI is involved)
-      description: Output of `~/.kobiton/bin/kobiton --version`; `/automate:doctor` also prints pinned vs installed.
+      description: Output of `kobiton --version`; `/automate:doctor` also prints the installed build.
       placeholder: "e.g. 2608.191335.0+master.1e8f487"
     validations:
       required: false

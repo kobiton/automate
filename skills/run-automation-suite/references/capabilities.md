@@ -42,4 +42,4 @@ After running `scripts/render-capabilities.js`, compare its JSON output against 
 - [`../SKILL.md`](../SKILL.md) - the orchestration skill that consumes this reference.
 - [Kobiton available capabilities reference](https://docs.kobiton.com/automation-testing/capabilities/available-capabilities) - canonical platform docs for `kobiton:*` and supported `appium:*` capabilities.
 - [Appium 2.x documentation](https://appium.io/docs/en/2.0/) - driver-specific capability docs (UiAutomator2, XCUITest).
-- [`../templates/appium.ejs`](templates/appium.ejs) - the EJS template `render-capabilities.js` uses to produce the rendered JSON.
+- [`../scripts/render-capabilities.js`](../scripts/render-capabilities.js) - builds the rendered capabilities JSON, in this key order.

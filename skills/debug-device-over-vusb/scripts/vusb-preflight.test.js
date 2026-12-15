@@ -1,24 +1,20 @@
 import {describe, it, expect, beforeEach, afterEach} from 'vitest'
 import {spawnSync} from 'node:child_process'
 import {resolve, join} from 'node:path'
-import {mkdtempSync, rmSync, existsSync, writeFileSync, mkdirSync, readFileSync, readdirSync, lstatSync, readlinkSync} from 'node:fs'
+import {mkdtempSync, rmSync, existsSync, writeFileSync, mkdirSync, symlinkSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 
 const PREFLIGHT = resolve(import.meta.dirname, 'vusb-preflight.sh')
 const WRAPPER = resolve(import.meta.dirname, 'vusb.sh')
-const PIN = readFileSync(resolve(import.meta.dirname, '..', 'VUSB_VERSION'), 'utf8').trim()
+const VERSION = '2609.111336.0+master.a033b54'
+const INSTALL_PAGE = 'https://docs.kobiton.com/debugging/set-up-virtualusb'
+const OTHER = '2612.1.0+master.1111111'
 
 // Use /bin/bash absolute so PATH games in the environment can't break bash resolution.
 const BASH = '/bin/bash'
-// A closed port: any download attempt fails fast with curl code 000 instead of touching the network.
-const CLOSED_BASE_URL = 'http://127.0.0.1:9'
 
 function run(script, args, env) {
-  const r = spawnSync(BASH, [script, ...args], {
-    encoding: 'utf8',
-    timeout: 20000,
-    env: {...process.env, ...env}
-  })
+  const r = spawnSync(BASH, [script, ...args], {encoding: 'utf8', timeout: 20000, env})
   return {code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? ''}
 }
 
@@ -36,217 +32,171 @@ function lastLine(stdout) {
   return stdout.trimEnd().split('\n').at(-1)
 }
 
-// Writes a fake client script at <appDir>/Contents/MacOS/vusb that prints
-// `virtualUSB <version>` for --version and otherwise echoes its arguments.
-function makeFakeApp(appDir, version) {
-  const macos = join(appDir, 'Contents', 'MacOS')
-  mkdirSync(macos, {recursive: true})
-  const bin = join(macos, 'vusb')
+// Writes a fake client at <dir>/<name> that prints `virtualUSB <version>` for
+// --version and otherwise echoes its arguments.
+function makeFakeVusb(dir, version, name = 'vusb') {
+  mkdirSync(dir, {recursive: true})
+  const bin = join(dir, name)
   writeFileSync(bin, `#!/bin/bash\nif [ "\${1:-}" = "--version" ]; then echo "virtualUSB ${version}"; exit 0; fi\nprintf 'ARG:%s\\n' "$@"\n`, {mode: 0o755})
   return bin
 }
 
-let home
+let home, shim, bin
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'vusb-preflight-'))
-  // The preflight asks `pgrep -x dcb` whether a virtualUSB daemon is running; answer "no" so a
-  // daemon on the machine running the tests cannot change the outcome.
-  mkdirSync(join(home, 'shim'))
-  writeFileSync(join(home, 'shim', 'pgrep'), '#!/bin/bash\nexit 1\n', {mode: 0o755})
-  // The fake bundles are unsigned: shim codesign to report Kobiton's team unless a test says otherwise.
-  signing(true)
+  shim = join(home, 'shim')
+  bin = join(home, 'bin')
+  mkdirSync(shim)
+  mkdirSync(bin)
+  // No virtualUSB daemon unless a test starts one, whatever runs on the test machine.
+  writeFileSync(join(shim, 'pgrep'), '#!/bin/bash\nexit 1\n', {mode: 0o755})
+  // Any download attempt is recorded, and fails.
+  writeFileSync(join(shim, 'curl'), `#!/bin/bash\necho "$@" >> "${join(home, 'curl.log')}"\nexit 7\n`, {mode: 0o755})
 })
-
-// signing(valid) -> shims `codesign` to pass (or fail) verification for Kobiton's team id
-function signing(valid) {
-  writeFileSync(join(home, 'shim', 'codesign'), valid
-    ? '#!/bin/bash\n[ "$1" = "-dv" ] && echo "TeamIdentifier=4X2699AQKX" >&2\nexit 0\n'
-    : '#!/bin/bash\nexit 1\n', {mode: 0o755})
-}
-
-// runningDcb(version) -> shims pgrep/ps so a daemon at <version> appears to be running
-function runningDcb(version) {
-  const dcb = join(home, 'shim', 'fake-dcb')
-  writeFileSync(dcb, `#!/bin/bash\necho "deviceBridge ${version}"\n`, {mode: 0o755})
-  writeFileSync(join(home, 'shim', 'pgrep'), '#!/bin/bash\necho 4242\n', {mode: 0o755})
-  writeFileSync(join(home, 'shim', 'ps'), `#!/bin/bash\necho "${dcb}"\n`, {mode: 0o755})
-}
 afterEach(() => {
   rmSync(home, {recursive: true, force: true})
 })
 
-const baseEnv = () => ({HOME: home, KOBITON_VUSB_BASE_URL: CLOSED_BASE_URL, PATH: `${join(home, 'shim')}:${process.env.PATH}`})
+// The host's own vusb (/usr/local/bin, /Applications, /opt/kobiton/bin) must not leak in.
+const env = (extra = {}) => ({
+  HOME: home,
+  PATH: `${shim}:${bin}:/usr/bin:/bin`,
+  KOBITON_VUSB_SYSTEM_APP: join(home, 'nope.app'),
+  ...extra
+})
+const darwin = (extra) => env({KOBITON_VUSB_PLATFORM_OVERRIDE: 'Darwin', ...extra})
 
-describe('vusb-preflight.sh on unsupported hosts', () => {
-  it('redirects Linux hosts: exit 0, outcome label, nothing cached, no download', () => {
-    const r = run(PREFLIGHT, [], {...baseEnv(), KOBITON_VUSB_PLATFORM_OVERRIDE: 'Linux'})
-    expect(r.code).toBe(0)
-    const kv = parse(r.stdout)
-    expect(kv.platform).toBe('linux')
-    expect(kv.pin).toBe(PIN)
-    expect(kv.outcome).toBe('redirected (limitation)')
-    expect(lastLine(r.stdout)).toBe('outcome=redirected (limitation)')
-    expect(r.stderr).toMatch(/Linux hosts are not supported/)
-    expect(existsSync(join(home, '.kobiton', 'vusb'))).toBe(false)
-    expect(existsSync(join(home, '.kobiton', 'bin', 'vusb'))).toBe(false)
-  })
+// runningDcb(version) -> shims pgrep/ps so a daemon at <version> appears to be running
+function runningDcb(version) {
+  const dcb = join(shim, 'fake-dcb')
+  writeFileSync(dcb, `#!/bin/bash\necho "deviceBridge ${version}"\n`, {mode: 0o755})
+  writeFileSync(join(shim, 'pgrep'), '#!/bin/bash\necho 4242\n', {mode: 0o755})
+  writeFileSync(join(shim, 'ps'), `#!/bin/bash\necho "${dcb}"\n`, {mode: 0o755})
+}
 
-  it('redirects unknown platforms the same way', () => {
-    const r = run(PREFLIGHT, [], {...baseEnv(), KOBITON_VUSB_PLATFORM_OVERRIDE: 'Plan9'})
+function expectNothingDownloadedOrCached() {
+  expect(existsSync(join(home, 'curl.log'))).toBe(false)
+  expect(existsSync(join(home, '.kobiton'))).toBe(false)
+}
+
+describe('vusb-preflight.sh', () => {
+  it('redirects unknown platforms', () => {
+    const r = run(PREFLIGHT, [], env({KOBITON_VUSB_PLATFORM_OVERRIDE: 'Plan9'}))
     expect(r.code).toBe(0)
     const kv = parse(r.stdout)
     expect(kv.platform).toBe('unknown')
-    expect(kv.outcome).toBe('redirected (limitation)')
+    expect(lastLine(r.stdout)).toBe('outcome=redirected (limitation)')
     expect(r.stderr).toMatch(/unsupported platform 'Plan9'/)
-    expect(existsSync(join(home, '.kobiton'))).toBe(false)
+    expectNothingDownloadedOrCached()
   })
-})
 
-describe('vusb-preflight.sh on macOS (platform forced, no real package)', () => {
-  // A real /Applications/virtualUSB.app on the test machine must not leak in; tests that need one pass it.
-  const darwin = () => ({...baseEnv(), KOBITON_VUSB_PLATFORM_OVERRIDE: 'Darwin', KOBITON_VUSB_SYSTEM_APP: join(home, 'nope.app')})
-
-  it('parses the version token of a system install at the pin: no action needed, no download', () => {
-    const app = join(home, 'Applications', 'virtualUSB.app')
-    const bin = makeFakeApp(app, PIN)
-    const r = run(PREFLIGHT, [], {...darwin(), KOBITON_VUSB_SYSTEM_APP: app})
+  it('supports Linux: the vusb on PATH needs no action', () => {
+    const vusb = makeFakeVusb(bin, VERSION)
+    const r = run(PREFLIGHT, [], env({KOBITON_VUSB_PLATFORM_OVERRIDE: 'Linux'}))
     expect(r.code).toBe(0)
     const kv = parse(r.stdout)
-    expect(kv.installed).toBe(PIN)
-    expect(kv.vusb).toBe(bin)
-    expect(kv.outcome).toBe('no action needed')
-    expect(existsSync(join(home, '.kobiton', 'vusb', PIN))).toBe(false)
+    expect(kv.platform).toBe('linux')
+    expect(kv.installed).toBe(VERSION)
+    expect(kv.vusb).toBe(vusb)
+    expect(lastLine(r.stdout)).toBe('outcome=no action needed')
+    expect(r.stderr).toBe('')
+    expectNothingDownloadedOrCached()
   })
 
-  it.each([['1.2.3', 'older'], ['9999.1.0+master.abc1234', 'newer']])(
-    'uses a system install at another version (%s) with a drift warning (%s)', (version, relation) => {
-      const app = join(home, 'Applications', 'virtualUSB.app')
-      const bin = makeFakeApp(app, version)
-      const r = run(PREFLIGHT, [], {...darwin(), KOBITON_VUSB_SYSTEM_APP: app})
-      expect(r.code).toBe(0)
-      const kv = parse(r.stdout)
-      expect(kv.installed).toBe(version)
-      expect(kv.vusb).toBe(bin)
-      expect(kv.outcome).toBe('no action needed')
-      expect(r.stderr).toContain(`virtualUSB ${version} is installed in ${app}; this plugin was validated with ${PIN} ` +
-        `(the installed client is ${relation}). Continuing with the installed client`)
-      // no second copy unpacked, no download attempted
-      expect(existsSync(join(home, '.kobiton', 'vusb', PIN))).toBe(false)
-    })
-
-  it('re-verifies a cached pinned bundle: a failed signature is not a cache hit', () => {
-    makeFakeApp(join(home, '.kobiton', 'vusb', PIN, 'virtualUSB.app'), PIN)
-    signing(false)
+  it('macOS: uses the vusb on PATH and reports the contract keys in order', () => {
+    const vusb = makeFakeVusb(bin, VERSION)
     const r = run(PREFLIGHT, [], darwin())
     expect(r.code).toBe(0)
-    expect(r.stderr).toContain(`the cached build ${PIN} failed verification (signature or version); downloading it again`)
-    // the closed-port download fails and the unverified bundle is not offered as a fallback
-    expect(parse(r.stdout).outcome).toBe('handed off to human')
-    expect(parse(r.stdout).vusb).toBe('')
+    expect(r.stdout.trimEnd().split('\n').map((l) => l.split('=')[0])).toEqual(['platform', 'installed', 'vusb', 'outcome'])
+    expect(parse(r.stdout)).toMatchObject({platform: 'darwin', installed: VERSION, vusb, outcome: 'no action needed'})
+    expectNothingDownloadedOrCached()
   })
 
-  it('re-verifies a cached pinned bundle: a wrong --version is not a cache hit', () => {
-    makeFakeApp(join(home, '.kobiton', 'vusb', PIN, 'virtualUSB.app'), '0.0.1')
-    const r = run(PREFLIGHT, [], darwin())
-    expect(r.stderr).toContain('failed verification (signature or version)')
+  it('macOS: falls back to the app bundle when vusb is not on PATH yet', () => {
+    const app = join(home, 'Applications', 'virtualUSB.app')
+    const vusb = makeFakeVusb(join(app, 'Contents', 'MacOS'), VERSION)
+    const r = run(PREFLIGHT, [], darwin({KOBITON_VUSB_SYSTEM_APP: app}))
+    expect(parse(r.stdout)).toMatchObject({installed: VERSION, vusb, outcome: 'no action needed'})
   })
 
-  it('hands off when a running daemon (dcb) is another version than the client in use', () => {
-    makeFakeApp(join(home, '.kobiton', 'vusb', PIN, 'virtualUSB.app'), PIN)
+  it('skips a ~/.kobiton/bin/vusb wrapper link and hands off with the install page', () => {
+    makeFakeVusb(join(home, '.kobiton', 'bin'), VERSION)
+    const r = run(PREFLIGHT, [], darwin({PATH: `${shim}:${join(home, '.kobiton', 'bin')}:/usr/bin:/bin`}))
+    expect(r.code).toBe(0)
+    expect(parse(r.stdout)).toMatchObject({installed: '', vusb: '', outcome: 'handed off to human'})
+    expect(r.stderr).toContain('virtualUSB is not installed')
+    expect(r.stderr).toContain(INSTALL_PAGE)
+    expect(existsSync(join(home, 'curl.log'))).toBe(false)
+  })
+
+  it('hands off when a running daemon (dcb) is another version than the client', () => {
+    makeFakeVusb(bin, VERSION)
     runningDcb('1.0.0')
     const r = run(PREFLIGHT, [], darwin())
-    expect(r.code).toBe(0)
     expect(parse(r.stdout).outcome).toBe('handed off to human')
-    expect(r.stderr).toContain(`a virtualUSB daemon from another install is running (dcb 1.0.0), but this machine's client is virtualUSB ${PIN}`)
+    expect(r.stderr).toMatch(/daemon from another install is running \(dcb 1\.0\.0\)/)
   })
 
-  it('accepts a running daemon at the version of the client in use', () => {
-    makeFakeApp(join(home, '.kobiton', 'vusb', PIN, 'virtualUSB.app'), PIN)
-    runningDcb(PIN)
+  it('accepts a running daemon at the version of the client', () => {
+    makeFakeVusb(bin, VERSION)
+    runningDcb(VERSION)
     const r = run(PREFLIGHT, [], darwin())
     expect(parse(r.stdout).outcome).toBe('no action needed')
-    expect(r.stderr).not.toContain('daemon')
   })
 
-  it('hands off when an old cache exists and a foreign daemon runs (pin not cached)', () => {
-    makeFakeApp(join(home, '.kobiton', 'vusb', '1.0.0', 'virtualUSB.app'), '1.0.0')
-    runningDcb('5.5.5')
+  it('names a running daemon when the client is missing', () => {
+    runningDcb('1.0.0')
     const r = run(PREFLIGHT, [], darwin())
-    // download fails on the closed port, the old cache is used, and its version must match the daemon
-    expect(parse(r.stdout).installed).toBe('1.0.0')
     expect(parse(r.stdout).outcome).toBe('handed off to human')
-    expect(r.stderr).toContain('(dcb 5.5.5), but this machine\'s client is virtualUSB 1.0.0')
+    expect(r.stderr).toMatch(/daemon \(dcb\) is already running/)
   })
 
-  it('treats a cached pinned bundle as a hit and installs the wrapper symlink', () => {
-    const app = join(home, '.kobiton', 'vusb', PIN, 'virtualUSB.app')
-    const bin = makeFakeApp(app, PIN)
-    const r = run(PREFLIGHT, [], darwin())
-    expect(r.code).toBe(0)
-    const kv = parse(r.stdout)
-    expect(kv.installed).toBe(PIN)
-    expect(kv.vusb).toBe(bin)
-    expect(kv.outcome).toBe('no action needed')
-    const link = join(home, '.kobiton', 'bin', 'vusb')
-    expect(lstatSync(link).isSymbolicLink()).toBe(true)
-    expect(readlinkSync(link)).toBe(WRAPPER)
+  it('Windows, client missing: install page, then setup-adb naming the adb folder', () => {
+    makeFakeVusb(join(home, 'platform-tools'), 'x', 'adb')
+    const r = run(PREFLIGHT, [], env({KOBITON_VUSB_PLATFORM_OVERRIDE: 'MINGW64_NT-10.0', PATH: `${shim}:${join(home, 'platform-tools')}:/usr/bin:/bin`}))
+    expect(parse(r.stdout)).toMatchObject({platform: 'windows', outcome: 'handed off to human'})
+    expect(r.stderr).toContain(`1. Install virtualUSB for Windows`)
+    expect(r.stderr).toContain(INSTALL_PAGE)
+    expect(r.stderr).toContain(`set "PATH=%PATH%;${join(home, 'platform-tools')}"`)
+    expect(r.stderr).toContain('vusb.exe" setup-adb')
+    expect(r.stderr).not.toMatch(/Install Android SDK Platform-Tools/)
+    expectNothingDownloadedOrCached()
   })
 
-  it('tolerates an unreachable download host with no cache: exit 0, handed off, no partial download', () => {
-    const r = run(PREFLIGHT, [], {...darwin(), KOBITON_VUSB_SYSTEM_APP: join(home, 'nope.app')})
-    expect(r.code).toBe(0)
-    const kv = parse(r.stdout)
-    expect(kv.outcome).toBe('handed off to human')
-    expect(kv.installed).toBe('')
-    expect(r.stderr).toMatch(/network unavailable/)
-    const cache = join(home, '.kobiton', 'vusb')
-    expect(existsSync(join(cache, PIN))).toBe(false)
-    expect(readdirSync(cache).filter((f) => f.startsWith('.download.'))).toEqual([])
-  })
-})
-
-describe('vusb-preflight.sh on Windows (platform forced, cached installer)', () => {
-  // A cached pinned .msi skips the download; no vusb.exe exists, so the preflight hands off.
-  const windows = (path) => ({...baseEnv(), KOBITON_VUSB_PLATFORM_OVERRIDE: 'MINGW64_NT-10.0', PATH: path})
-  const cacheMsi = () => {
-    mkdirSync(join(home, '.kobiton', 'vusb', PIN), {recursive: true})
-    writeFileSync(join(home, '.kobiton', 'vusb', PIN, 'windows.msi'), 'msi')
-  }
-
-  it('names the adb folder for the administrator terminal when adb is on PATH', () => {
-    cacheMsi()
-    writeFileSync(join(home, 'shim', 'adb'), '#!/bin/bash\n', {mode: 0o755})
-    const r = run(PREFLIGHT, [], windows(`${join(home, 'shim')}:/usr/bin:/bin`))
-    expect(r.code).toBe(0)
-    expect(parse(r.stdout).outcome).toBe('handed off to human')
-    expect(r.stderr).toContain(`2. Open an administrator terminal (cmd). If it runs as a different account than yours, first run: set "PATH=%PATH%;${join(home, 'shim')}"`)
-    expect(r.stderr).toContain('Then run: "C:\\Program Files\\virtualUSB\\vusb.exe" setup-adb')
-    expect(r.stderr).toContain('3. Re-run this preflight.')
-    expect(r.stderr).not.toContain('Platform-Tools')
+  it('Windows, client and adb missing: adds an install-adb step before setup-adb', () => {
+    const r = run(PREFLIGHT, [], env({KOBITON_VUSB_PLATFORM_OVERRIDE: 'MINGW64_NT-10.0'}))
+    expect(r.stderr).toMatch(/2\. Install Android SDK Platform-Tools/)
+    expect(r.stderr).toMatch(/3\. Open an administrator terminal/)
+    expect(r.stderr).toMatch(/4\. Re-run this preflight/)
   })
 
-  it('adds an install-adb step before setup-adb when adb is not on PATH', () => {
-    cacheMsi()
-    const r = run(PREFLIGHT, [], windows(`${join(home, 'shim')}:/usr/bin:/bin`))
-    expect(r.code).toBe(0)
-    expect(r.stderr).toContain('2. Install Android SDK Platform-Tools and add its folder to your PATH')
-    expect(r.stderr).toContain('3. Open an administrator terminal (cmd). If it runs as a different account than yours, first run: set "PATH=%PATH%;<platform-tools folder>"')
-    expect(r.stderr).toContain('4. Re-run this preflight.')
+  it('Windows: finds vusb.exe on PATH', () => {
+    const vusb = makeFakeVusb(bin, VERSION, 'vusb.exe')
+    const r = run(PREFLIGHT, [], env({KOBITON_VUSB_PLATFORM_OVERRIDE: 'MINGW64_NT-10.0'}))
+    expect(parse(r.stdout)).toMatchObject({installed: VERSION, vusb, outcome: 'no action needed'})
   })
 })
 
 describe('vusb.sh wrapper', () => {
-  const darwin = () => ({HOME: home, KOBITON_VUSB_PLATFORM_OVERRIDE: 'Darwin', KOBITON_VUSB_SYSTEM_APP: join(home, 'nope.app')})
-
-  it('resolves the cached pinned bundle and passes --version through', () => {
-    makeFakeApp(join(home, '.kobiton', 'vusb', PIN, 'virtualUSB.app'), PIN)
+  it('runs the vusb on PATH and passes --version through', () => {
+    makeFakeVusb(bin, VERSION)
     const r = run(WRAPPER, ['--version'], darwin())
     expect(r.code).toBe(0)
-    expect(r.stdout.trim()).toBe(`virtualUSB ${PIN}`)
+    expect(r.stdout.trim()).toBe(`virtualUSB ${VERSION}`)
+    expect(r.stderr).toBe('')
+    expectNothingDownloadedOrCached()
+  })
+
+  it('runs on Linux', () => {
+    makeFakeVusb(bin, VERSION)
+    const r = run(WRAPPER, ['status'], env({KOBITON_VUSB_PLATFORM_OVERRIDE: 'Linux'}))
+    expect(r.code).toBe(0)
+    expect(r.stdout.trim()).toBe('ARG:status')
   })
 
   it('injects --apibaseurl/--username/--apikey from the credentials profile on login', () => {
-    makeFakeApp(join(home, '.kobiton', 'vusb', PIN, 'virtualUSB.app'), PIN)
+    makeFakeVusb(bin, VERSION)
+    mkdirSync(join(home, '.kobiton'))
     writeFileSync(join(home, '.kobiton', '.credentials'),
       '[default]\nKOBITON_USER = alice\nKOBITON_API_KEY = secret-key\nKOBITON_PORTAL = https://portal.example.com/\n')
     const r = run(WRAPPER, ['login'], darwin())
@@ -257,8 +207,17 @@ describe('vusb.sh wrapper', () => {
     ])
   })
 
+  it('takes the API host from the plugin\'s .mcp.json on login when the profile has no portal', () => {
+    makeFakeVusb(bin, VERSION)
+    mkdirSync(join(home, '.kobiton'))
+    writeFileSync(join(home, '.kobiton', '.credentials'), '[default]\nKOBITON_USER = alice\nKOBITON_API_KEY = secret-key\n')
+    const r = run(WRAPPER, ['login'], darwin())
+    expect(r.code).toBe(0)
+    expect(r.stdout.split('\n').filter(Boolean).slice(0, 3)).toEqual(['ARG:login', 'ARG:--apibaseurl', 'ARG:https://api.kobiton.com'])
+  })
+
   it('leaves login untouched when --apikey is given explicitly', () => {
-    makeFakeApp(join(home, '.kobiton', 'vusb', PIN, 'virtualUSB.app'), PIN)
+    makeFakeVusb(bin, VERSION)
     const r = run(WRAPPER, ['login', '--apikey', 'k', '--username', 'u', '--apibaseurl', 'https://api.example.com'], darwin())
     expect(r.code).toBe(0)
     expect(r.stdout.split('\n').filter(Boolean)).toEqual([
@@ -266,19 +225,27 @@ describe('vusb.sh wrapper', () => {
     ])
   })
 
-  it('prefers a system install at another version and warns about the drift', () => {
-    makeFakeApp(join(home, '.kobiton', 'vusb', PIN, 'virtualUSB.app'), PIN)
-    const app = join(home, 'Applications', 'virtualUSB.app')
-    makeFakeApp(app, '1.2.3')
-    const r = run(WRAPPER, ['--version'], {...darwin(), KOBITON_VUSB_SYSTEM_APP: app})
-    expect(r.stdout.trim()).toBe('virtualUSB 1.2.3')
-    expect(r.stderr).toContain(`Warning: using virtualUSB 1.2.3 from ${app}; this plugin was validated with ${PIN}`)
+  it('uses KOBITON_VUSB_BIN over PATH', () => {
+    makeFakeVusb(bin, VERSION)
+    const other = makeFakeVusb(join(home, 'other'), OTHER)
+    const r = run(WRAPPER, ['--version'], darwin({KOBITON_VUSB_BIN: other}))
+    expect(r.stdout.trim()).toBe(`virtualUSB ${OTHER}`)
   })
 
-  it('fails with the preflight hint when no client is installed', () => {
-    const r = run(WRAPPER, ['status'], {...darwin(), KOBITON_VUSB_SYSTEM_APP: join(home, 'nope.app')})
-    expect(r.code).toBe(1)
-    expect(r.stderr).toMatch(/not installed/)
-    expect(r.stderr).toMatch(/vusb-preflight\.sh/)
+  it('exits 127 with the install page when no client is installed', () => {
+    const r = run(WRAPPER, ['status'], darwin())
+    expect(r.code).toBe(127)
+    expect(r.stderr).toContain('the virtualUSB client is not installed')
+    expect(r.stderr).toContain(INSTALL_PAGE)
+    expectNothingDownloadedOrCached()
+  })
+
+  it('stops instead of looping when a vusb on PATH leads back to the wrapper', () => {
+    const loopDir = join(home, 'loop')
+    mkdirSync(loopDir)
+    symlinkSync(WRAPPER, join(loopDir, 'vusb'))
+    const r = run(WRAPPER, ['status'], darwin({PATH: `${shim}:${loopDir}:/usr/bin:/bin`}))
+    expect(r.code).toBe(127)
+    expect(r.stderr).toContain("runs this plugin's wrapper again")
   })
 })

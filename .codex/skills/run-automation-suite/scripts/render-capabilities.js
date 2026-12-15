@@ -1,11 +1,4 @@
-import {readFileSync} from 'node:fs'
-import {resolve} from 'node:path'
 import {parseArgs} from 'node:util'
-import ejs from 'ejs'
-
-const TEMPLATE_PATH = resolve(
-  import.meta.dirname, '..', 'references', 'templates', 'appium.ejs'
-)
 
 const {values: flags} = parseArgs({
   options: {
@@ -83,47 +76,41 @@ if (flags.newCommandTimeout !== undefined) {
   newCommandTimeout = n
 }
 
-// Build template variables: CLI flags + hardcoded defaults
-const templateVars = {
-  // From CLI
-  platformName: flags.platformName,
-  udid: flags.udid,
-  deviceName: flags.deviceName,
-  platformVersion: flags.platformVersion,
-  automationName: flags.automationName || '',
-  app: flags.app || '',
-  browser: flags.browserName || '',
-  testingType: flags.testingType,
-  newCommandTimeout,
-  scriptlessCapture: Boolean(flags.scriptlessCapture),
-
-  // Hardcoded defaults
+// Defaults the rendered capabilities always carry
+const DEFAULTS = {
   sessionName: 'Automation test session',
   sessionDescription: '',
   orientation: 'portrait',
   captureScreenshots: true,
-  showCleanUpDeviceOnExit: true,
   cleanUpDeviceOnExit: false,
-  useSpecificDevice: true,
   deviceGroup: 'ORGANIZATION',
-  showDeviceGroup: false,
-
-  // Resolved above (CLI flag > env > runtime marker, empty string when none match)
-  aiToolName
+  showDeviceGroup: false
 }
 
-// Render template and output JSON
-try {
-  const template = readFileSync(TEMPLATE_PATH, 'utf8')
-  const rendered = ejs.render(template, templateVars)
-
-  // Clean trailing commas before closing brace (EJS conditionals can leave them)
-  const cleaned = rendered.replace(/,(\s*})/g, '$1')
-
-  // Validate it's valid JSON
-  const caps = JSON.parse(cleaned)
-  process.stdout.write(JSON.stringify(caps, null, 2) + '\n')
-} catch (err) {
-  process.stderr.write(`Template render error: ${err.message}\n`)
-  process.exit(1)
+// Key order is part of the output: callers diff it against the script's own capabilities block
+const caps = {
+  'kobiton:sessionName': DEFAULTS.sessionName,
+  'kobiton:sessionDescription': DEFAULTS.sessionDescription
 }
+// aiToolName resolved above (CLI flag > env > runtime marker, empty string when none match)
+if (aiToolName) caps['kobiton:aiToolName'] = aiToolName
+caps['kobiton:deviceOrientation'] = DEFAULTS.orientation
+caps['kobiton:captureScreenshots'] = DEFAULTS.captureScreenshots
+caps['appium:noReset'] = !DEFAULTS.cleanUpDeviceOnExit
+caps['appium:fullReset'] = DEFAULTS.cleanUpDeviceOnExit
+if (flags.automationName) caps['appium:automationName'] = flags.automationName
+if (newCommandTimeout) caps['appium:newCommandTimeout'] = newCommandTimeout
+if (flags.scriptlessCapture) caps['kobiton:scriptlessCapture'] = true
+if (flags.testingType === 'web') {
+  caps.browserName = flags.browserName
+}
+else {
+  caps['appium:app'] = flags.app
+}
+caps['appium:udid'] = flags.udid
+caps['appium:deviceName'] = flags.deviceName
+if (DEFAULTS.showDeviceGroup) caps['kobiton:deviceGroup'] = DEFAULTS.deviceGroup
+caps.platformName = flags.platformName
+caps.platformVersion = flags.platformVersion
+
+process.stdout.write(JSON.stringify(caps, null, 2) + '\n')

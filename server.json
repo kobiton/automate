@@ -3,7 +3,7 @@
   "name": "com.kobiton/mcp",
   "title": "Kobiton",
   "description": "Reserve real iOS and Android devices, run Appium tests and test runs, and review results on Kobiton.",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "websiteUrl": "https://kobiton.com",
   "repository": {
     "url": "https://github.com/kobiton/automate",
