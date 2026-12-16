@@ -170,7 +170,7 @@ is_code() {
   local name=${1##*/}
   name=${name##*\\}
   case "$name" in
-    python*|node|node.exe|nodejs|deno|ruby|perl|php|bash|sh|zsh|dash|ksh|fish|pwsh|pwsh.exe|powershell|powershell.exe|osascript|awk|gawk|mawk|nawk|eval) return 0 ;;
+    python*|node|node.exe|nodejs|ruby|perl|php|bash|sh|zsh|dash|ksh|fish|pwsh|pwsh.exe|powershell|powershell.exe|osascript|awk|gawk|mawk|nawk|eval) return 0 ;;
   esac
   return 1
 }
