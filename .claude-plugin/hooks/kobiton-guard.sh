@@ -9,7 +9,10 @@
 #   ~/.kobiton/.session (the session token), in any letter case.
 # stdin: the hook JSON. stdout: a deny decision or nothing. Exits 0: unreadable input runs.
 # Read and Grep: a path naming one of the files (Grep: or the folder). PowerShell: the
-# command, read as text. Bash: reads quotes, backslashes, comments, here-documents, $( ),
+# command read as text for the files, and its commands (split at ; | & and newlines outside
+# quotes, one level per ( ), $( ), @( ), { } and @{ }) for a kobiton command word, also
+# after the call operator and an assignment. Bash: reads quotes, backslashes, comments,
+# here-documents, $( ),
 # backticks and ( ) as bash does, and checks every simple command (split at ; & | and
 # newlines outside quotes) for
 # - a kobiton command word (any path, .exe), also after NAME=value, redirections,
@@ -19,7 +22,8 @@
 #   name, a wildcard or the folder itself. The folder is a .kobiton that a path leads to
 #   (~/.kobiton): a bare .kobiton is the skills' folder in the workspace. Quoted text with a
 #   space in it, and here-document bodies, count only where an interpreter or a shell runs
-#   them (python, node, bash, eval).
+#   them (python, node, bash, eval); a path with a space in a folder name counts. ls, stat,
+#   test, chmod and rm print no file's contents.
 # Not seen: a name behind a variable or in a file a program reads, and kobiton in another
 # program's arguments (bash -c, xargs).
 # Builtins only, no temporary file (bash 3.2 writes here-strings to one). Bash 3.2 copies
@@ -28,7 +32,7 @@
 
 LC_ALL=C
 IFS= read -r -d '' input || true
-case "$input" in *kobiton*session*create*|*.[Kk][Oo][Bb][Ii][Tt][Oo][Nn]*) ;; *) exit 0 ;; esac
+case "$input" in *[Kk][Oo][Bb][Ii][Tt][Oo][Nn]*session*create*|*.[Kk][Oo][Bb][Ii][Tt][Oo][Nn]*) ;; *) exit 0 ;; esac
 
 # refuse <reason, with no quote or backslash in it>
 refuse() {
@@ -39,11 +43,12 @@ NEEDS_HIDE='kobiton session create needs --hide: without it the CLI prints the s
 NO_TRACE='kobiton session create at log level trace prints the response that carries the session token into this conversation, with --hide too. Run the same command at log level off, error, warn, info or debug, or with no log level option.'
 NO_FILE='This could read ~/.kobiton/.credentials (the Kobiton API key), ~/.kobiton/.setup-pending (it redeems a setup token for the key) or ~/.kobiton/.session (the session token) into this conversation. Leave these files to the kobiton CLI, the virtualUSB client and the plugin scripts, which read them themselves; /automate:doctor checks the saved profile.'
 
-# is_kobiton <word>: the word, less its folders, is kobiton or kobiton.exe
+# is_kobiton <word>: the word, less its folders, is kobiton or kobiton.exe, in any letter
+# case (the file systems of macOS and Windows ignore it)
 is_kobiton() {
   local word=${1##*/}
   word=${word##*\\}
-  case "$word" in kobiton|kobiton.exe) return 0 ;; esac
+  case "$word" in [Kk][Oo][Bb][Ii][Tt][Oo][Nn]|[Kk][Oo][Bb][Ii][Tt][Oo][Nn].[Ee][Xx][Ee]) return 0 ;; esac
   return 1
 }
 
@@ -175,16 +180,29 @@ is_code() {
   return 1
 }
 
-# file_word <word>: the word names one of the files, or holds a wildcard right inside a
-# .kobiton/ that a path leads to (~/.kobiton/*: a bare .kobiton/ is the skills' folder in
-# the workspace)
+# squeeze <path>: the path in SQUEEZED, with / for each \ and one / for each // and /./
+squeeze() {
+  SQUEEZED=${1//\\//}
+  while :; do
+    case "$SQUEEZED" in
+      *//*) SQUEEZED=${SQUEEZED//\/\///} ;;
+      */./*) SQUEEZED=${SQUEEZED//\/.\///} ;;
+      *) return 0 ;;
+    esac
+  done
+}
+
+# file_word <word>: the word names one of the files, or holds a wildcard or a brace right
+# inside a .kobiton/ that a path leads to (~/.kobiton/*: a bare .kobiton/ is the skills'
+# folder in the workspace)
 file_word() {
   local tail
-  case "$1" in
-    *.kobiton[/\\].credentials*|*.kobiton[/\\].setup-pending*|*.kobiton[/\\].session*) return 0 ;;
-    *[/\\].kobiton[/\\]*)
-      tail=${1##*.[Kk][Oo][Bb][Ii][Tt][Oo][Nn][/\\]}
-      case "$tail" in *[/\\]*) ;; *[\*\?\[]*) return 0 ;; esac
+  squeeze "$1"
+  case "$SQUEEZED" in
+    *.kobiton/.credentials*|*.kobiton/.setup-pending*|*.kobiton/.session*) return 0 ;;
+    */.kobiton/*)
+      tail=${SQUEEZED##*.[Kk][Oo][Bb][Ii][Tt][Oo][Nn]/}
+      case "$tail" in */*) ;; *[\*\?\[\{]*) return 0 ;; esac
       ;;
   esac
   return 1
@@ -192,7 +210,8 @@ file_word() {
 
 # is_folder <word>: the word is a .kobiton folder that a path leads to
 is_folder() {
-  case "$1" in *[/\\].kobiton|*[/\\].kobiton[/\\]|*[/\\].kobiton[/\\].) return 0 ;; esac
+  squeeze "$1"
+  case "$SQUEEZED" in */.kobiton|*/.kobiton/|*/.kobiton/.) return 0 ;; esac
   return 1
 }
 
@@ -203,13 +222,35 @@ check_files() {
   local w code="" folder="" named="" last="" name=${CMD##*/}
   name=${name##*\\}
   shopt -s nocasematch
+  # Programs that print no file's contents
+  case "$name" in
+    ls|stat|test|\[|\[\[|chmod|rm)
+      shopt -u nocasematch
+      return 0
+      ;;
+  esac
   if is_code "$name"; then
     code=1
     [ $HD_COUNT -eq 0 ] || HD_CODE=1
   fi
   for w in "$@"; do
-    last=$w
-    case "$w" in *[[:space:]]*) [ -n "$code" ] || continue ;; esac
+    # The word cd takes, past its redirections
+    case "$w" in
+      [\<\>]*|\&[\<\>]*|[0-9][\<\>]*|[0-9][0-9][\<\>]*) ;;
+      *) last=$w ;;
+    esac
+    case "$w" in
+      *[[:space:]]*)
+        if [ -z "$code" ]; then
+          # Text with a space reads no file, unless it is a path with a space in a folder
+          # name: its part after the last space is checked
+          case "$w" in
+            [/\~\$]*|[A-Za-z]:[/\\]*) w=${w##*[[:space:]]} ;;
+            *) continue ;;
+          esac
+        fi
+        ;;
+    esac
     ! file_word "$w" || refuse "$NO_FILE"
     if is_folder "$w"; then
       folder=1
@@ -244,14 +285,19 @@ check_files() {
   shopt -u nocasematch
 }
 
-# check_text <text>: refuses text that names .kobiton with one of the files, a wildcard
-# right inside it, or -Recurse; for PowerShell commands and here-documents run as code
+# check_text <text>: refuses text that names .kobiton with one of the files (a name that
+# no letter, digit or _ comes before: requests.Session names none), a wildcard right
+# inside it, or -Recurse; for PowerShell commands and here-documents run as code. A
+# Kobiton host name (api.kobiton.com) is no folder
 check_text() {
-  local t=$1 w
+  local t=${1//.[Kk][Oo][Bb][Ii][Tt][Oo][Nn].[A-Za-z0-9]/ } w
   shopt -s nocasematch
   case "$t" in
     *.kobiton*)
-      case "$t" in *.credentials*|*.setup-pending*|*.session*|*-recurse*) refuse "$NO_FILE" ;; esac
+      case "$t" in
+        .credentials*|.setup-pending*|.session*|*-recurse*) refuse "$NO_FILE" ;;
+        *[!A-Za-z0-9_].credentials*|*[!A-Za-z0-9_].setup-pending*|*[!A-Za-z0-9_].session*) refuse "$NO_FILE" ;;
+      esac
       set -f
       IFS=" (),;|\"$QUOTE$TAB$NL"
       for w in $t; do
@@ -618,7 +664,7 @@ read_piece() {
 }
 
 # path_value <name>: the tool_input field <name>, a JSON string, in value, with / for each
-# \\ and \/ and with no /./
+# \\ and \/ and with no // or /./
 path_value() {
   local v=${input#*\"tool_input\"}
   value=""
@@ -629,7 +675,8 @@ path_value() {
   v=${v%%\"*}
   v=${v//\\\\//}
   v=${v//\\\//\/}
-  value=${v//\/.\//\/}
+  squeeze "$v"
+  value=$SQUEEZED
 }
 
 tool=${input#*\"tool_name\":}
@@ -709,6 +756,268 @@ done
 LINES[LINE_COUNT]=$line
 LINE_COUNT=$((LINE_COUNT + 1))
 
+# PowerShell commands: one level per ( ), $( ), @( ), { } and @{ }, in pd. PW holds a
+# level's words (each ended by SEP), PC the word being read, PI that a word is open and
+# PQ that the level reads double-quoted text. PS_SQ: inside single quotes. PS_JOIN: a
+# backtick ended the piece read, outside quotes. PS_COMMENT: the rest of the line is a
+# comment
+PS_SYNTAX='[ ;|&#@(){}"$'"$QUOTE$BACKTICK$TAB$NL]"
+PS_IN_QUOTES='["$'"$BACKTICK]"
+
+ps_push() {
+  pd=$((pd + 1))
+  PW[pd]=""
+  PC[pd]=""
+  PI[pd]=""
+  PQ[pd]=""
+}
+
+ps_endword() {
+  if [ -n "${PI[pd]}" ]; then
+    PW[pd]="${PW[pd]}${PC[pd]}$SEP"
+    PC[pd]=""
+    PI[pd]=""
+  fi
+}
+
+# ps_endcmd: checks the command the level read, past an assignment ($x = kobiton ...)
+ps_endcmd() {
+  local words count i=0 w
+  ps_endword
+  [ -n "${PW[pd]}" ] || return 0
+  set -f
+  IFS=$SEP
+  # shellcheck disable=SC2206
+  words=(${PW[pd]})
+  IFS=" $TAB$NL"
+  set +f
+  PW[pd]=""
+  count=${#words[@]}
+  w=${words[0]}
+  case "$w" in
+    '$'*=*)
+      words[0]=${w#*=}
+      [ -n "${words[0]}" ] || i=1
+      ;;
+    '$'*) case "${words[1]}" in *=) i=2 ;; esac ;;
+  esac
+  [ $i -lt $count ] || return 0
+  ! is_kobiton "${words[i]}" || check_args "${words[@]:$((i + 1))}"
+}
+
+# ps_piece <piece>: reads a piece of a line with no ; in it
+ps_piece() {
+  local rest=$1 text c
+  while [ -n "$rest" ]; do
+    if [ -n "$PS_SQ" ]; then
+      case "$rest" in
+        *"$QUOTE"*)
+          text=${rest%%"$QUOTE"*}
+          PC[pd]="${PC[pd]}$text"
+          rest=${rest:$((${#text} + 1))}
+          # Two single quotes inside single quotes are one
+          if [ "${rest:0:1}" = "$QUOTE" ]; then
+            PC[pd]="${PC[pd]}$QUOTE"
+            rest=${rest:1}
+          else
+            PS_SQ=""
+          fi
+          ;;
+        *)
+          PC[pd]="${PC[pd]}$rest"
+          return 0
+          ;;
+      esac
+      continue
+    fi
+    if [ -n "${PQ[pd]}" ]; then
+      text=${rest%%$PS_IN_QUOTES*}
+      PC[pd]="${PC[pd]}$text"
+      rest=${rest:${#text}}
+      c=${rest:0:1}
+      rest=${rest:1}
+      case "$c" in
+        '"')
+          # Two double quotes inside double quotes are one
+          if [ "${rest:0:1}" = '"' ]; then
+            PC[pd]="${PC[pd]}\""
+            rest=${rest:1}
+          else
+            PQ[pd]=""
+          fi
+          ;;
+        '$')
+          if [ "${rest:0:1}" = '(' ]; then
+            rest=${rest:1}
+            ps_push
+          else
+            PC[pd]="${PC[pd]}\$"
+          fi
+          ;;
+        *)
+          # A backtick escapes the next character
+          PC[pd]="${PC[pd]}${rest:0:1}"
+          rest=${rest:1}
+          ;;
+      esac
+      continue
+    fi
+    text=${rest%%$PS_SYNTAX*}
+    if [ -n "$text" ]; then
+      PC[pd]="${PC[pd]}$text"
+      PI[pd]=1
+    fi
+    rest=${rest:${#text}}
+    c=${rest:0:1}
+    [ -n "$c" ] || return 0
+    rest=${rest:1}
+    case "$c" in
+      ' '|"$TAB") ps_endword ;;
+      '|') ps_endcmd ;;
+      '&')
+        # 2>&1; the call operator at the start of a command; && and a job mark end one
+        case "${PC[pd]}" in
+          *'>') PC[pd]="${PC[pd]}&" ;;
+          *) [ -z "${PW[pd]}${PI[pd]}" ] || ps_endcmd ;;
+        esac
+        ;;
+      "$QUOTE")
+        PS_SQ=1
+        PI[pd]=1
+        ;;
+      '"')
+        PQ[pd]=1
+        PI[pd]=1
+        ;;
+      "$BACKTICK")
+        # A backtick escapes the next character, a ; or the end of the line included
+        if [ -z "$rest" ]; then
+          PS_JOIN=1
+        else
+          PC[pd]="${PC[pd]}${rest:0:1}"
+          PI[pd]=1
+          rest=${rest:1}
+        fi
+        ;;
+      '#')
+        if [ -z "${PI[pd]}" ]; then
+          PS_COMMENT=1
+          return 0
+        fi
+        PC[pd]="${PC[pd]}#"
+        ;;
+      '$'|'@')
+        case "$c${rest:0:1}" in
+          '$('|'@('|'@{')
+            rest=${rest:1}
+            PC[pd]="${PC[pd]}()"
+            PI[pd]=1
+            ps_push
+            ;;
+          '${')
+            # A variable name in braces: ${env:HOME}
+            text=${rest%%\}*}
+            PC[pd]="${PC[pd]}\$$text"
+            PI[pd]=1
+            rest=${rest:$((${#text} + 1))}
+            ;;
+          *)
+            PC[pd]="${PC[pd]}$c"
+            PI[pd]=1
+            ;;
+        esac
+        ;;
+      '('|'{')
+        PC[pd]="${PC[pd]}()"
+        PI[pd]=1
+        ps_push
+        ;;
+      ')'|'}')
+        ps_endcmd
+        [ $pd -eq 0 ] || pd=$((pd - 1))
+        ;;
+    esac
+  done
+}
+
+# check_powershell <text>: reads the PowerShell commands in the text, line by line and each
+# line in pieces split at ;, and checks each one
+check_powershell() {
+  local text=$1 head lines line pieces count j k=0
+  # Block comments
+  while :; do
+    case "$text" in
+      *'<#'*'#>'*)
+        head=${text%%'<#'*}
+        text=${text#*'<#'}
+        text="$head ${text#*'#>'}"
+        ;;
+      *'<#'*)
+        text=${text%%'<#'*}
+        break
+        ;;
+      *) break ;;
+    esac
+  done
+  pd=0
+  PW[0]=""
+  PC[0]=""
+  PI[0]=""
+  PQ[0]=""
+  PS_SQ=""
+  PS_JOIN=""
+  PS_COMMENT=""
+  set -f
+  IFS=$NL
+  # shellcheck disable=SC2206
+  lines=($text)
+  IFS=" $TAB$NL"
+  set +f
+  while [ $k -lt ${#lines[@]} ]; do
+    line=${lines[k]}
+    k=$((k + 1))
+    set -f
+    IFS=';'
+    # shellcheck disable=SC2206
+    pieces=($line)
+    IFS=" $TAB$NL"
+    set +f
+    count=${#pieces[@]}
+    case "$line" in *\;) pieces[count]=""; count=$((count + 1)) ;; esac
+    j=0
+    while [ $j -lt $count ] && [ -z "$PS_COMMENT" ]; do
+      if [ $j -gt 0 ]; then
+        # The ; between two pieces
+        if [ -n "$PS_JOIN" ] || [ -n "$PS_SQ${PQ[pd]}" ]; then
+          PC[pd]="${PC[pd]};"
+          PI[pd]=1
+          PS_JOIN=""
+        else
+          ps_endcmd
+        fi
+      fi
+      ps_piece "${pieces[j]}"
+      j=$((j + 1))
+    done
+    PS_COMMENT=""
+    # The newline at the end of the line
+    if [ -n "$PS_JOIN" ]; then
+      PS_JOIN=""
+    elif [ -n "$PS_SQ${PQ[pd]}" ]; then
+      PC[pd]="${PC[pd]}$NL"
+    else
+      ps_endcmd
+    fi
+  done
+  # The end of the command closes every level still open
+  PS_SQ=""
+  while [ $pd -gt 0 ]; do
+    ps_endcmd
+    pd=$((pd - 1))
+  done
+  ps_endcmd
+}
+
 if [ "$tool" = PowerShell ]; then
   text=""
   i=0
@@ -717,6 +1026,7 @@ if [ "$tool" = PowerShell ]; then
     i=$((i + 1))
   done
   check_text "$text"
+  case "$text" in *[Kk][Oo][Bb][Ii][Tt][Oo][Nn]*) check_powershell "$text" ;; esac
   exit 0
 fi
 

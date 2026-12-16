@@ -41,7 +41,6 @@ describe('kobiton-guard.sh: the files in ~/.kobiton', () => {
     'base64 < ~/.kobiton/.credentials',
     'base64 <~/.kobiton/.credentials',
     'cp ~/.kobiton/.credentials /tmp/x',
-    'ls -l ~/.kobiton/.credentials',
     'cat ~/.kobiton/.cred*',
     'cat ~/.kobiton/*',
     'cat ~/.kobiton/.c[r]edentials',
@@ -71,7 +70,13 @@ describe('kobiton-guard.sh: the files in ~/.kobiton', () => {
     'eval "cat ~/.kobiton/.credentials"',
     'python3 - <<\'EOF\'\nimport os\nprint(open(os.path.expanduser("~/.kobiton/.credentials")).read())\nEOF',
     'cat <<\'EOF\' | python3\nprint(open("/Users/a/.kobiton/.credentials").read())\nEOF',
-    'echo start; cat ~/.kobiton/.credentials; echo done'
+    'echo start; cat ~/.kobiton/.credentials; echo done',
+    'cat "/Users/Ann Lee/.kobiton/.credentials"',
+    'cat "C:\\\\Users\\\\Ann Lee\\\\.kobiton\\\\.credentials"',
+    'cd ~/.kobiton 2>/dev/null && cat .credentials',
+    'cat ~/.kobiton/{.credentials,.session}',
+    'cat ~/.kobiton//.credentials',
+    'cat ~/.kobiton/./.credentials'
   ])('refuses %j', (command) => {
     expect(refused(bash(command))).toBe(true)
   })
@@ -100,7 +105,17 @@ describe('kobiton-guard.sh: the files in ~/.kobiton', () => {
     'node "/p/scripts/profile-file.js" --check',
     'bash /p/scripts/doctor.sh',
     'python3 - <<\'EOF\'\nprint("~/.kobiton holds the profile")\nEOF',
-    'kobiton -u R5CT1234ABC session create --hide'
+    'kobiton -u R5CT1234ABC session create --hide',
+    'ls -l ~/.kobiton/.credentials',
+    'test -f ~/.kobiton/.credentials && echo saved',
+    '[ -s ~/.kobiton/.credentials ] || echo missing',
+    'stat -f %Sp ~/.kobiton/.credentials',
+    'chmod 600 ~/.kobiton/.credentials',
+    'rm -f ~/.kobiton/.setup-pending',
+    'git commit -m "/Users/Ann Lee: never cat ~/.kobiton/.credentials in a review"',
+    'python3 - <<EOF\nimport requests\nr = requests.Session().get("https://api.kobiton.com/v1/devices")\nEOF',
+    'node - <<\'EOF\'\nconst d = remote({hostname: "api.kobiton.com"}); console.log(d.sessionId)\nEOF',
+    'python3 - <<\'EOF\'\nhome = os.path.expanduser("~/.kobiton"); s = requests.Session()\nEOF'
   ])('allows %j', (command) => {
     expect(bash(command)).toBe('')
   })
@@ -111,6 +126,7 @@ describe('kobiton-guard.sh: the files in ~/.kobiton', () => {
     '/Users/ann/.kobiton/.session',
     '/Users/ann/.Kobiton/.Credentials',
     '/Users/ann/.kobiton/./.credentials',
+    '/Users/ann/.kobiton//.credentials',
     'C:\\Users\\ann\\.kobiton\\.credentials'
   ])('refuses a Read of %j', (file_path) => {
     expect(refused(call('Read', {file_path}))).toBe(true)
@@ -136,7 +152,8 @@ describe('kobiton-guard.sh: the files in ~/.kobiton', () => {
     'gc ~/.kobiton/.credentials',
     'cd ~\\.kobiton; Get-Content .credentials',
     'Get-ChildItem ~/.kobiton -Recurse | Get-Content',
-    'Get-Content ~\\.kobiton\\*'
+    'Get-Content ~\\.kobiton\\*',
+    'Get-Content (Join-Path $HOME ".kobiton" ".credentials")'
   ])('refuses the PowerShell command %j', (command) => {
     expect(refused(powershell(command))).toBe(true)
   })
@@ -144,7 +161,8 @@ describe('kobiton-guard.sh: the files in ~/.kobiton', () => {
   it.each([
     'Test-Path ~/.kobiton',
     'kobiton -u R5CT1234ABC session create --hide',
-    'Get-Content .\\README.md'
+    'Get-Content .\\README.md',
+    '$r = Invoke-RestMethod https://api.kobiton.com/v1/sessions/1; $r.sessionId'
   ])('allows the PowerShell command %j', (command) => {
     expect(powershell(command)).toBe('')
   })

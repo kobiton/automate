@@ -14,10 +14,10 @@ function runRaw(stdin) {
   const r = spawnSync(BASH, [HOOK], {input: stdin, encoding: 'utf8', timeout: 10000, env})
   return {code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? ''}
 }
-function run(command, {description = 'Run a command', pretty = false} = {}) {
+function run(command, {description = 'Run a command', pretty = false, tool = 'Bash'} = {}) {
   const input = {
     session_id: 's', transcript_path: '/tmp/t.jsonl', cwd: '/work', hook_event_name: 'PreToolUse',
-    tool_name: 'Bash', tool_input: {command, description}
+    tool_name: tool, tool_input: {command, description}
   }
   return runRaw(pretty ? JSON.stringify(input, null, 2) : JSON.stringify(input))
 }
@@ -38,6 +38,8 @@ describe('kobiton-guard.sh: kobiton session create', () => {
     'kobiton --udid=R5CT1234ABC session create -t 30',
     'kobiton -l debug -p https://api.kobiton.com -u R5CT1234ABC session create',
     'kobiton session -u R5CT1234ABC create',
+    'Kobiton -u R5CT1234ABC session create',
+    '/usr/local/bin/KOBITON.EXE -u R5CT1234ABC session create',
     '/Users/a/.local/bin/kobiton -u R5CT1234ABC session create',
     '"$HOME/.local/bin/kobiton" -u R5CT1234ABC session create',
     '~/.local/bin/kobiton.exe -u R5CT1234ABC session create',
@@ -272,6 +274,49 @@ describe('kobiton-guard.sh: kobiton session create', () => {
   it('reads a command that follows a line ending in a backslash escape', () => {
     expect(refused(run('printf "a\\n"\nkobiton -u R5CT1234ABC session create'))).toBe(true)
     expect(run('echo "kobiton\\nsession create"').stdout).toBe('')
+  })
+
+  it.each([
+    'kobiton -u R5CT1234ABC session create',
+    '& kobiton -u R5CT1234ABC session create',
+    "& 'C:\\Program Files\\Kobiton\\Kobiton.exe' -u R5CT1234ABC session create",
+    '.\\kobiton.exe -u R5CT1234ABC session create',
+    '$s = kobiton -u R5CT1234ABC session create',
+    '$s=kobiton -u R5CT1234ABC session create',
+    'Get-Date; kobiton -u R5CT1234ABC session create | Out-Null',
+    'Get-Date\nkobiton -u R5CT1234ABC session create',
+    'kobiton session create --hide && kobiton -u R5CT1234ABC session create',
+    '$out = $(kobiton -u R5CT1234ABC session create)',
+    'Write-Output "token: $(kobiton -u R5CT1234ABC session create)"',
+    '1..2 | ForEach-Object { kobiton -u R5CT1234ABC session create }',
+    'if ($ok) { kobiton -u R5CT1234ABC session create }',
+    'kobiton -u R5CT1234ABC session create # --hide',
+    'kobiton -u R5CT1234ABC session create <# --hide #>',
+    'kobiton -u R5CT1234ABC session `\ncreate',
+    'kobiton -l trace -u R5CT1234ABC session create --hide'
+  ])('refuses the PowerShell command %j', (command) => {
+    expect(refused(run(command, {tool: 'PowerShell'}))).toBe(true)
+  })
+
+  it.each([
+    'kobiton -u R5CT1234ABC session create --hide',
+    'kobiton -u R5CT1234ABC session create --hide 2>&1',
+    '& kobiton.exe -u R5CT1234ABC session create --hide --capture screenshots',
+    'kobiton -u (Get-Content udid.txt) session create --hide',
+    '$s = kobiton -u R5CT1234ABC session create --hide | ConvertFrom-Json',
+    "Write-Output 'kobiton -u R5CT1234ABC session create'",
+    'Write-Output "run kobiton session create with --hide"',
+    'kobiton session create --help',
+    '# kobiton -u R5CT1234ABC session create',
+    '<# kobiton -u R5CT1234ABC session create #> Get-Date'
+  ])('allows the PowerShell command %j', (command) => {
+    expect(run(command, {tool: 'PowerShell'}).stdout).toBe('')
+  })
+
+  it('reads 4000 PowerShell commands on one line inside the hook\'s 5-second timeout', () => {
+    const started = Date.now()
+    expect(refused(run(`${'Get-Date; '.repeat(4000)}kobiton -u R5CT1234ABC session create`, {tool: 'PowerShell'}))).toBe(true)
+    expect(Date.now() - started).toBeLessThan(4000)
   })
 })
 

@@ -37,7 +37,8 @@ function fatal(code, message) { emit(`ERROR ${code} ${message}`); process.exit(1
 // KOBITON_PROFILE (default `default`) in the TOML file /automate:setup saves.
 // KOBITON_USER and KOBITON_API_KEY in the environment, which the CLI takes
 // first, are not read.
-// KOBITON_PORTAL in a profile is the API base URL (e.g. https://api.kobiton.com).
+// KOBITON_PORTAL in a profile is the API base URL (e.g. https://api.kobiton.com);
+// KOBITON_PORTAL in the environment takes its place, as the CLI reads it.
 // We poll REST against it and derive the human portal host from it for the
 // launch URL.
 function loadCredentials() {

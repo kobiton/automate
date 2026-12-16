@@ -398,8 +398,9 @@ export function parseEarlierFormat(text) {
 }
 
 // Loads one profile. `status` is ok (with `fields`, the portal as an API base URL), no-file, unreadable (with `line`)
-// or no-profile.
-export function loadProfile({file = defaultProfileFile(), profile = activeProfile()} = {}) {
+// or no-profile. A KOBITON_PORTAL set in the environment is the portal, as given (a Standalone serves its API on the
+// portal's host); a saved one is read through apiBaseUrl.
+export function loadProfile({file = defaultProfileFile(), profile = activeProfile(), env = process.env} = {}) {
   if (!existsSync(file)) return {status: 'no-file', file, profile}
   let text
   try {
@@ -419,7 +420,9 @@ export function loadProfile({file = defaultProfileFile(), profile = activeProfil
   const table = findProfile(doc, profile)
   if (!table) return {status: 'no-profile', file, profile}
   const fields = profileFields(table)
-  if (fields.KOBITON_PORTAL) fields.KOBITON_PORTAL = apiBaseUrl(fields.KOBITON_PORTAL)
+  const envPortal = (env.KOBITON_PORTAL || '').trim().replace(/\/+$/, '')
+  if (envPortal) fields.KOBITON_PORTAL = envPortal
+  else if (fields.KOBITON_PORTAL) fields.KOBITON_PORTAL = apiBaseUrl(fields.KOBITON_PORTAL)
   return {status: 'ok', file, profile, fields}
 }
 

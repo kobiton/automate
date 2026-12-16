@@ -7,6 +7,7 @@
 `/automate:setup` saves `~/.kobiton/.credentials` as TOML, one table per profile with quoted string values, which is the file the kobiton CLI and the virtualUSB client sign in from.
 The skills no longer pass either program a username or an API key: `kobiton …` and `vusb login` sign in from the saved profile (`KOBITON_PROFILE` names another one).
 Every plugin script that signs in (`monitor-test-run`'s poller, `drive-automation-session`'s Appium client, setup and doctor) reads the file through one module and picks the profile the way the CLIs do.
+A `KOBITON_PORTAL` set in the environment is the portal they use, as given, as for the kobiton CLI.
 `debug-device-over-vusb` checks the saved profile before `vusb login` and sends you to `/automate:setup` when the CLIs cannot read it.
 
 ### Changed: `run-interactive-session` runs `kobiton` directly, on Windows without Git Bash too
@@ -25,7 +26,7 @@ When the CLI cannot start the capture, the skill shows the CLI's error and stops
 ### Added: on Claude Code, a hook keeps the session token and the API key out of the conversation
 
 Without `--hide` the CLI prints the session token into the conversation.
-The Claude Code plugin now runs one hook, before a Bash command runs, that refuses such a command and asks for `--hide`.
+The Claude Code plugin now runs one hook, before a Bash or PowerShell command runs, that refuses such a command and asks for `--hide`.
 It also refuses a `session create` whose log level is not `off`, `error`, `warn`, `info` or `debug`: at trace the CLI prints the response that carries the token.
 The same hook refuses reading `~/.kobiton/.credentials` (the API key), `~/.kobiton/.setup-pending` (it redeems the setup token for the key) and `~/.kobiton/.session` (the session token): with the Read tool, a search of the folder, or a Bash or PowerShell command that reads one.
 It reads the text of the call only, runs no other program and changes nothing.

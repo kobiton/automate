@@ -359,6 +359,17 @@ describe('loadProfile and profileProblem', () => {
     expect(activeProfile({})).toBe('default')
   })
 
+  it('takes a KOBITON_PORTAL set in the environment as the portal, as given, as the CLI does', () => {
+    writeFileSync(file, '[default]\nKOBITON_USER = "alice"\nKOBITON_API_KEY = "k"\nKOBITON_PORTAL = "https://portal.kobiton.com"\n')
+    const standalone = loadProfile({file, profile: 'default', env: {KOBITON_PORTAL: ' https://portal.example.com:3000/ '}})
+    expect(standalone.fields.KOBITON_PORTAL).toBe('https://portal.example.com:3000')
+    expect(loadProfile({file, profile: 'default', env: {KOBITON_PORTAL: '  '}}).fields.KOBITON_PORTAL).toBe('https://api.kobiton.com')
+    writeFileSync(file, '[default]\nKOBITON_USER = "alice"\nKOBITON_API_KEY = "k"\n')
+    const noSaved = loadProfile({file, profile: 'default', env: {KOBITON_PORTAL: 'https://api-test.kobiton.com'}})
+    expect(noSaved.fields.KOBITON_PORTAL).toBe('https://api-test.kobiton.com')
+    expect(profileProblem(noSaved)).toBeNull()
+  })
+
   it('reads a portal.<host> as the API host, and no other host', () => {
     expect(apiBaseUrl('https://portal.kobiton.com')).toBe('https://api.kobiton.com')
     expect(apiBaseUrl('http://portal.lab.example/')).toBe('http://api.lab.example')
