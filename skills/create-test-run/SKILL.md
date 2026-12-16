@@ -1,37 +1,17 @@
 ---
 name: create-test-run
-description: >-
-  Create a Kobiton test run from a test case or suite, then offer to monitor it.
-  When the user gives only partial details (or just a test case id), fill the
-  rest with sensible defaults that match the createTestRun schema, show a summary
-  of what will run, and ask to proceed or customize before creating. After the
-  run is created, offer monitoring in a single prompt — monitor + auto-open live
-  remediation (only when the org's live-remediation flag is ON), monitor only,
-  or don't monitor — and hand off to the monitor-test-run skill if chosen. Use
-  when the user asks to "create / kick off / start / run a test run", "run test
-  case X on N devices", or similar. Wraps the createTestRun MCP tool (and
-  getOrgSettings / listDevices for defaults); delegates the watch to
-  monitor-test-run. Not for running a compiled UIAutomator/XCUITest bundle -
-  that is the CLI's `test run` command in run-interactive-session.
-allowed-tools: >-
-  Read, Skill
+description: Create a Kobiton test run from a test case or suite, then offer to monitor it. When the user gives only partial details (or just a test case id), fill the rest with sensible defaults that match the createTestRun schema, show a summary of what will run, and ask to proceed or customize before creating. After the run is created, offer monitoring in a single prompt — monitor + auto-open live remediation (only when the org's live-remediation flag is ON), monitor only, or don't monitor — and hand off to the monitor-test-run skill if chosen. Use when the user asks to "create / kick off / start / run a test run", "run test case X on N devices", or similar. Wraps the createTestRun MCP tool (and getOrgSettings / listDevices for defaults); delegates the watch to monitor-test-run. Not for running a compiled UIAutomator/XCUITest bundle - that is the CLI's `test run` command in run-interactive-session.
+allowed-tools: Read
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
-compatibility: >-
-  Runs on any MCP-aware host, including hosts with no local filesystem — this
-  is the plugin's only pure-MCP skill, needing no local file, binary, or shell.
-  Uses the Kobiton MCP tools createTestRun, getTestCase/getTestSuite,
-  listDevices, and getOrgSettings; requires an authenticated Kobiton MCP
-  connection. Delegates monitoring to the monitor-test-run skill (same plugin),
-  which does need a local poller — so on a filesystem-less host, create the run
-  and report its id rather than offering to watch it.
-tags: [testing, test-run, create, monitoring, live-remediation, kobiton]
+compatibility: Runs on any MCP-aware host, including hosts with no local filesystem — this is the plugin's only pure-MCP skill, needing no local file, binary, or shell. Uses the Kobiton MCP tools createTestRun, getTestCase/getTestSuite, listDevices, and getOrgSettings; requires an authenticated Kobiton MCP connection. Delegates monitoring to the monitor-test-run skill (same plugin), which does need a local poller — so on a filesystem-less host, create the run and report its id rather than offering to watch it.
+tags: testing, test-run, create, monitoring, live-remediation, kobiton
 ---
 
 ## Prerequisites
 
-**Needs only an authenticated Kobiton MCP connection** — no local filesystem, no credentials file, no
+**Needs only an authenticated Kobiton MCP connection** — no local filesystem, no `/automate:setup`, no
 binary, no shell. It is the plugin's only pure-MCP skill, so it is the only one that works where the
 host supplies nothing else. **The monitoring hand-off in Step 5 is the exception**: `monitor-test-run`
 runs a local poller, so where you can't run a local command at all, create the run and report its id
@@ -146,7 +126,7 @@ rather than guessing — do not retry the same body.
 ### 5. Offer monitoring — one prompt, then delegate
 
 **First, decide whether monitoring is even possible here.** `monitor-test-run` runs a bundled Node
-poller, so it needs a local filesystem, a shell, and `~/.kobiton/.credentials`. You can't probe for
+poller, so it needs a local filesystem, a shell, and the credentials `/automate:setup` saves. You can't probe for
 those from this skill (it has no shell of its own), so judge from what your host has given you: **if
 you have no way to run a local command, monitoring is out** — don't present the choices below, because
 offering a watch you can't perform is the trap the matrix in `CLAUDE.md` warns about. Close out instead:
@@ -156,7 +136,7 @@ offering a watch you can't perform is the trap the matrix in `CLAUDE.md` warns a
 > from a host with a shell and I'll monitor it for you.
 
 Then stop. If you *can* run local commands, continue below and let `monitor-test-run` handle the rest:
-it checks for the credentials file itself and reports the `/automate:setup` remedy, and it degrades to a
+it reports missing credentials itself, with the `/automate:setup` remedy, and it degrades to a
 foreground loop on hosts without a streamed-output affordance rather than refusing. Don't pre-empt
 either of those decisions here.
 

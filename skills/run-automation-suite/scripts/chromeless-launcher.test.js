@@ -6,7 +6,6 @@ import {existsSync} from 'node:fs'
 const DISPATCHER = resolve(import.meta.dirname, 'chromeless-launcher.sh')
 const LINUX_SHIM = resolve(import.meta.dirname, 'chromeless-launcher-linux.sh')
 const MAC_SHIM = resolve(import.meta.dirname, 'chromeless-launcher-mac.sh')
-const WINDOWS_SHIM = resolve(import.meta.dirname, 'chromeless-launcher-windows.ps1')
 
 // Use /bin/bash absolute so tests that override PATH (to simulate Chrome
 // being absent) don't accidentally break bash resolution itself.
@@ -34,10 +33,6 @@ describe('chromeless-launcher shim layout', () => {
 
   it('ships a macOS shim', () => {
     expect(existsSync(MAC_SHIM)).toBe(true)
-  })
-
-  it('ships a Windows PowerShell shim', () => {
-    expect(existsSync(WINDOWS_SHIM)).toBe(true)
   })
 
   it('ships a Linux shim', () => {
@@ -82,6 +77,12 @@ describe('chromeless-launcher.sh dispatcher', () => {
       '--orientation', 'landscape'
     ], {OSTYPE: 'unknown-os'})
     expect(r.exitCode).toBe(2)
+  })
+
+  it.each(['msys', 'cygwin', 'win32'])('exits 2 on Windows (OSTYPE=%s) so the caller opens the default browser', (ostype) => {
+    const r = runExpectError(DISPATCHER, ['--url', 'http://example.com'], {OSTYPE: ostype})
+    expect(r.exitCode).toBe(2)
+    expect(r.stderr).toMatch(/falling back to default browser/)
   })
 })
 
@@ -246,7 +247,6 @@ describe('codex mirror parity', () => {
   const filenames = [
     'chromeless-launcher.sh',
     'chromeless-launcher-mac.sh',
-    'chromeless-launcher-windows.ps1',
     'chromeless-launcher-linux.sh',
     'chromeless-launcher.test.js'
   ]

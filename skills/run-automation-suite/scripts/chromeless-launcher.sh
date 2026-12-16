@@ -9,8 +9,9 @@
 # Exit codes:
 #   0  — Chrome launched (resize may or may not have succeeded; failure is
 #        logged but does not propagate)
-#   2  — Chrome / Chromium not detected on this host; the caller should
-#        fall through to the default-browser open path
+#   2  — no chromeless window on this host (Chrome / Chromium not detected,
+#        or an OS without a shim, such as Windows); the caller should fall
+#        through to the default-browser open path
 #   64 — usage error (missing or unknown args)
 #
 # The script never aborts the automation session — resize failures are
@@ -105,12 +106,6 @@ case "${OSTYPE:-}" in
   linux*|freebsd*)
     exec bash "$SCRIPT_DIR/chromeless-launcher-linux.sh" \
       --url "$URL" --width "$WIDTH" --height "$HEIGHT"
-    ;;
-  msys*|cygwin*|win32*)
-    # Windows-from-WSL or git-bash; the skill prose routes Windows through
-    # pwsh directly, but provide a fallback that surfaces a clear message.
-    echo "chromeless-launcher: Windows must be invoked via chromeless-launcher-windows.ps1 (pwsh)" >&2
-    exit 64
     ;;
   *)
     echo "chromeless-launcher: unsupported OSTYPE='${OSTYPE:-unknown}' — falling back to default browser" >&2

@@ -48,13 +48,11 @@ function setupFixture(root) {
   writeFileSync(join(root, 'assets/logo.svg'), '<svg/>')
 
   mkdirSync(join(root, 'scripts'))
-  writeFileSync(join(root, 'scripts/install-cli.sh'), '#!/bin/bash\n# stub')
+  writeFileSync(join(root, 'scripts/doctor.sh'), '#!/bin/bash\n# stub')
+  writeFileSync(join(root, 'scripts/legacy-cleanup.sh'), '#!/bin/bash\n# stub')
   writeFileSync(join(root, 'scripts/write-credentials.js'), '// credential script stub')
   // Dev-only file in scripts/ — verifies the include filter keeps it out of .codex/.
   writeFileSync(join(root, 'scripts/devtool.js'), '// dev tooling, must not ship with the plugin')
-
-  mkdirSync(join(root, 'hooks'))
-  writeFileSync(join(root, 'hooks/hooks.json'), '{"command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/install-cli.sh"}')
 
   mkdirSync(join(root, 'commands/automate'), {recursive: true})
   writeFileSync(join(root, 'commands/setup.md'), SETUP_COMMAND)
@@ -123,10 +121,22 @@ describe('syncCodexArtifacts', () => {
       setupFixture(dir)
       syncCodexArtifacts(dir)
 
-      expect(existsSync(join(dir, '.codex/scripts/install-cli.sh'))).toBe(true)
+      expect(existsSync(join(dir, '.codex/scripts/doctor.sh'))).toBe(true)
+      expect(existsSync(join(dir, '.codex/scripts/legacy-cleanup.sh'))).toBe(true)
       expect(existsSync(join(dir, '.codex/scripts/write-credentials.js'))).toBe(true)
       expect(existsSync(join(dir, '.codex/scripts/devtool.js'))).toBe(false)
-      expect(existsSync(join(dir, '.codex/hooks/hooks.json'))).toBe(true)
+      expect(existsSync(join(dir, '.codex/hooks'))).toBe(false)
+    })
+
+    it('keeps <plugin-root> in skill and command Markdown as written', () => {
+      setupFixture(dir)
+      writeFileSync(join(dir, 'skills/run-foo/SKILL.md'), 'Run `bash <plugin-root>/scripts/doctor.sh`.')
+      writeFileSync(join(dir, 'commands/doctor.md'), DOCTOR_COMMAND.replace('# Doctor', '# Doctor\n\nRun `bash <plugin-root>/scripts/doctor.sh`.'))
+      expect(syncCodexArtifacts(dir)).toEqual([])
+
+      expect(readFileSync(join(dir, '.codex/skills/run-foo/SKILL.md'), 'utf8')).toBe('Run `bash <plugin-root>/scripts/doctor.sh`.')
+      expect(readFileSync(join(dir, '.codex/skills/doctor/SKILL.md'), 'utf8')).toContain('Run `bash <plugin-root>/scripts/doctor.sh`.')
+      expect(syncCodexArtifacts(dir, {check: true})).toEqual([])
     })
 
     it('renders each top-level commands/*.md as a Codex skill', () => {
@@ -173,18 +183,20 @@ describe('syncCodexArtifacts', () => {
       ])
     })
 
-    it('reports a script the Codex hook runs that the mirror leaves out', () => {
+    it('reports a script a skill runs that the mirror leaves out', () => {
       setupFixture(dir)
-      writeFileSync(join(dir, 'hooks/hooks.json'), '{"command": "bash ${CLAUDE_PLUGIN_ROOT}/scripts/missing.sh"}')
+      writeFileSync(join(dir, 'skills/run-foo/SKILL.md'), 'Run `bash <plugin-root>/scripts/missing.sh`.')
       const errors = syncCodexArtifacts(dir)
-      expect(errors).toContainEqual(expect.stringContaining('.codex/hooks/hooks.json references <plugin-root>/scripts/missing.sh'))
+      expect(errors).toEqual([
+        '.codex/skills/run-foo/SKILL.md references <plugin-root>/scripts/missing.sh, which .codex/ does not ship — add it to the Codex mirror in scripts/sync-codex-artifacts.js'
+      ])
     })
 
     it('flags a missing file listed in include', () => {
       setupFixture(dir)
-      rmSync(join(dir, 'scripts/install-cli.sh'))
+      rmSync(join(dir, 'scripts/doctor.sh'))
       const errors = syncCodexArtifacts(dir)
-      expect(errors).toContainEqual(expect.stringContaining('scripts/install-cli.sh listed in include but does not exist'))
+      expect(errors).toContainEqual(expect.stringContaining('scripts/doctor.sh listed in include but does not exist'))
     })
 
     it('replaces a pre-existing symlink with a real directory', () => {

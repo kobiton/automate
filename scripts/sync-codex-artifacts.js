@@ -2,98 +2,44 @@
 //
 // Codex CLI's plugin installer (openai/codex `core-plugins/src/store.rs` `copy_dir_recursive`) silently skips symlinks,
 // so the .codex/ subtrees must be real directories with real files for the Codex install path to expose skills, brand
-// assets, the scripts the bundled hook and the setup skill run, and the hook manifest itself.
+// assets and the scripts the setup and doctor skills run.
 //
 // Tracked upstream at https://github.com/openai/codex/issues/11314 - when that lands and is widely rolled out, the
 // mirrored part of this script can be replaced with symlinks again.
 //
 // Source of truth lives at the repo root; the .codex/ counterparts are derived and kept in sync by this script:
-//  - PAIRS mirror skills/, assets/, scripts/ and hooks/. An entry may set `include: ['<rel>', ...]` to mirror only
-//    specific files — used for scripts/, where only the runtime scripts ship with the Codex plugin while validate.js
-//    and friends are dev-only tooling.
+//  - PAIRS mirror skills/, assets/ and the runtime scripts in scripts/ (the `include` list; validate.js and friends
+//    are dev-only tooling). Their text names the plugin folder `<plugin-root>` and says what it means.
 //  - Each top-level commands/<name>.md is rendered as the Codex skill .codex/skills/<name>/SKILL.md. Codex has no
 //    plugin slash commands, and it drops a command it converts itself once the result is over 4,000 bytes, so the
 //    setup and doctor flows reach Codex users as the plugin skills `automate:setup` and `automate:doctor`.
 //  - .codex/package.json marks the bundle's .js files as ES modules. An installed Codex plugin has no repo package.json
 //    above it, and Node versions without module-syntax detection would otherwise load them as CommonJS.
-//  - Every `<plugin-root>/<path>` a Codex skill names, and every `${CLAUDE_PLUGIN_ROOT}/<path>` the Codex hook runs, must
-//    exist under .codex/. A script a command step runs that is missing from the `scripts` include fails here.
+//  - Every `<plugin-root>/<path>` a Codex skill names must exist under .codex/. A script a command step runs that is
+//    missing from the `scripts` include fails here.
 //
 // .codex/.codex-plugin/plugin.json and .codex/.mcp.json are hand-written and left alone.
 // Run in:
 //  --write mode to refresh them
 //  --check mode (used by validate / CI) to fail if they drift
 
-import {existsSync, lstatSync, rmSync, cpSync, copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync} from 'node:fs'
-import {join, resolve, relative, dirname, basename, sep} from 'node:path'
+import {existsSync, readdirSync, readFileSync} from 'node:fs'
+import {join, resolve, basename} from 'node:path'
 import {load, dump} from 'js-yaml'
+import {listFiles, syncBundle, findMissingRefs} from './bundle.js'
+
+const BUILD_COMMAND = 'pnpm run build:codex'
 
 const PAIRS = [
   {src: 'skills', dest: '.codex/skills'},
   {src: 'assets', dest: '.codex/assets'},
-  {src: 'scripts', dest: '.codex/scripts', include: ['install-cli.sh', 'write-credentials.js']},
-  {src: 'hooks', dest: '.codex/hooks'}
+  {src: 'scripts', dest: '.codex/scripts', include: ['write-credentials.js', 'doctor.sh', 'legacy-cleanup.sh']}
 ]
 
 const COMMANDS_DIR = 'commands'
 const CODEX_SKILLS_DIR = '.codex/skills'
-const CODEX_HOOKS_FILE = '.codex/hooks/hooks.json'
 const CODEX_PACKAGE_JSON = {dest: '.codex/package.json', content: '{\n  "type": "module"\n}\n'}
-const PLUGIN_ROOT_REF = /(?:<plugin-root>|\$\{CLAUDE_PLUGIN_ROOT\})\/([\w./-]*[\w/])/g
-
-function toPosix(path) {
-  return path.split(sep).join('/')
-}
-
-function listFiles(root, include) {
-  const out = []
-  function walk(dir) {
-    for (const entry of readdirSync(dir, {withFileTypes: true})) {
-      const full = join(dir, entry.name)
-      if (entry.isDirectory()) {
-        walk(full)
-      }
-      else if (entry.isFile()) {
-        out.push(relative(root, full))
-      }
-      else if (entry.isSymbolicLink()) {
-        // Resolve symlink; if it points at a file, include it.
-        const stat = statSync(full, {throwIfNoEntry: false})
-        if (stat?.isFile()) {
-          out.push(relative(root, full))
-        }
-      }
-    }
-  }
-  walk(root)
-  let files = out.sort()
-  if (include) {
-    const allowed = new Set(include)
-    files = files.filter((f) => allowed.has(f))
-  }
-  return files
-}
-
-// `ignore` lists dest-relative paths this script generates into the destination (see generatedFiles), so the compare
-// neither reports them as stale nor expects a source for them.
-function compareTrees(srcRoot, destRoot, include, ignore = []) {
-  const skip = new Set(ignore)
-  const srcFiles = listFiles(srcRoot, include)
-  const destFiles = listFiles(destRoot).filter((f) => !skip.has(toPosix(f)))
-
-  const missing = srcFiles.filter((f) => !destFiles.includes(f))
-  const extra = destFiles.filter((f) => !srcFiles.includes(f))
-  const differing = []
-  for (const f of srcFiles) {
-    if (!destFiles.includes(f)) continue
-    const a = readFileSync(join(srcRoot, f))
-    const b = readFileSync(join(destRoot, f))
-    if (!a.equals(b)) {
-      differing.push(f)
-    }
-  }
-  return {missing, extra, differing}
-}
+const PLUGIN_ROOT_REF = /<plugin-root>\/([\w./-]*[\w/])/g
 
 // Render a commands/<name>.md slash command as a Codex skill: frontmatter reduced to the `name` and `description`
 // a skill needs (Codex ignores `allowed-tools`), the body kept verbatim except that the file's own path,
@@ -115,7 +61,7 @@ export function renderCommandSkill(source, name) {
   const body = text.slice(match[0].length).replace(/^\n+/, '')
     .split(`<plugin-root>/${COMMANDS_DIR}/${name}.md`).join(`<plugin-root>/skills/${name}/SKILL.md`)
   const header = dump({name, description: frontmatter.description}, {lineWidth: -1})
-  const banner = `<!-- Generated from ${COMMANDS_DIR}/${name}.md by scripts/sync-codex-artifacts.js. Edit that file, then run \`pnpm run build:codex\`. -->`
+  const banner = `<!-- Generated from ${COMMANDS_DIR}/${name}.md by scripts/sync-codex-artifacts.js. Edit that file, then run \`${BUILD_COMMAND}\`. -->`
   return `---\n${header}---\n\n${banner}\n\n${body}`
 }
 
@@ -153,111 +99,21 @@ function generatedFiles(rootDir) {
   return {files, errors}
 }
 
-function filesUnder(dir, extension) {
-  if (!existsSync(dir)) return []
-  return listFiles(dir).filter((f) => f.endsWith(extension)).map((f) => join(dir, f))
-}
-
-// Every `<plugin-root>/<path>` in a Codex skill's Markdown and every `${CLAUDE_PLUGIN_ROOT}/<path>` in the Codex hook
-// must exist under .codex/ — otherwise the step that runs it fails on a Codex install.
+// Every `<plugin-root>/<path>` in a Codex skill's Markdown must exist under .codex/ — otherwise the step that runs it
+// fails on a Codex install.
 export function findMissingPluginRootRefs(rootDir) {
-  const codexRoot = join(rootDir, '.codex')
-  const scanned = [...filesUnder(join(rootDir, CODEX_SKILLS_DIR), '.md')]
-  if (existsSync(join(rootDir, CODEX_HOOKS_FILE))) scanned.push(join(rootDir, CODEX_HOOKS_FILE))
-
-  const errors = []
-  for (const file of scanned) {
-    const seen = new Set()
-    for (const [, ref] of readFileSync(file, 'utf8').matchAll(PLUGIN_ROOT_REF)) {
-      if (seen.has(ref)) continue
-      seen.add(ref)
-      if (!existsSync(join(codexRoot, ref))) {
-        errors.push(`${toPosix(relative(rootDir, file))} references <plugin-root>/${ref}, which .codex/ does not ship — add it to the Codex mirror in scripts/sync-codex-artifacts.js`)
-      }
-    }
-  }
-  return errors
+  const skillsDir = join(rootDir, CODEX_SKILLS_DIR)
+  const files = existsSync(skillsDir) ? listFiles(skillsDir).filter((f) => f.endsWith('.md')).map((f) => join(skillsDir, f)) : []
+  return findMissingRefs(rootDir, join(rootDir, '.codex'), files, {
+    pattern: PLUGIN_ROOT_REF,
+    shown: '<plugin-root>',
+    hint: 'add it to the Codex mirror in scripts/sync-codex-artifacts.js'
+  })
 }
 
 export function syncCodexArtifacts(rootDir, {check = false} = {}) {
   const {files: generated, errors} = generatedFiles(rootDir)
-
-  for (const {src, dest, include} of PAIRS) {
-    const srcPath = join(rootDir, src)
-    const destPath = join(rootDir, dest)
-    const ignore = generated.filter((g) => g.dest.startsWith(`${dest}/`)).map((g) => g.dest.slice(dest.length + 1))
-
-    if (!existsSync(srcPath)) {
-      errors.push(`source ${src} does not exist`)
-      continue
-    }
-
-    if (include) {
-      let badInclude = false
-      for (const rel of include) {
-        if (!existsSync(join(srcPath, rel))) {
-          errors.push(`source ${src}/${rel} listed in include but does not exist`)
-          badInclude = true
-        }
-      }
-      if (badInclude) continue
-    }
-
-    if (check) {
-      const destStat = lstatSync(destPath, {throwIfNoEntry: false})
-      if (!destStat) {
-        errors.push(`${dest} missing — run \`pnpm run build:codex\``)
-        continue
-      }
-      if (destStat.isSymbolicLink()) {
-        errors.push(`${dest} is a symlink, expected a real directory — run \`pnpm run build:codex\``)
-        continue
-      }
-      if (!destStat.isDirectory()) {
-        errors.push(`${dest} is not a directory`)
-        continue
-      }
-      const {missing, extra, differing} = compareTrees(srcPath, destPath, include, ignore)
-      for (const f of missing) errors.push(`${dest}/${f} missing (out of sync with ${src}/${f})`)
-      for (const f of extra) errors.push(`${dest}/${f} is stale (no matching file in ${src}/)`)
-      for (const f of differing) errors.push(`${dest}/${f} differs from ${src}/${f}`)
-    }
-    else {
-      const destStat = lstatSync(destPath, {throwIfNoEntry: false})
-      if (destStat) {
-        rmSync(destPath, {recursive: true, force: true})
-      }
-      if (include) {
-        mkdirSync(destPath, {recursive: true})
-        for (const rel of include) {
-          const target = join(destPath, rel)
-          mkdirSync(dirname(target), {recursive: true})
-          copyFileSync(join(srcPath, rel), target)
-        }
-      }
-      else {
-        cpSync(srcPath, destPath, {recursive: true, dereference: true})
-      }
-    }
-  }
-
-  for (const {src, dest, content} of generated) {
-    const destPath = join(rootDir, dest)
-    if (check) {
-      if (!existsSync(destPath)) {
-        errors.push(`${dest} missing — run \`pnpm run build:codex\``)
-      }
-      // Compare as LF: a checkout that converts line endings must not read as drift.
-      else if (readFileSync(destPath, 'utf8').replace(/\r\n/g, '\n') !== content) {
-        errors.push(`${dest} differs from ${src ? `the render of ${src}` : 'its generated content'} — run \`pnpm run build:codex\``)
-      }
-    }
-    else {
-      mkdirSync(dirname(destPath), {recursive: true})
-      writeFileSync(destPath, content)
-    }
-  }
-
+  errors.push(...syncBundle(rootDir, {pairs: PAIRS, generated, check, buildCommand: BUILD_COMMAND}))
   errors.push(...findMissingPluginRootRefs(rootDir))
   return errors
 }
