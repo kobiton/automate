@@ -858,9 +858,10 @@ ps_endcmd() {
   esac
   while [ $i -lt $count ]; do
     case "${words[i]}" in
-      [Rr][Ee][Tt][Uu][Rr][Nn]|.) i=$((i + 1)) ;;
-      *) break ;;
+      [Rr][Ee][Tt][Uu][Rr][Nn]) ;;
+      *) [ "${words[i]}" = . ] || break ;;
     esac
+    i=$((i + 1))
   done
   [ $i -lt $count ] || return 0
   ! is_kobiton "${words[i]}" || check_args "${words[@]:$((i + 1))}"
@@ -985,22 +986,25 @@ ps_piece() {
             PI[pd]=1
             rest=${rest:$((${#text} + 1))}
             ;;
-          "@$QUOTE"|'@"')
-            PC[pd]="${PC[pd]}@"
-            PI[pd]=1
-            text=${rest:1}
-            # @' or @" at the end of a line starts a here-string, whose text runs to a line
-            # that starts with '@ or "@
-            if [ -n "$PS_LAST" ] && [ -z "${text//[[:space:]]/}" ]; then
-              PS_HERE=${rest:0:1}@
-              PS_HERE_PD=$pd
-              [ "$PS_HERE" != '"@' ] || PQ[pd]=h
-              return 0
-            fi
-            ;;
           *)
             PC[pd]="${PC[pd]}$c"
             PI[pd]=1
+            # @' or @" at the end of a line starts a here-string, whose text runs to a line
+            # that starts with '@ or "@
+            text=${rest:1}
+            if [ "$c" = @ ] && [ -n "$PS_LAST" ] && [ -z "${text//[[:space:]]/}" ]; then
+              case "${rest:0:1}" in
+                '"')
+                  PS_HERE='"@'
+                  PQ[pd]=h
+                  ;;
+                "$QUOTE") PS_HERE=$QUOTE@ ;;
+              esac
+              if [ -n "$PS_HERE" ]; then
+                PS_HERE_PD=$pd
+                return 0
+              fi
+            fi
             ;;
         esac
         ;;
