@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.19.1 - 2026-12-16
+
+### Added: Skills-over-MCP delivery for `create-test-run` on Claude Code
+
+The `create-test-run` skill is now **also** served by the Kobiton MCP server at `https://api.kobiton.com/mcp` through the MCP Skills extension (`io.modelcontextprotocol/skills`, backed by the generic Resources primitive) in addition to being bundled in the plugin. The bundled plugin copy remains primary on every host. On Claude Code (v2.1.331+) a session with the plugin installed will list both copies (`automate:create-test-run` and `plugin_automate_kobiton:create-test-run`); the two SKILL.md bodies are byte-identical. Other hosts (Codex, Gemini, Copilot, Cursor) read the bundled copy. Skill behaviour is unchanged.
+
+The SKILL.md body ships in a new sibling catalog package, `@kobiton/mcp-skills`, built from each shipped skill's `SKILL.md` at pack time. The package follows the same conventions as `@kobiton/mcp-tools` (no JS entry, no dependencies, OIDC trusted publish, independent versioning). See `CLAUDE.md` § "Skill catalog package" for details.
+
 ## 1.19.0 - 2026-12-08
 
 ### Changed: you install the kobiton CLI and the virtualUSB client; the plugin downloads nothing

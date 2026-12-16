@@ -1,6 +1,6 @@
 {
   "name": "automate",
-  "version": "1.19.0",
+  "version": "1.19.1",
   "type": "module",
   "private": true,
   "description": "Kobiton plugin manifests, tool schemas, and skills for AI coding assistants",
@@ -9,8 +9,9 @@
     "build:claude": "node scripts/build-claude-plugin.js",
     "build:codex": "node scripts/sync-codex-artifacts.js",
     "build:tools": "node scripts/build-tool-definitions.js",
+    "build:skills": "node scripts/build-skill-definitions.js",
     "build:version": "node scripts/sync-version.js",
-    "build": "pnpm run build:tools && pnpm run build:codex && pnpm run build:claude && pnpm run build:version",
+    "build": "pnpm run build:tools && pnpm run build:skills && pnpm run build:codex && pnpm run build:claude && pnpm run build:version",
     "validate": "node scripts/validate.js && node scripts/sync-codex-artifacts.js --check && node scripts/build-claude-plugin.js --check && node scripts/sync-version.js --check",
     "test": "vitest run",
     "test:watch": "vitest"
