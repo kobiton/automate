@@ -858,9 +858,10 @@ ps_endcmd() {
   esac
   while [ $i -lt $count ]; do
     case "${words[i]}" in
-      [Rr][Ee][Tt][Uu][Rr][Nn]|.) i=$((i + 1)) ;;
-      *) break ;;
+      [Rr][Ee][Tt][Uu][Rr][Nn]) ;;
+      *) [ "${words[i]}" = . ] || break ;;
     esac
+    i=$((i + 1))
   done
   [ $i -lt $count ] || return 0
   ! is_kobiton "${words[i]}" || check_args "${words[@]:$((i + 1))}"
