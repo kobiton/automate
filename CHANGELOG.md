@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.19.1 - 2026-12-16
 
 ### Added: Skills-over-MCP delivery for `create-test-run` on Claude Code
 
