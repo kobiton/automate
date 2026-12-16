@@ -1,40 +1,9 @@
 #!/bin/bash
-# PreToolUse hook (Bash, PowerShell, Read, Grep): keeps Kobiton secrets out of the
-# conversation. It refuses
-# - kobiton session create without --hide, or with a log level other than
-#   off|error|warn|info|debug (the CLI takes any text as the level): either prints the
-#   session token;
-# - reading ~/.kobiton/.credentials (the API key), ~/.kobiton/.setup-pending (its verifier
-#   redeems the exchange token that setup shows in the conversation for the key) or
-#   ~/.kobiton/.session (the session token), in any letter case.
-# stdin: the hook JSON. stdout: a deny decision or nothing. Exits 0: unreadable input runs.
-# Read and Grep: a path naming one of the files (Grep: or the folder). PowerShell: the
-# command read as text for the files, and its commands (split at ; | & and newlines outside
-# quotes, one level per ( ), $( ), @( ), { } and @{ }) for a kobiton command word, also
-# after the call operator and an assignment. Bash: reads quotes, backslashes, comments,
-# here-documents, $( ),
-# backticks and ( ) as bash does, and checks every simple command (split at ; & | and
-# newlines outside quotes) for
-# - a kobiton command word (any path, .exe), also after NAME=value, redirections,
-#   if/then/do/!/{ and env, nohup, time, nice, command, exec or timeout with their options;
-# - a word naming one of the files or holding a wildcard right inside the folder, the folder
-#   given to a program that reads what it holds, and after cd into the folder, a file's
-#   name, a wildcard or the folder itself. The folder is a .kobiton that a path leads to
-#   (~/.kobiton): a bare .kobiton is the skills' folder in the workspace. Quoted text with a
-#   space in it, and here-document bodies, count only where an interpreter or a shell runs
-#   them (python, node, bash, eval); a path with a space in a folder name counts. ls, stat,
-#   test, chmod and rm print no file's contents.
-# Not seen: a name behind a variable or in a file a program reads, and kobiton in another
-# program's arguments (bash -c, xargs).
-# Builtins only, no temporary file (bash 3.2 writes here-strings to one). Bash 3.2 copies
-# a string at every step through it, so the command is read in lines, each line in pieces
-# split at ;, and from one syntax character to the next.
 
 LC_ALL=C
 IFS= read -r -d '' input || true
 case "$input" in *[Kk][Oo][Bb][Ii][Tt][Oo][Nn]*session*create*|*.[Kk][Oo][Bb][Ii][Tt][Oo][Nn]*) ;; *) exit 0 ;; esac
 
-# refuse <reason, with no quote or backslash in it>
 refuse() {
   echo "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"$1\"}}"
   exit 0
@@ -43,8 +12,6 @@ NEEDS_HIDE='kobiton session create needs --hide: without it the CLI prints the s
 NO_TRACE='kobiton session create at log level trace prints the response that carries the session token into this conversation, with --hide too. Run the same command at log level off, error, warn, info or debug, or with no log level option.'
 NO_FILE='This could read ~/.kobiton/.credentials (the Kobiton API key), ~/.kobiton/.setup-pending (it redeems a setup token for the key) or ~/.kobiton/.session (the session token) into this conversation. Leave these files to the kobiton CLI, the virtualUSB client and the plugin scripts, which read them themselves; /automate:doctor checks the saved profile.'
 
-# is_kobiton <word>: the word, less its folders, is kobiton or kobiton.exe, in any letter
-# case (the file systems of macOS and Windows ignore it)
 is_kobiton() {
   local word=${1##*/}
   word=${word##*\\}
@@ -52,7 +19,6 @@ is_kobiton() {
   return 1
 }
 
-# safe_level <level>: 0 for off|error|warn|info|debug, any case
 safe_level() {
   local v=$1
   [ ${#v} -le 32 ] || return 1
@@ -62,8 +28,6 @@ safe_level() {
   return 1
 }
 
-# check_args <words after kobiton>: refuses session create without --hide or at an
-# unsafe log level; the command is the first word naming one, so unknown values pass over
 check_args() {
   local w command="" sub="" hide="" help="" loud="" skip=""
   for w in "$@"; do
@@ -77,16 +41,13 @@ check_args() {
       continue
     fi
     case "$w" in
-      # The log level written in one word: --log-level=<v>, -l=<v>, -l<v>
       --log-level=*) safe_level "${w#--log-level=}" || loud=1 ;;
       -l=*) safe_level "${w#-l=}" || loud=1 ;;
       -l?*) safe_level "${w#-l}" || loud=1 ;;
       --hide) hide=1 ;;
       --help|-h) help=1 ;;
-      # Flags that take a value in the next word
       -l|--log-level) skip=level ;;
       -a|-u|-p|-s|-t|--session-token|--udid|--portal|--username|--api-key|--deviceconnect|--session-id|--timeout|--capture) skip=1 ;;
-      # Other flags, and redirections with their file
       -*|[\<\>]*|\&[\<\>]*|[0-9][\<\>]*|[0-9][0-9][\<\>]*) ;;
       *)
         if [ -z "$command" ]; then
@@ -103,9 +64,6 @@ check_args() {
   return 0
 }
 
-# check_simple <words of one simple command>: finds its command word, past assignments,
-# redirections, keywords and the programs a command is run under, keeps it in CMD, and
-# checks a kobiton
 check_simple() {
   CMD=""
   while [ $# -gt 0 ]; do
@@ -135,7 +93,6 @@ check_simple() {
         shift
         while [ $# -gt 0 ]; do
           case "$1" in
-            # command -v and -V name a program and run nothing
             -v|-V) return 0 ;;
             -*) shift ;;
             *) break ;;
@@ -151,7 +108,6 @@ check_simple() {
             *) break ;;
           esac
         done
-        # The duration
         [ $# -eq 0 ] || shift
         ;;
       *)
@@ -166,11 +122,7 @@ check_simple() {
   done
 }
 
-# The checks below run with nocasematch on: the file systems of macOS and Windows ignore
-# letter case.
 
-# is_code <word>: the word, less its folders, is an interpreter or a shell, whose quoted
-# text and here-documents are code
 is_code() {
   local name=${1##*/}
   name=${name##*\\}
@@ -180,7 +132,6 @@ is_code() {
   return 1
 }
 
-# squeeze <path>: the path in SQUEEZED, with / for each \ and one / for each // and /./
 squeeze() {
   SQUEEZED=${1//\\//}
   while :; do
@@ -192,9 +143,6 @@ squeeze() {
   done
 }
 
-# file_word <word>: the word names one of the files, or holds a wildcard or a brace right
-# inside a .kobiton/ that a path leads to (~/.kobiton/*: a bare .kobiton/ is the skills'
-# folder in the workspace)
 file_word() {
   local tail
   squeeze "$1"
@@ -208,21 +156,16 @@ file_word() {
   return 1
 }
 
-# is_folder <word>: the word is a .kobiton folder that a path leads to
 is_folder() {
   squeeze "$1"
   case "$SQUEEZED" in */.kobiton|*/.kobiton/|*/.kobiton/.) return 0 ;; esac
   return 1
 }
 
-# check_files <words of one simple command>: refuses one that could read one of the files.
-# CMD is its command word (check_simple). Sets IN_FOLDER after a cd into the folder, and
-# HD_CODE when an interpreter or a shell reads this line's here-documents
 check_files() {
   local w code="" folder="" named="" last="" name=${CMD##*/}
   name=${name##*\\}
   shopt -s nocasematch
-  # Programs that print no file's contents
   case "$name" in
     ls|stat|test|\[|\[\[|chmod|rm)
       shopt -u nocasematch
@@ -234,7 +177,6 @@ check_files() {
     [ $HD_COUNT -eq 0 ] || HD_CODE=1
   fi
   for w in "$@"; do
-    # The word cd takes, past its redirections
     case "$w" in
       [\<\>]*|\&[\<\>]*|[0-9][\<\>]*|[0-9][0-9][\<\>]*) ;;
       *) last=$w ;;
@@ -242,8 +184,6 @@ check_files() {
     case "$w" in
       *[[:space:]]*)
         if [ -z "$code" ]; then
-          # Text with a space reads no file, unless it is a path with a space in a folder
-          # name: its part after the last space is checked
           case "$w" in
             [/\~\$]*|[A-Za-z]:[/\\]*) w=${w##*[[:space:]]} ;;
             *) continue ;;
@@ -267,7 +207,6 @@ check_files() {
       *[\*\?\[]*) refuse "$NO_FILE" ;;
     esac
   done
-  # The folder and a file's name apart: find ~/.kobiton -name .credentials
   [ -z "$folder" ] || [ -z "$named" ] || refuse "$NO_FILE"
   if [ -n "$folder" ]; then
     case "$name" in
@@ -285,10 +224,6 @@ check_files() {
   shopt -u nocasematch
 }
 
-# check_text <text>: refuses text that names .kobiton with one of the files (a name that
-# no letter, digit or _ comes before: requests.Session names none), a wildcard right
-# inside it, or -Recurse; for PowerShell commands and here-documents run as code. A
-# Kobiton host name (api.kobiton.com) is no folder
 check_text() {
   local t=${1//.[Kk][Oo][Bb][Ii][Tt][Oo][Nn].[A-Za-z0-9]/ } w
   shopt -s nocasematch
@@ -310,21 +245,11 @@ check_text() {
   shopt -u nocasematch
 }
 
-# The reader keeps one level per open $( ), ( ), backtick or double quote, in d. M holds a
-# level's kind: c (the command), s ($( )), p (( ) of a subshell or a function), r (<( ) or
-# >( )), b (backtick) or q (double quote). The
-# words of a command level: W (done, each ended by SEP), CW (the one being read), IW
-# (a word is open, set by "" too) and RD (it ends in a redirection, so a space keeps it
-# open for the file). o is the command level that a character read now belongs to.
-# SQ: inside single quotes. ESC: a backslash ended the piece read, outside quotes (c) or
-# inside double quotes (q). COMMENT: the rest of the line is a comment.
 SEP=$'\x1f'
 NL=$'\n'
 TAB=$'\t'
 QUOTE="'"
 BACKTICK='`'
-# Bracket patterns: a double quote, a single quote or a backslash; a backslash or a
-# single quote
 QUOTE_CLASS="[\"$QUOTE\\\\]"
 ANSI_CLASS="[\\\\$QUOTE]"
 d=0
@@ -372,13 +297,10 @@ endcmd() {
   local words
   endword
   if [ -n "${W[o]}" ]; then
-    # After a cd into the folder (1), with a here-document open (1-9), or with kobiton in
-    # a word (0, then the words)
     case "$IN_FOLDER$HD_COUNT${W[o]}" in
       1*|0*[Kk][Oo][Bb][Ii][Tt][Oo][Nn]*|[1-9]*)
         set -f
         IFS=$SEP
-        # shellcheck disable=SC2206
         words=(${W[o]})
         IFS=" $TAB$NL"
         set +f
@@ -390,15 +312,12 @@ endcmd() {
   W[o]=""
 }
 
-# add_words: adds text with a space or a tab in it, read outside quotes, to the words. A
-# space or a tab ends a word, unless the word is a redirection still waiting for its file
 add_words() {
   local lead="" trail="" parts count i
   case "$text" in [\ \	]*) lead=1 ;; esac
   case "$text" in *[\ \	]) trail=1 ;; esac
   set -f
   IFS=" $TAB"
-  # shellcheck disable=SC2206
   parts=($text)
   IFS=" $TAB$NL"
   set +f
@@ -421,8 +340,6 @@ add_words() {
   [ -z "$trail" ] || endword
 }
 
-# read_heredoc: after the here-document operator, takes the - and the delimiter word,
-# whose body is read at the end of the line. A quote or a backslash in the word quotes the body
 read_heredoc() {
   local dash="" delim quoted=""
   case "$rest" in -*) dash=1; rest=${rest:1} ;; esac
@@ -453,7 +370,6 @@ read_heredoc() {
   HD_COUNT=$((HD_COUNT + 1))
 }
 
-# skip_arith: past (( or $((, skips to the )) that closes it
 skip_arith() {
   case "$rest" in
     *'))'*) rest=${rest#*'))'} ;;
@@ -461,21 +377,15 @@ skip_arith() {
   esac
 }
 
-# The characters a level reads as syntax. Levels: c the command, s $( ), r <( ) and >( ),
-# p ( ), b backticks, q double quotes, h the body of a here-document whose delimiter is
-# not quoted, which bash reads as double-quoted text with no closing quote
 IN_COMMAND='[<>&|()#"\\$'"$QUOTE$BACKTICK]"
 IN_QUOTES='["\\$'"$BACKTICK]"
 IN_BODY='[\\$'"$BACKTICK]"
-# A $ or a backtick: a substitution may start there
 IN_SUBST="[\$$BACKTICK]"
 
-# read_piece: reads rest, a piece of a line with no ; in it
 read_piece() {
   local n c kind
   while [ -n "$rest" ]; do
     if [ "$SQ" = a ]; then
-      # ANSI-C quoting, where a backslash escapes the next character, a quote included
       text=${rest%%$ANSI_CLASS*}
       CW[o]="${CW[o]}$text"
       rest=${rest:${#text}}
@@ -549,11 +459,9 @@ read_piece() {
         ;;
       \&)
         if [ -n "${RD[o]}" ]; then
-          # >&2, 2>&1
           CW[o]="${CW[o]}&"
           IW[o]=1
         elif [ "${rest:0:1}" = '>' ]; then
-          # &> file
           endword
           CW[o]="&"
           IW[o]=1
@@ -565,17 +473,14 @@ read_piece() {
       \<|\>)
         if [ "$c" = '<' ] && [ "${rest:0:1}" = '<' ]; then
           if [ "${rest:1:1}" = '<' ]; then
-            # A here-string redirects like one <
             rest=${rest:2}
           else
-            # A here-document
             endword
             rest=${rest:1}
             read_heredoc
             continue
           fi
         fi
-        # A word of digits or & before it names what is redirected; any other ends here
         case "${RD[o]}:${CW[o]}" in
           1:*|:|:\&|:[0-9]|:[0-9][0-9]) ;;
           *) endword ;;
@@ -604,7 +509,6 @@ read_piece() {
             IW[o]=1
             RD[o]=""
             ;;
-          # A command starts after a subshell, and a function's body after its ()
           p)
             pop
             endcmd
@@ -663,8 +567,6 @@ read_piece() {
   done
 }
 
-# path_value <name>: the tool_input field <name>, a JSON string, in value, with / for each
-# \\ and \/ and with no // or /./
 path_value() {
   local v=${input#*\"tool_input\"}
   value=""
@@ -699,18 +601,14 @@ case "$tool" in
   *) exit 0 ;;
 esac
 
-# tool_input.command as JSON wrote it: the text after the command key, escapes included.
 head=${input%%\"command\":*}
 [ "$head" != "$input" ] || exit 0
 rest=${input:$((${#head} + 10))}
 rest=${rest#"${rest%%[! ]*}"}
 case "$rest" in \"*) rest=${rest:1} ;; *) exit 0 ;; esac
 
-# The command, unescaped, in LINES. Split at every backslash: a piece starts with the
-# escaped character; an empty one is half of an escaped backslash
 set -f
 IFS="\\"
-# shellcheck disable=SC2206
 pieces=($rest)
 IFS=" $TAB$NL"
 set +f
@@ -740,13 +638,11 @@ for piece in "${pieces[@]}"; do
       t) line="$line$TAB" ;;
       \") line="$line\"" ;;
       /) line="$line/" ;;
-      # \r \b \f \uXXXX: a character the shell reads as no syntax
       *) line="$line " ;;
     esac
   fi
   case "$text" in
     *\"*)
-      # The quote that closes the JSON string
       line="$line${text%%\"*}"
       break
       ;;
@@ -756,11 +652,6 @@ done
 LINES[LINE_COUNT]=$line
 LINE_COUNT=$((LINE_COUNT + 1))
 
-# PowerShell commands: one level per ( ), $( ), @( ), { } and @{ }, in pd. PW holds a
-# level's words (each ended by SEP), PC the word being read, PI that a word is open and
-# PQ that the level reads double-quoted text. PS_SQ: inside single quotes. PS_JOIN: a
-# backtick ended the piece read, outside quotes. PS_COMMENT: the rest of the line is a
-# comment
 PS_SYNTAX='[ ;|&#@(){}"$'"$QUOTE$BACKTICK$TAB$NL]"
 PS_IN_QUOTES='["$'"$BACKTICK]"
 
@@ -780,14 +671,12 @@ ps_endword() {
   fi
 }
 
-# ps_endcmd: checks the command the level read, past an assignment ($x = kobiton ...)
 ps_endcmd() {
   local words count i=0 w
   ps_endword
   [ -n "${PW[pd]}" ] || return 0
   set -f
   IFS=$SEP
-  # shellcheck disable=SC2206
   words=(${PW[pd]})
   IFS=" $TAB$NL"
   set +f
@@ -805,7 +694,6 @@ ps_endcmd() {
   ! is_kobiton "${words[i]}" || check_args "${words[@]:$((i + 1))}"
 }
 
-# ps_piece <piece>: reads a piece of a line with no ; in it
 ps_piece() {
   local rest=$1 text c
   while [ -n "$rest" ]; do
@@ -815,7 +703,6 @@ ps_piece() {
           text=${rest%%"$QUOTE"*}
           PC[pd]="${PC[pd]}$text"
           rest=${rest:$((${#text} + 1))}
-          # Two single quotes inside single quotes are one
           if [ "${rest:0:1}" = "$QUOTE" ]; then
             PC[pd]="${PC[pd]}$QUOTE"
             rest=${rest:1}
@@ -838,7 +725,6 @@ ps_piece() {
       rest=${rest:1}
       case "$c" in
         '"')
-          # Two double quotes inside double quotes are one
           if [ "${rest:0:1}" = '"' ]; then
             PC[pd]="${PC[pd]}\""
             rest=${rest:1}
@@ -855,7 +741,6 @@ ps_piece() {
           fi
           ;;
         *)
-          # A backtick escapes the next character
           PC[pd]="${PC[pd]}${rest:0:1}"
           rest=${rest:1}
           ;;
@@ -875,7 +760,6 @@ ps_piece() {
       ' '|"$TAB") ps_endword ;;
       '|') ps_endcmd ;;
       '&')
-        # 2>&1; the call operator at the start of a command; && and a job mark end one
         case "${PC[pd]}" in
           *'>') PC[pd]="${PC[pd]}&" ;;
           *) [ -z "${PW[pd]}${PI[pd]}" ] || ps_endcmd ;;
@@ -890,7 +774,6 @@ ps_piece() {
         PI[pd]=1
         ;;
       "$BACKTICK")
-        # A backtick escapes the next character, a ; or the end of the line included
         if [ -z "$rest" ]; then
           PS_JOIN=1
         else
@@ -915,7 +798,6 @@ ps_piece() {
             ps_push
             ;;
           '${')
-            # A variable name in braces: ${env:HOME}
             text=${rest%%\}*}
             PC[pd]="${PC[pd]}\$$text"
             PI[pd]=1
@@ -940,11 +822,8 @@ ps_piece() {
   done
 }
 
-# check_powershell <text>: reads the PowerShell commands in the text, line by line and each
-# line in pieces split at ;, and checks each one
 check_powershell() {
   local text=$1 head lines line pieces count j k=0
-  # Block comments
   while :; do
     case "$text" in
       *'<#'*'#>'*)
@@ -969,7 +848,6 @@ check_powershell() {
   PS_COMMENT=""
   set -f
   IFS=$NL
-  # shellcheck disable=SC2206
   lines=($text)
   IFS=" $TAB$NL"
   set +f
@@ -978,7 +856,6 @@ check_powershell() {
     k=$((k + 1))
     set -f
     IFS=';'
-    # shellcheck disable=SC2206
     pieces=($line)
     IFS=" $TAB$NL"
     set +f
@@ -987,7 +864,6 @@ check_powershell() {
     j=0
     while [ $j -lt $count ] && [ -z "$PS_COMMENT" ]; do
       if [ $j -gt 0 ]; then
-        # The ; between two pieces
         if [ -n "$PS_JOIN" ] || [ -n "$PS_SQ${PQ[pd]}" ]; then
           PC[pd]="${PC[pd]};"
           PI[pd]=1
@@ -1000,7 +876,6 @@ check_powershell() {
       j=$((j + 1))
     done
     PS_COMMENT=""
-    # The newline at the end of the line
     if [ -n "$PS_JOIN" ]; then
       PS_JOIN=""
     elif [ -n "$PS_SQ${PQ[pd]}" ]; then
@@ -1009,7 +884,6 @@ check_powershell() {
       ps_endcmd
     fi
   done
-  # The end of the command closes every level still open
   PS_SQ=""
   while [ $pd -gt 0 ]; do
     ps_endcmd
@@ -1030,12 +904,10 @@ if [ "$tool" = PowerShell ]; then
   exit 0
 fi
 
-# read_line: reads line, one line of the command, piece by piece
 read_line() {
   local semis count j=0
   set -f
   IFS=';'
-  # shellcheck disable=SC2206
   semis=($line)
   IFS=" $TAB$NL"
   set +f
@@ -1043,7 +915,6 @@ read_line() {
   case "$line" in *\;) semis[count]=""; count=$((count + 1)) ;; esac
   while [ $j -lt $count ] && [ -z "$COMMENT" ]; do
     if [ $j -gt 0 ]; then
-      # The ; between two pieces
       if [ "$ESC" = c ]; then
         CW[o]="${CW[o]};"
         IW[o]=1
@@ -1058,8 +929,6 @@ read_line() {
     fi
     rest=${semis[j]}
     j=$((j + 1))
-    # A piece with no syntax character and no kobiton, at the start of a command and
-    # outside the folder, is a simple command that runs no kobiton and reads no file
     if [ $d -eq 0 ] && [ -z "$SQ$ESC${IW[0]}${W[0]}$IN_FOLDER" ]; then
       case "$rest" in
         *$IN_COMMAND*|*[Kk][Oo][Bb][Ii][Tt][Oo][Nn]*) ;;
@@ -1071,9 +940,6 @@ read_line() {
   COMMENT=""
 }
 
-# read_bodies: reads the bodies of the here-documents the line opened. A body is code when
-# an interpreter or a shell reads it; bash runs the substitutions in a body whose delimiter
-# is not quoted
 read_bodies() {
   local k=0 hd
   while [ $k -lt $HD_COUNT ]; do
@@ -1103,7 +969,6 @@ read_bodies() {
       CW[hd]=""
     done
     if [ -n "$hd" ]; then
-      # The body's end closes what it left open
       while [ $d -ge $hd ]; do
         [ "${M[d]}" = q ] || [ "${M[d]}" = h ] || endcmd
         pop
@@ -1122,9 +987,7 @@ while [ $i -lt $LINE_COUNT ]; do
   line=${LINES[i]}
   i=$((i + 1))
   read_line
-  # The newline at the end of the line
   if [ -n "$ESC" ]; then
-    # A backslash that ends a line: the command goes on in the next line
     ESC=""
   elif [ -n "$SQ" ] || [ "${M[d]}" = q ]; then
     CW[o]="${CW[o]}$NL"
@@ -1134,7 +997,6 @@ while [ $i -lt $LINE_COUNT ]; do
   fi
 done
 
-# The end of the command closes every level still open
 while [ $d -gt 0 ]; do
   [ "${M[d]}" = q ] || endcmd
   pop
