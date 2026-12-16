@@ -40,7 +40,7 @@ Every command is `kobiton <args>`, run in the host's shell. The CLI handles:
 
 **One session at a time.** Each `session create` replaces the saved token, so the CLI drives only the session created last. End the current session before creating another one. A session left running after another was created is ended with the `terminateSession` MCP tool.
 
-`<plugin-root>` is the folder this plugin is installed in: this file is `<plugin-root>/skills/run-interactive-session/SKILL.md`, and the sibling `drive-automation-session` skill is at `<plugin-root>/skills/drive-automation-session/`.
+`${CLAUDE_PLUGIN_ROOT}` is the folder this plugin is installed in: this file is `${CLAUDE_PLUGIN_ROOT}/skills/run-interactive-session/SKILL.md`, and the sibling `drive-automation-session` skill is at `${CLAUDE_PLUGIN_ROOT}/skills/drive-automation-session/`.
 
 ## Conventions
 
@@ -160,7 +160,7 @@ Decode the screenshot into its file, save the source as the full source, then wr
       | base64 -d \
       > .kobiton/sessions/<session-id>/screenshot-$TS.png
     kobiton wd get source > .kobiton/sessions/<session-id>/source-$TS.full.xml
-    node <plugin-root>/skills/drive-automation-session/scripts/ui-tree.js \
+    node ${CLAUDE_PLUGIN_ROOT}/skills/drive-automation-session/scripts/ui-tree.js \
       .kobiton/sessions/<session-id>/source-$TS.full.xml \
       > .kobiton/sessions/<session-id>/source-$TS.xml
     echo "$TS"
@@ -190,7 +190,7 @@ Then give the user the session's Portal link ([Persistent session artifacts](#pe
     kobiton wd post <path> '<json>'   # POST /session/<current-session>/<path>
     kobiton wd get <path>             # GET  /session/<current-session>/<path>
 
-Every operation's `<path>` and body (find, click, type, clear, text, source, screenshot, window size, orientation, URL, alerts, back / home, swipe and tap), the selector rules, the find-then-act workflow and the response and error shapes live in the reference shared with `drive-automation-session`: [`<plugin-root>/skills/drive-automation-session/references/webdriver.md`](../drive-automation-session/references/webdriver.md).
+Every operation's `<path>` and body (find, click, type, clear, text, source, screenshot, window size, orientation, URL, alerts, back / home, swipe and tap), the selector rules, the find-then-act workflow and the response and error shapes live in the reference shared with `drive-automation-session`: [`${CLAUDE_PLUGIN_ROOT}/skills/drive-automation-session/references/webdriver.md`](../drive-automation-session/references/webdriver.md).
 Read it before the first `wd` call in a session.
 For example, `wd post element '{"using":"accessibility id","value":"Open Settings"}'` finds an element and `wd get window/rect` returns the window size.
 
