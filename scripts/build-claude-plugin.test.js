@@ -9,6 +9,8 @@ const README = `# automate\n\n${'word '.repeat(README_MIN_WORDS)}\n`
 const HOOKS_JSON = JSON.stringify({
   hooks: {PreToolUse: [{matcher: 'Bash', hooks: [{type: 'command', command: 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/check.sh"'}]}]}
 })
+// Bytes that are not UTF-8 text, so a copy that reads the icon as text changes them
+const ICON = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe, 0x00, 0x80])
 
 function setupFixture(root) {
   mkdirSync(join(root, 'skills/run-foo/scripts/__fixtures__'), {recursive: true})
@@ -37,6 +39,7 @@ function setupFixture(root) {
   writeFileSync(join(root, '.claude-plugin/hooks/hooks.json'), HOOKS_JSON)
   writeFileSync(join(root, '.claude-plugin/hooks/check.sh'), '#!/bin/bash\n')
   writeFileSync(join(root, '.claude-plugin/plugin.json'), '{"name": "automate", "version": "0.0.0", "mcpServers": "./.mcp.json"}')
+  writeFileSync(join(root, '.claude-plugin/icon.png'), ICON)
   writeFileSync(join(root, '.claude-plugin/marketplace.json'), '{"name": "kobiton"}')
   writeFileSync(join(root, '.claude-plugin/README.md'), README)
 }
@@ -55,9 +58,10 @@ describe('buildClaudePlugin', () => {
     rmSync(dir, {recursive: true, force: true})
   })
 
-  it('writes only the plugin: manifest, README, skills without tests or fixtures, Markdown commands, runtime scripts, hooks, .mcp.json, LICENSE and package.json', () => {
+  it('writes only the plugin: manifest, icon, README, skills without tests or fixtures, Markdown commands, runtime scripts, hooks, .mcp.json, LICENSE and package.json', () => {
     expect(buildClaudePlugin(dir, out)).toEqual([])
     expect(listFiles(out)).toEqual([
+      '.claude-plugin/icon.png',
       '.claude-plugin/plugin.json',
       '.mcp.json',
       'LICENSE',
@@ -77,6 +81,7 @@ describe('buildClaudePlugin', () => {
       'skills/run-foo/scripts/run.sh'
     ])
     expect(readFileSync(join(out, 'hooks/hooks.json'), 'utf8')).toBe(HOOKS_JSON)
+    expect(readFileSync(join(out, '.claude-plugin/icon.png')).equals(ICON)).toBe(true)
     const read = (path) => readFileSync(join(out, path), 'utf8')
     expect(JSON.parse(read('.claude-plugin/plugin.json'))).toEqual({name: 'automate', version: '1.2.3', mcpServers: './.mcp.json'})
     expect(read('README.md')).toBe(README)

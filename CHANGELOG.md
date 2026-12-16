@@ -32,6 +32,10 @@ The same hook refuses reading `~/.kobiton/.credentials` (the API key), `~/.kobit
 It reads the text of the call only, runs no other program and changes nothing.
 No other host runs a hook; there the skills' own rules apply.
 
+### Added: an icon for the Claude plugin directory
+
+The Claude plugin ships `.claude-plugin/icon.png`, the Kobiton logo on a white square, for its listing in the Claude plugin directory.
+
 ### Changed: `/automate:doctor` checks that both programs can use the saved profile
 
 The kobiton CLI check, and the virtualUSB client check when the client is installed, fail for a build that does not sign in from the saved profile, and name the install page for a current build.

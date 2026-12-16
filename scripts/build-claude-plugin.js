@@ -2,6 +2,7 @@
 // nothing else (scripts/tag-claude-plugin.js), and .claude-plugin/marketplace.json installs that tag. The folder holds:
 //  - .claude-plugin/plugin.json: the hand-written root manifest, with the version from package.json plus the
 //    `--prerelease` id
+//  - .claude-plugin/icon.png: the plugin directory's icon, the Kobiton logo (assets/logo.svg) on a white square
 //  - README.md, from .claude-plugin/README.md
 //  - skills/ without tests (*.test.js) and test fixtures (__fixtures__/)
 //  - the top-level commands/*.md (Gemini's commands/automate/*.toml stay out)
@@ -58,7 +59,8 @@ const PAIRS = [
     markdown: claudePluginRoot
   },
   {src: 'scripts', dest: 'scripts', include: ['write-credentials.js', 'profile-file.js', 'doctor.sh', 'cli-lib.sh', 'legacy-cleanup.sh']},
-  {src: '.claude-plugin/hooks', dest: 'hooks'}
+  {src: '.claude-plugin/hooks', dest: 'hooks'},
+  {src: '.claude-plugin', dest: '.claude-plugin', include: ['icon.png']}
 ]
 
 function generatedFiles(rootDir, version, errors) {
