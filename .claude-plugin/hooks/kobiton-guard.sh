@@ -950,7 +950,7 @@ check_powershell() {
       *'<#'*'#>'*)
         head=${text%%'<#'*}
         text=${text#*'<#'}
-        text="$head ${text#*'#>'}"
+        text=$head' '${text#*'#>'}
         ;;
       *'<#'*)
         text=${text%%'<#'*}
