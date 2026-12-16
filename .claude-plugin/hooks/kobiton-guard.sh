@@ -219,7 +219,7 @@ is_folder() {
 # CMD is its command word (check_simple). Sets IN_FOLDER after a cd into the folder, and
 # HD_CODE when an interpreter or a shell reads this line's here-documents
 check_files() {
-  local w code="" folder="" named="" last="" name=${CMD##*/}
+  local w t code="" folder="" named="" last="" name=${CMD##*/}
   name=${name##*\\}
   shopt -s nocasematch
   # Programs that print no file's contents
@@ -243,9 +243,21 @@ check_files() {
       *[[:space:]]*)
         if [ -z "$code" ]; then
           # Text with a space reads no file, unless it is a path with a space in a folder
-          # name: its part after the last space is checked
-          case "$w" in
-            [/\~\$]*|[A-Za-z]:[/\\]*) w=${w##*[[:space:]]} ;;
+          # name, a redirection's target too: a path whose parts after a space start no
+          # other path
+          t=$w
+          case "$t" in
+            [\<\>]*|\&[\<\>]*|[0-9][\<\>]*|[0-9][0-9][\<\>]*)
+              t=${t#[0-9]}
+              t=${t#[0-9]}
+              t=${t#\&}
+              t=${t#[\<\>]}
+              t=${t#[\<\>]}
+              ;;
+          esac
+          case "$t" in
+            *[[:space:]][/\\\~\$.]*|*[[:space:]][A-Za-z]:[/\\]*) continue ;;
+            [/\\\~\$]*|[A-Za-z]:[/\\]*) w=$t ;;
             *) continue ;;
           esac
         fi
@@ -288,9 +300,11 @@ check_files() {
 # check_text <text>: refuses text that names .kobiton with one of the files (a name that
 # no letter, digit or _ comes before: requests.Session names none), a wildcard right
 # inside it, or -Recurse; for PowerShell commands and here-documents run as code. A
-# Kobiton host name (api.kobiton.com) is no folder
+# Kobiton host name (api.kobiton.com) is no folder, and neither is a .kobiton folder with a
+# plain folder in it (the skills' workspace, .kobiton/sessions)
 check_text() {
   local t=${1//.[Kk][Oo][Bb][Ii][Tt][Oo][Nn].[A-Za-z0-9]/ } w
+  t=${t//.[Kk][Oo][Bb][Ii][Tt][Oo][Nn][\/\\][A-Za-z0-9]/ }
   shopt -s nocasematch
   case "$t" in
     *.kobiton*)
@@ -758,9 +772,10 @@ LINE_COUNT=$((LINE_COUNT + 1))
 
 # PowerShell commands: one level per ( ), $( ), @( ), { } and @{ }, in pd. PW holds a
 # level's words (each ended by SEP), PC the word being read, PI that a word is open and
-# PQ that the level reads double-quoted text. PS_SQ: inside single quotes. PS_JOIN: a
-# backtick ended the piece read, outside quotes. PS_COMMENT: the rest of the line is a
-# comment
+# PQ that the level reads double-quoted text (h: the text of an @" here-string). PS_SQ:
+# inside single quotes. PS_JOIN: a backtick ended the piece read, outside quotes.
+# PS_COMMENT: the rest of the line is a comment. PS_HERE: the mark that ends the here-string
+# being read ('@ or "@), PS_HERE_PD its level. PS_LAST: the piece read ends its line
 PS_SYNTAX='[ ;|&#@(){}"$'"$QUOTE$BACKTICK$TAB$NL]"
 PS_IN_QUOTES='["$'"$BACKTICK]"
 
@@ -780,9 +795,10 @@ ps_endword() {
   fi
 }
 
-# ps_endcmd: checks the command the level read, past an assignment ($x = kobiton ...)
+# ps_endcmd: checks the command the level read, past an assignment ($x = kobiton ...,
+# [string]$x = ..., $a, $b = ..., $x += ...), return and the dot operator
 ps_endcmd() {
-  local words count i=0 w
+  local words count i=0 j=0 w
   ps_endword
   [ -n "${PW[pd]}" ] || return 0
   set -f
@@ -793,14 +809,34 @@ ps_endcmd() {
   set +f
   PW[pd]=""
   count=${#words[@]}
-  w=${words[0]}
-  case "$w" in
-    '$'*=*)
-      words[0]=${w#*=}
-      [ -n "${words[0]}" ] || i=1
+  case "${words[0]}" in
+    '$'*|'['*)
+      # The targets, up to the word that holds the operator
+      while [ $j -lt $count ]; do
+        w=${words[j]}
+        case "$w" in
+          *=)
+            i=$((j + 1))
+            break
+            ;;
+          *=*)
+            words[j]=${w#*=}
+            i=$j
+            break
+            ;;
+          '$'*|'['*|,) ;;
+          *) break ;;
+        esac
+        j=$((j + 1))
+      done
       ;;
-    '$'*) case "${words[1]}" in *=) i=2 ;; esac ;;
   esac
+  while [ $i -lt $count ]; do
+    case "${words[i]}" in
+      [Rr][Ee][Tt][Uu][Rr][Nn]|.) i=$((i + 1)) ;;
+      *) break ;;
+    esac
+  done
   [ $i -lt $count ] || return 0
   ! is_kobiton "${words[i]}" || check_args "${words[@]:$((i + 1))}"
 }
@@ -838,8 +874,11 @@ ps_piece() {
       rest=${rest:1}
       case "$c" in
         '"')
-          # Two double quotes inside double quotes are one
-          if [ "${rest:0:1}" = '"' ]; then
+          if [ "${PQ[pd]}" = h ]; then
+            # A double quote in the text of an @" here-string is text
+            PC[pd]="${PC[pd]}\""
+          elif [ "${rest:0:1}" = '"' ]; then
+            # Two double quotes inside double quotes are one
             PC[pd]="${PC[pd]}\""
             rest=${rest:1}
           else
@@ -921,6 +960,19 @@ ps_piece() {
             PI[pd]=1
             rest=${rest:$((${#text} + 1))}
             ;;
+          "@$QUOTE"|'@"')
+            PC[pd]="${PC[pd]}@"
+            PI[pd]=1
+            text=${rest:1}
+            # @' or @" at the end of a line starts a here-string, whose text runs to a line
+            # that starts with '@ or "@
+            if [ -n "$PS_LAST" ] && [ -z "${text//[[:space:]]/}" ]; then
+              PS_HERE=${rest:0:1}@
+              PS_HERE_PD=$pd
+              [ "$PS_HERE" != '"@' ] || PQ[pd]=h
+              return 0
+            fi
+            ;;
           *)
             PC[pd]="${PC[pd]}$c"
             PI[pd]=1
@@ -967,6 +1019,9 @@ check_powershell() {
   PS_SQ=""
   PS_JOIN=""
   PS_COMMENT=""
+  PS_HERE=""
+  PS_HERE_PD=0
+  PS_LAST=""
   set -f
   IFS=$NL
   # shellcheck disable=SC2206
@@ -976,6 +1031,21 @@ check_powershell() {
   while [ $k -lt ${#lines[@]} ]; do
     line=${lines[k]}
     k=$((k + 1))
+    if [ -n "$PS_HERE" ]; then
+      if [ "${line:0:2}" = "$PS_HERE" ]; then
+        # The line that ends the here-string: read on after its mark
+        while [ $pd -gt $PS_HERE_PD ]; do
+          ps_endcmd
+          pd=$((pd - 1))
+        done
+        PQ[pd]=""
+        PS_HERE=""
+        line=${line:2}
+      elif [ "$PS_HERE" != '"@' ]; then
+        # A line of an @' here-string is text
+        continue
+      fi
+    fi
     set -f
     IFS=';'
     # shellcheck disable=SC2206
@@ -996,6 +1066,8 @@ check_powershell() {
           ps_endcmd
         fi
       fi
+      PS_LAST=""
+      [ $((j + 1)) -lt $count ] || PS_LAST=1
       ps_piece "${pieces[j]}"
       j=$((j + 1))
     done
@@ -1003,7 +1075,7 @@ check_powershell() {
     # The newline at the end of the line
     if [ -n "$PS_JOIN" ]; then
       PS_JOIN=""
-    elif [ -n "$PS_SQ${PQ[pd]}" ]; then
+    elif [ -n "$PS_SQ${PQ[pd]}$PS_HERE" ]; then
       PC[pd]="${PC[pd]}$NL"
     else
       ps_endcmd
@@ -1011,6 +1083,7 @@ check_powershell() {
   done
   # The end of the command closes every level still open
   PS_SQ=""
+  PS_HERE=""
   while [ $pd -gt 0 ]; do
     ps_endcmd
     pd=$((pd - 1))

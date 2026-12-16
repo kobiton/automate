@@ -293,7 +293,14 @@ describe('kobiton-guard.sh: kobiton session create', () => {
     'kobiton -u R5CT1234ABC session create # --hide',
     'kobiton -u R5CT1234ABC session create <# --hide #>',
     'kobiton -u R5CT1234ABC session `\ncreate',
-    'kobiton -l trace -u R5CT1234ABC session create --hide'
+    'kobiton -l trace -u R5CT1234ABC session create --hide',
+    'return kobiton -u R5CT1234ABC session create',
+    '. kobiton -u R5CT1234ABC session create',
+    '[string]$s = kobiton -u R5CT1234ABC session create',
+    '$a, $b = kobiton -u R5CT1234ABC session create',
+    '$s += kobiton -u R5CT1234ABC session create',
+    "git commit -m @'\nfix: don't print the token\n'@\nkobiton -u R5CT1234ABC session create",
+    'Write-Output @"\ntoken: $(kobiton -u R5CT1234ABC session create)\n"@'
   ])('refuses the PowerShell command %j', (command) => {
     expect(refused(run(command, {tool: 'PowerShell'}))).toBe(true)
   })
@@ -308,7 +315,11 @@ describe('kobiton-guard.sh: kobiton session create', () => {
     'Write-Output "run kobiton session create with --hide"',
     'kobiton session create --help',
     '# kobiton -u R5CT1234ABC session create',
-    '<# kobiton -u R5CT1234ABC session create #> Get-Date'
+    '<# kobiton -u R5CT1234ABC session create #> Get-Date',
+    '[string]$s = kobiton -u R5CT1234ABC session create --hide',
+    "git commit -m @'\nfix: don't print the token\nkobiton session create now hides it\n'@",
+    'git commit -m @"\nkobiton session create, don\'t forget "--hide"\n"@',
+    "$m = @'\nkobiton -u R5CT1234ABC session create\n'@; Write-Output $m"
   ])('allows the PowerShell command %j', (command) => {
     expect(run(command, {tool: 'PowerShell'}).stdout).toBe('')
   })

@@ -76,7 +76,8 @@ describe('kobiton-guard.sh: the files in ~/.kobiton', () => {
     'cd ~/.kobiton 2>/dev/null && cat .credentials',
     'cat ~/.kobiton/{.credentials,.session}',
     'cat ~/.kobiton//.credentials',
-    'cat ~/.kobiton/./.credentials'
+    'cat ~/.kobiton/./.credentials',
+    'cat < "/Users/Ann Lee/.kobiton/.credentials"'
   ])('refuses %j', (command) => {
     expect(refused(bash(command))).toBe(true)
   })
@@ -113,6 +114,8 @@ describe('kobiton-guard.sh: the files in ~/.kobiton', () => {
     'chmod 600 ~/.kobiton/.credentials',
     'rm -f ~/.kobiton/.setup-pending',
     'git commit -m "/Users/Ann Lee: never cat ~/.kobiton/.credentials in a review"',
+    'git commit -m "/automate:setup saves ~/.kobiton/.credentials"',
+    'git commit -m "/automate:setup keeps the key in .kobiton/.credentials"',
     'python3 - <<EOF\nimport requests\nr = requests.Session().get("https://api.kobiton.com/v1/devices")\nEOF',
     'node - <<\'EOF\'\nconst d = remote({hostname: "api.kobiton.com"}); console.log(d.sessionId)\nEOF',
     'python3 - <<\'EOF\'\nhome = os.path.expanduser("~/.kobiton"); s = requests.Session()\nEOF'
@@ -153,7 +156,8 @@ describe('kobiton-guard.sh: the files in ~/.kobiton', () => {
     'cd ~\\.kobiton; Get-Content .credentials',
     'Get-ChildItem ~/.kobiton -Recurse | Get-Content',
     'Get-Content ~\\.kobiton\\*',
-    'Get-Content (Join-Path $HOME ".kobiton" ".credentials")'
+    'Get-Content (Join-Path $HOME ".kobiton" ".credentials")',
+    'Get-Content .kobiton\\sessions\\1\\caps.json; Get-Content ~\\.kobiton\\.session'
   ])('refuses the PowerShell command %j', (command) => {
     expect(refused(powershell(command))).toBe(true)
   })
@@ -162,7 +166,10 @@ describe('kobiton-guard.sh: the files in ~/.kobiton', () => {
     'Test-Path ~/.kobiton',
     'kobiton -u R5CT1234ABC session create --hide',
     'Get-Content .\\README.md',
-    '$r = Invoke-RestMethod https://api.kobiton.com/v1/sessions/1; $r.sessionId'
+    '$r = Invoke-RestMethod https://api.kobiton.com/v1/sessions/1; $r.sessionId',
+    'Get-ChildItem .kobiton\\sessions -Recurse',
+    'Remove-Item .kobiton\\sessions\\1 -Recurse',
+    '(Get-Content .kobiton\\sessions\\1\\caps.json | ConvertFrom-Json).sessionId'
   ])('allows the PowerShell command %j', (command) => {
     expect(powershell(command)).toBe('')
   })
