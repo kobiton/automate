@@ -421,6 +421,8 @@ skip_arith() {
 IN_COMMAND='[<>&|()#"\\$'"$QUOTE$BACKTICK]"
 IN_QUOTES='["\\$'"$BACKTICK]"
 IN_BODY='[\\$'"$BACKTICK]"
+# A $ or a backtick: a substitution may start there
+IN_SUBST="[\$$BACKTICK]"
 
 # read_piece: reads rest, a piece of a line with no ; in it
 read_piece() {
@@ -778,7 +780,7 @@ read_bodies() {
       [ -z "$HD_CODE" ] || check_text "$line"
       [ -n "$hd" ] || continue
       if [ $d -eq $hd ]; then
-        case "$line" in *'$'*|*"$BACKTICK"*) ;; *) continue ;; esac
+        case "$line" in *$IN_SUBST*) ;; *) continue ;; esac
       fi
       read_line
       if [ -n "$ESC" ]; then
