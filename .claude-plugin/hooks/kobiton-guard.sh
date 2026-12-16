@@ -1,7 +1,7 @@
 #!/bin/bash
 # PreToolUse hook (Bash, PowerShell, Read, Grep): keeps Kobiton secrets out of the
 # conversation. It refuses
-# - `kobiton session create` without --hide, or with a log level other than
+# - kobiton session create without --hide, or with a log level other than
 #   off|error|warn|info|debug (the CLI takes any text as the level): either prints the
 #   session token;
 # - reading ~/.kobiton/.credentials (the API key), ~/.kobiton/.setup-pending (its verifier
@@ -57,7 +57,7 @@ safe_level() {
   return 1
 }
 
-# check_args <words after kobiton>: refuses `session create` without --hide or at an
+# check_args <words after kobiton>: refuses session create without --hide or at an
 # unsafe log level; the command is the first word naming one, so unknown values pass over
 check_args() {
   local w command="" sub="" hide="" help="" loud="" skip=""
@@ -253,11 +253,11 @@ check_text() {
     *.kobiton*)
       case "$t" in *.credentials*|*.setup-pending*|*.session*|*-recurse*) refuse "$NO_FILE" ;; esac
       set -f
-      IFS=$' \t\n"\'(),;|'
+      IFS=" (),;|\"$QUOTE$TAB$NL"
       for w in $t; do
         ! file_word "$w" || refuse "$NO_FILE"
       done
-      IFS=$' \t\n'
+      IFS=" $TAB$NL"
       set +f
       ;;
   esac
@@ -267,13 +267,20 @@ check_text() {
 # The reader keeps one level per open $( ), ( ), backtick or double quote, in d. M holds a
 # level's kind: c (the command), s ($( )), p (( ) of a subshell or a function), r (<( ) or
 # >( )), b (backtick) or q (double quote). The
-# words of a command level: W (done, each ended by an \x1f), CW (the one being read), IW
+# words of a command level: W (done, each ended by SEP), CW (the one being read), IW
 # (a word is open, set by "" too) and RD (it ends in a redirection, so a space keeps it
 # open for the file). o is the command level that a character read now belongs to.
 # SQ: inside single quotes. ESC: a backslash ended the piece read, outside quotes (c) or
 # inside double quotes (q). COMMENT: the rest of the line is a comment.
 SEP=$'\x1f'
 NL=$'\n'
+TAB=$'\t'
+QUOTE="'"
+BACKTICK='`'
+# Bracket patterns: a double quote, a single quote or a backslash; a backslash or a
+# single quote
+QUOTE_CLASS="[\"$QUOTE\\\\]"
+ANSI_CLASS="[\\\\$QUOTE]"
 d=0
 o=0
 M[0]=c
@@ -327,7 +334,7 @@ endcmd() {
         IFS=$SEP
         # shellcheck disable=SC2206
         words=(${W[o]})
-        IFS=$' \t\n'
+        IFS=" $TAB$NL"
         set +f
         check_simple "${words[@]}"
         check_files "${words[@]}"
@@ -344,10 +351,10 @@ add_words() {
   case "$text" in [\ \	]*) lead=1 ;; esac
   case "$text" in *[\ \	]) trail=1 ;; esac
   set -f
-  IFS=$' \t'
+  IFS=" $TAB"
   # shellcheck disable=SC2206
   parts=($text)
-  IFS=$' \t\n'
+  IFS=" $TAB$NL"
   set +f
   count=${#parts[@]}
   if [ $count -eq 0 ]; then
@@ -375,9 +382,9 @@ read_heredoc() {
   case "$rest" in -*) dash=1; rest=${rest:1} ;; esac
   rest=${rest#"${rest%%[! 	]*}"}
   case "$rest" in
-    \'*)
+    "$QUOTE"*)
       rest=${rest:1}
-      delim=${rest%%\'*}
+      delim=${rest%%"$QUOTE"*}
       rest=${rest:$((${#delim} + 1))}
       quoted=1
       ;;
@@ -391,7 +398,7 @@ read_heredoc() {
       case "$rest" in \\*) quoted=1; rest=${rest:1} ;; esac
       delim=${rest%%[	 \&\|\(\)\<\>]*}
       rest=${rest:${#delim}}
-      case "$delim" in *[\"\'\\]*) quoted=1; delim=${delim//[\"\'\\]/} ;; esac
+      case "$delim" in *$QUOTE_CLASS*) quoted=1; delim=${delim//$QUOTE_CLASS/} ;; esac
       ;;
   esac
   HD_DASH[HD_COUNT]=$dash
@@ -411,30 +418,30 @@ skip_arith() {
 # The characters a level reads as syntax. Levels: c the command, s $( ), r <( ) and >( ),
 # p ( ), b backticks, q double quotes, h the body of a here-document whose delimiter is
 # not quoted, which bash reads as double-quoted text with no closing quote
-IN_COMMAND=$'[&|()`"\'\\\\$#<>]'
-IN_QUOTES=$'["\\\\$`]'
-IN_BODY=$'[\\\\$`]'
+IN_COMMAND='[<>&|()#"\\$'"$QUOTE$BACKTICK]"
+IN_QUOTES='["\\$'"$BACKTICK]"
+IN_BODY='[\\$'"$BACKTICK]"
 
 # read_piece: reads rest, a piece of a line with no ; in it
 read_piece() {
   local n c kind
   while [ -n "$rest" ]; do
     if [ "$SQ" = a ]; then
-      # $'...', where a backslash escapes the next character, a quote included
-      text=${rest%%[\\\']*}
+      # ANSI-C quoting, where a backslash escapes the next character, a quote included
+      text=${rest%%$ANSI_CLASS*}
       CW[o]="${CW[o]}$text"
       rest=${rest:${#text}}
       case "$rest" in
         '') return ;;
-        \'*) rest=${rest:1}; SQ="" ;;
+        "$QUOTE"*) rest=${rest:1}; SQ="" ;;
         *) CW[o]="${CW[o]}${rest:1:1}"; rest=${rest:2} ;;
       esac
       continue
     fi
     if [ -n "$SQ" ]; then
       case "$rest" in
-        *\'*)
-          text=${rest%%\'*}
+        *"$QUOTE"*)
+          text=${rest%%"$QUOTE"*}
           CW[o]="${CW[o]}$text"
           rest=${rest:$((${#text} + 1))}
           SQ=""
@@ -472,7 +479,7 @@ read_piece() {
         \\)
           case "${rest:0:1}" in
             '') ESC=q ;;
-            \$|\`|\"|\\) CW[o]="${CW[o]}${rest:0:1}"; rest=${rest:1} ;;
+            '$'|"$BACKTICK"|'"'|"\\") CW[o]="${CW[o]}${rest:0:1}"; rest=${rest:1} ;;
             *) CW[o]="${CW[o]}\\" ;;
           esac
           ;;
@@ -483,7 +490,7 @@ read_piece() {
             *) CW[o]="${CW[o]}\$" ;;
           esac
           ;;
-        \`) push b ;;
+        "$BACKTICK") push b ;;
       esac
       continue
     fi
@@ -556,7 +563,7 @@ read_piece() {
             ;;
         esac
         ;;
-      \`)
+      "$BACKTICK")
         if [ "${M[d]}" = b ]; then
           endcmd
           pop
@@ -572,7 +579,7 @@ read_piece() {
         RD[o]=""
         push q
         ;;
-      \')
+      "$QUOTE")
         IW[o]=1
         RD[o]=""
         SQ=1
@@ -592,7 +599,7 @@ read_piece() {
         case "$rest" in
           '(('*) CW[o]="${CW[o]}\$()"; IW[o]=1; RD[o]=""; skip_arith ;;
           '('*) rest=${rest:1}; push s ;;
-          \'*) rest=${rest:1}; IW[o]=1; RD[o]=""; SQ=a ;;
+          "$QUOTE"*) rest=${rest:1}; IW[o]=1; RD[o]=""; SQ=a ;;
           *) CW[o]="${CW[o]}\$"; IW[o]=1; RD[o]="" ;;
         esac
         ;;
@@ -643,7 +650,7 @@ case "$tool" in
   *) exit 0 ;;
 esac
 
-# tool_input.command as JSON wrote it: the text after `"command":"`, escapes included.
+# tool_input.command as JSON wrote it: the text after the command key, escapes included.
 head=${input%%\"command\":*}
 [ "$head" != "$input" ] || exit 0
 rest=${input:$((${#head} + 10))}
@@ -651,12 +658,12 @@ rest=${rest#"${rest%%[! ]*}"}
 case "$rest" in \"*) rest=${rest:1} ;; *) exit 0 ;; esac
 
 # The command, unescaped, in LINES. Split at every backslash: a piece starts with the
-# escaped character; an empty one is half of `\\`
+# escaped character; an empty one is half of an escaped backslash
 set -f
-IFS='\'
+IFS="\\"
 # shellcheck disable=SC2206
 pieces=($rest)
-IFS=$' \t\n'
+IFS=" $TAB$NL"
 set +f
 LINE_COUNT=0
 line=""
@@ -681,7 +688,7 @@ for piece in "${pieces[@]}"; do
         LINE_COUNT=$((LINE_COUNT + 1))
         line=""
         ;;
-      t) line="$line"$'\t' ;;
+      t) line="$line$TAB" ;;
       \") line="$line\"" ;;
       /) line="$line/" ;;
       # \r \b \f \uXXXX: a character the shell reads as no syntax
@@ -718,7 +725,7 @@ read_line() {
   IFS=';'
   # shellcheck disable=SC2206
   semis=($line)
-  IFS=$' \t\n'
+  IFS=" $TAB$NL"
   set +f
   count=${#semis[@]}
   case "$line" in *\;) semis[count]=""; count=$((count + 1)) ;; esac
@@ -771,7 +778,7 @@ read_bodies() {
       [ -z "$HD_CODE" ] || check_text "$line"
       [ -n "$hd" ] || continue
       if [ $d -eq $hd ]; then
-        case "$line" in *[\$\`]*) ;; *) continue ;; esac
+        case "$line" in *'$'*|*"$BACKTICK"*) ;; *) continue ;; esac
       fi
       read_line
       if [ -n "$ESC" ]; then
