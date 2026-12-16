@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {resolve, join} from 'node:path'
 
 const HOOKS = resolve(import.meta.dirname, '..', '.claude-plugin', 'hooks')
-const HOOK = join(HOOKS, 'require-session-hide.sh')
+const HOOK = join(HOOKS, 'kobiton-guard.sh')
 const BASH = '/bin/bash'
 
 // Runs the hook as Claude Code does: the PreToolUse input on stdin. PATH names no folder, so the
@@ -30,7 +30,7 @@ const refused = (r) => {
   return true
 }
 
-describe('require-session-hide.sh', () => {
+describe('kobiton-guard.sh: kobiton session create', () => {
   it.each([
     'kobiton session create',
     'kobiton -u R5CT1234ABC session create',
@@ -261,12 +261,12 @@ describe('require-session-hide.sh', () => {
 })
 
 describe('hooks.json', () => {
-  it('runs the one script on every Bash call, by its full path under the plugin folder', () => {
+  it('runs the one script on every Bash, PowerShell, Read and Grep call, by its full path under the plugin folder', () => {
     const config = JSON.parse(readFileSync(join(HOOKS, 'hooks.json'), 'utf8'))
     expect(Object.keys(config.hooks)).toEqual(['PreToolUse'])
     expect(config.hooks.PreToolUse).toEqual([{
-      matcher: 'Bash',
-      hooks: [{type: 'command', command: 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/require-session-hide.sh"', timeout: 5}]
+      matcher: 'Bash|PowerShell|Read|Grep',
+      hooks: [{type: 'command', command: 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/kobiton-guard.sh"', timeout: 5}]
     }])
   })
 })

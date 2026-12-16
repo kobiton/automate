@@ -1,20 +1,34 @@
 #!/bin/bash
-# PreToolUse hook (Bash): refuses `kobiton session create` without --hide, or with a
-# log level other than off|error|warn|info|debug (the CLI takes any text as the level);
-# either prints the session token into the conversation.
+# PreToolUse hook (Bash, PowerShell, Read, Grep): keeps Kobiton secrets out of the
+# conversation. It refuses
+# - `kobiton session create` without --hide, or with a log level other than
+#   off|error|warn|info|debug (the CLI takes any text as the level): either prints the
+#   session token;
+# - reading ~/.kobiton/.credentials (the API key), ~/.kobiton/.setup-pending (its verifier
+#   redeems the exchange token that setup shows in the conversation for the key) or
+#   ~/.kobiton/.session (the session token), in any letter case.
 # stdin: the hook JSON. stdout: a deny decision or nothing. Exits 0: unreadable input runs.
-# Reads quotes, backslashes, comments, here-documents, $( ), backticks and ( ) as bash
-# does, and checks every simple command (split at ; & | and newlines outside quotes) whose
-# command word is kobiton (any path, .exe), also after NAME=value, redirections,
-# if/then/do/!/{ and env, nohup, time, nice, command, exec or timeout with their options.
-# Not seen: kobiton in another program's arguments (bash -c, xargs) or behind a variable.
+# Read and Grep: a path naming one of the files (Grep: or the folder). PowerShell: the
+# command, read as text. Bash: reads quotes, backslashes, comments, here-documents, $( ),
+# backticks and ( ) as bash does, and checks every simple command (split at ; & | and
+# newlines outside quotes) for
+# - a kobiton command word (any path, .exe), also after NAME=value, redirections,
+#   if/then/do/!/{ and env, nohup, time, nice, command, exec or timeout with their options;
+# - a word naming one of the files or holding a wildcard right inside the folder, the folder
+#   given to a program that reads what it holds, and after cd into the folder, a file's
+#   name, a wildcard or the folder itself. The folder is a .kobiton that a path leads to
+#   (~/.kobiton): a bare .kobiton is the skills' folder in the workspace. Quoted text with a
+#   space in it, and here-document bodies, count only where an interpreter or a shell runs
+#   them (python, node, bash, eval).
+# Not seen: a name behind a variable or in a file a program reads, and kobiton in another
+# program's arguments (bash -c, xargs).
 # Builtins only, no temporary file (bash 3.2 writes here-strings to one). Bash 3.2 copies
 # a string at every step through it, so the command is read in lines, each line in pieces
 # split at ;, and from one syntax character to the next.
 
 LC_ALL=C
 IFS= read -r -d '' input || true
-case "$input" in *kobiton*session*create*) ;; *) exit 0 ;; esac
+case "$input" in *kobiton*session*create*|*.[Kk][Oo][Bb][Ii][Tt][Oo][Nn]*) ;; *) exit 0 ;; esac
 
 # refuse <reason, with no quote or backslash in it>
 refuse() {
@@ -23,6 +37,7 @@ refuse() {
 }
 NEEDS_HIDE='kobiton session create needs --hide: without it the CLI prints the session token into this conversation. Run the same command with --hide after create.'
 NO_TRACE='kobiton session create at log level trace prints the response that carries the session token into this conversation, with --hide too. Run the same command at log level off, error, warn, info or debug, or with no log level option.'
+NO_FILE='This could read ~/.kobiton/.credentials (the Kobiton API key), ~/.kobiton/.setup-pending (it redeems a setup token for the key) or ~/.kobiton/.session (the session token) into this conversation. Leave these files to the kobiton CLI, the virtualUSB client and the plugin scripts, which read them themselves; /automate:doctor checks the saved profile.'
 
 # is_kobiton <word>: the word, less its folders, is kobiton or kobiton.exe
 is_kobiton() {
@@ -84,8 +99,10 @@ check_args() {
 }
 
 # check_simple <words of one simple command>: finds its command word, past assignments,
-# redirections, keywords and the programs a command is run under, and checks a kobiton
+# redirections, keywords and the programs a command is run under, keeps it in CMD, and
+# checks a kobiton
 check_simple() {
+  CMD=""
   while [ $# -gt 0 ]; do
     case "$1" in
       [A-Za-z_]*=*|[\<\>]*|\&[\<\>]*|[0-9][\<\>]*|[0-9][0-9][\<\>]*|if|then|else|elif|while|until|do|!|\{|nohup) shift ;;
@@ -133,6 +150,7 @@ check_simple() {
         [ $# -eq 0 ] || shift
         ;;
       *)
+        CMD=$1
         if is_kobiton "$1"; then
           shift
           check_args "$@"
@@ -141,6 +159,109 @@ check_simple() {
         ;;
     esac
   done
+}
+
+# The checks below run with nocasematch on: the file systems of macOS and Windows ignore
+# letter case.
+
+# is_code <word>: the word, less its folders, is an interpreter or a shell, whose quoted
+# text and here-documents are code
+is_code() {
+  local name=${1##*/}
+  name=${name##*\\}
+  case "$name" in
+    python*|node|node.exe|nodejs|deno|bun|ruby|perl|php|bash|sh|zsh|dash|ksh|fish|pwsh|pwsh.exe|powershell|powershell.exe|osascript|awk|gawk|mawk|nawk|eval) return 0 ;;
+  esac
+  return 1
+}
+
+# file_word <word>: the word names one of the files, or holds a wildcard right inside a
+# .kobiton/ that a path leads to (~/.kobiton/*: a bare .kobiton/ is the skills' folder in
+# the workspace)
+file_word() {
+  local tail
+  case "$1" in
+    *.kobiton[/\\].credentials*|*.kobiton[/\\].setup-pending*|*.kobiton[/\\].session*) return 0 ;;
+    *[/\\].kobiton[/\\]*)
+      tail=${1##*.[Kk][Oo][Bb][Ii][Tt][Oo][Nn][/\\]}
+      case "$tail" in *[/\\]*) ;; *[\*\?\[]*) return 0 ;; esac
+      ;;
+  esac
+  return 1
+}
+
+# is_folder <word>: the word is a .kobiton folder that a path leads to
+is_folder() {
+  case "$1" in *[/\\].kobiton|*[/\\].kobiton[/\\]|*[/\\].kobiton[/\\].) return 0 ;; esac
+  return 1
+}
+
+# check_files <words of one simple command>: refuses one that could read one of the files.
+# CMD is its command word (check_simple). Sets IN_FOLDER after a cd into the folder, and
+# HD_CODE when an interpreter or a shell reads this line's here-documents
+check_files() {
+  local w code="" folder="" named="" last="" name=${CMD##*/}
+  name=${name##*\\}
+  shopt -s nocasematch
+  if is_code "$name"; then
+    code=1
+    [ $HD_COUNT -eq 0 ] || HD_CODE=1
+  fi
+  for w in "$@"; do
+    last=$w
+    case "$w" in *[[:space:]]*) [ -n "$code" ] || continue ;; esac
+    ! file_word "$w" || refuse "$NO_FILE"
+    if is_folder "$w"; then
+      folder=1
+      continue
+    fi
+    if [ -z "$IN_FOLDER" ]; then
+      case "$w" in .credentials*|.setup-pending*|.session*) named=1 ;; esac
+      continue
+    fi
+    case "$w" in
+      .|./) folder=1 ;;
+      .credentials*|.setup-pending*|.session*|./.credentials*|./.setup-pending*|./.session*) refuse "$NO_FILE" ;;
+      */*|*\\*) ;;
+      *[\*\?\[]*) refuse "$NO_FILE" ;;
+    esac
+  done
+  # The folder and a file's name apart: find ~/.kobiton -name .credentials
+  [ -z "$folder" ] || [ -z "$named" ] || refuse "$NO_FILE"
+  if [ -n "$folder" ]; then
+    case "$name" in
+      grep|egrep|fgrep|rg|ag|ack|tar|zip|7z|cp|rsync|scp) refuse "$NO_FILE" ;;
+      find)
+        for w in "$@"; do
+          case "$w" in -exec|-execdir|-ok|-okdir) refuse "$NO_FILE" ;; esac
+        done
+        ;;
+    esac
+  fi
+  case "$name" in
+    cd|pushd) if is_folder "$last"; then IN_FOLDER=1; else IN_FOLDER=""; fi ;;
+  esac
+  shopt -u nocasematch
+}
+
+# check_text <text>: refuses text that names .kobiton with one of the files, a wildcard
+# right inside it, or -Recurse; for PowerShell commands and here-documents run as code
+check_text() {
+  local t=$1 w
+  shopt -s nocasematch
+  case "$t" in
+    *.kobiton*)
+      case "$t" in *.credentials*|*.setup-pending*|*.session*|*-recurse*) refuse "$NO_FILE" ;; esac
+      set -f
+      IFS=$' \t\n"\'(),;|'
+      for w in $t; do
+        ! file_word "$w" || refuse "$NO_FILE"
+      done
+      IFS=$' \t\n'
+      set +f
+      ;;
+  esac
+  shopt -u nocasematch
 }
 
 # The reader keeps one level per open $( ), ( ), backtick or double quote, in d. M holds a
@@ -164,6 +285,9 @@ SQ=""
 ESC=""
 COMMENT=""
 HD_COUNT=0
+HD_CODE=""
+IN_FOLDER=""
+CMD=""
 
 push() {
   d=$((d + 1))
@@ -194,17 +318,22 @@ endword() {
 endcmd() {
   local words
   endword
-  case "${W[o]}" in
-    *kobiton*)
-      set -f
-      IFS=$SEP
-      # shellcheck disable=SC2206
-      words=(${W[o]})
-      IFS=$' \t\n'
-      set +f
-      check_simple "${words[@]}"
-      ;;
-  esac
+  if [ -n "${W[o]}" ]; then
+    # After a cd into the folder (1), with a here-document open (1-9), or with kobiton in
+    # a word (0, then the words)
+    case "$IN_FOLDER$HD_COUNT${W[o]}" in
+      1*|0*[Kk][Oo][Bb][Ii][Tt][Oo][Nn]*|[1-9]*)
+        set -f
+        IFS=$SEP
+        # shellcheck disable=SC2206
+        words=(${W[o]})
+        IFS=$' \t\n'
+        set +f
+        check_simple "${words[@]}"
+        check_files "${words[@]}"
+        ;;
+    esac
+  fi
   W[o]=""
 }
 
@@ -457,6 +586,41 @@ read_piece() {
   done
 }
 
+# path_value <name>: the tool_input field <name>, a JSON string, in value, with / for each
+# \\ and \/ and with no /./
+path_value() {
+  local v=${input#*\"tool_input\"}
+  value=""
+  case "$v" in *\"$1\":*) ;; *) return ;; esac
+  v=${v#*\"$1\":}
+  v=${v#"${v%%[! ]*}"}
+  case "$v" in \"*) v=${v:1} ;; *) return ;; esac
+  v=${v%%\"*}
+  v=${v//\\\\//}
+  v=${v//\\\//\/}
+  value=${v//\/.\//\/}
+}
+
+tool=${input#*\"tool_name\":}
+[ "$tool" != "$input" ] || exit 0
+tool=${tool#"${tool%%[! ]*}"}
+tool=${tool#\"}
+tool=${tool%%\"*}
+case "$tool" in
+  Read|Grep)
+    if [ "$tool" = Read ]; then path_value file_path; else path_value path; fi
+    shopt -s nocasematch
+    case "$value" in
+      */.kobiton/.credentials|*/.kobiton/.setup-pending|*/.kobiton/.session) refuse "$NO_FILE" ;;
+      .kobiton/.credentials|.kobiton/.setup-pending|.kobiton/.session) refuse "$NO_FILE" ;;
+    esac
+    [ "$tool" = Read ] || ! is_folder "$value" || refuse "$NO_FILE"
+    exit 0
+    ;;
+  Bash|PowerShell) ;;
+  *) exit 0 ;;
+esac
+
 # tool_input.command as JSON wrote it: the text after `"command":"`, escapes included.
 head=${input%%\"command\":*}
 [ "$head" != "$input" ] || exit 0
@@ -514,6 +678,17 @@ done
 LINES[LINE_COUNT]=$line
 LINE_COUNT=$((LINE_COUNT + 1))
 
+if [ "$tool" = PowerShell ]; then
+  text=""
+  i=0
+  while [ $i -lt $LINE_COUNT ]; do
+    text="$text${LINES[i]}$NL"
+    i=$((i + 1))
+  done
+  check_text "$text"
+  exit 0
+fi
+
 i=0
 while [ $i -lt $LINE_COUNT ]; do
   line=${LINES[i]}
@@ -544,11 +719,11 @@ while [ $i -lt $LINE_COUNT ]; do
     fi
     rest=${semis[j]}
     j=$((j + 1))
-    # A piece with no syntax character and no kobiton, at the start of a command, is a
-    # simple command that runs no kobiton
-    if [ $d -eq 0 ] && [ -z "$SQ$ESC${IW[0]}${W[0]}" ]; then
+    # A piece with no syntax character and no kobiton, at the start of a command and
+    # outside the folder, is a simple command that runs no kobiton and reads no file
+    if [ $d -eq 0 ] && [ -z "$SQ$ESC${IW[0]}${W[0]}$IN_FOLDER" ]; then
       case "$rest" in
-        *$IN_COMMAND*|*kobiton*) ;;
+        *$IN_COMMAND*|*[Kk][Oo][Bb][Ii][Tt][Oo][Nn]*) ;;
         *) continue ;;
       esac
     fi
@@ -563,7 +738,8 @@ while [ $i -lt $LINE_COUNT ]; do
     CW[o]="${CW[o]}$NL"
   else
     endcmd
-    # The bodies of the here-documents this line opened
+    # The bodies of the here-documents this line opened: code when an interpreter or a
+    # shell reads them
     k=0
     while [ $k -lt $HD_COUNT ]; do
       while [ $i -lt $LINE_COUNT ]; do
@@ -571,10 +747,12 @@ while [ $i -lt $LINE_COUNT ]; do
         i=$((i + 1))
         [ -z "${HD_DASH[k]}" ] || line=${line#"${line%%[!	]*}"}
         [ "$line" != "${HD_DELIM[k]}" ] || break
+        [ -z "$HD_CODE" ] || check_text "$line"
       done
       k=$((k + 1))
     done
     HD_COUNT=0
+    HD_CODE=""
   fi
 done
 

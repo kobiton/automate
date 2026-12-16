@@ -1,13 +1,13 @@
 {
-  "description": "Refuses a kobiton session create without --hide, so the CLI never prints a session token into the conversation.",
+  "description": "Keeps Kobiton secrets out of the conversation: refuses a kobiton session create without --hide, and reading ~/.kobiton/.credentials, .setup-pending or .session.",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell|Read|Grep",
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/require-session-hide.sh\"",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/kobiton-guard.sh\"",
             "timeout": 5
           }
         ]

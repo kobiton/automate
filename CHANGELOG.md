@@ -22,13 +22,14 @@ The skill's device shell notes follow the CLI: `device shell` (still also `devic
 `run-interactive-session` creates every session with `--hide --capture screenshots,view-trees,foreground-apps,video,logs,metrics,user-action,wait-for-idle`, so the session's Session Explorer in the Portal has screenshots, view trees, video, device logs, metrics and the actions run.
 When the CLI cannot start the capture, the skill shows the CLI's error and stops; it never continues with a session that records nothing.
 
-### Added: on Claude Code, a hook refuses `kobiton session create` without `--hide`
+### Added: on Claude Code, a hook keeps the session token and the API key out of the conversation
 
 Without `--hide` the CLI prints the session token into the conversation.
 The Claude Code plugin now runs one hook, before a Bash command runs, that refuses such a command and asks for `--hide`.
 It also refuses a `session create` whose log level is not `off`, `error`, `warn`, `info` or `debug`: at trace the CLI prints the response that carries the token.
-It reads the command text only, runs no other program and changes nothing.
-No other host runs a hook; there the skill's own rule applies.
+The same hook refuses reading `~/.kobiton/.credentials` (the API key), `~/.kobiton/.setup-pending` (it redeems the setup token for the key) and `~/.kobiton/.session` (the session token): with the Read tool, a search of the folder, or a Bash or PowerShell command that reads one.
+It reads the text of the call only, runs no other program and changes nothing.
+No other host runs a hook; there the skills' own rules apply.
 
 ### Changed: `/automate:doctor` checks that both programs can use the saved profile
 
