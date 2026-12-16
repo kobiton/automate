@@ -219,21 +219,8 @@ is_folder() {
 # CMD is its command word (check_simple). Sets IN_FOLDER after a cd into the folder, and
 # HD_CODE when an interpreter or a shell reads this line's here-documents
 check_files() {
-  local w t code="" folder="" named="" last="" pat="" seen="" name=${CMD##*/}
+  local w code="" folder="" named="" last="" name=${CMD##*/}
   name=${name##*\\}
-  # A search program's first operand is its pattern, unless -e or -f gives one
-  case "$name" in
-    grep|egrep|fgrep|rg|ag|ack)
-      pat=1
-      shopt -u nocasematch
-      for w in "$@"; do
-        case "$w" in
-          --) break ;;
-          --regexp|--regexp=*|--file|--file=*|-[ef]*|-[!-]*[ef]*) pat="" ;;
-        esac
-      done
-      ;;
-  esac
   shopt -s nocasematch
   # Programs that print no file's contents
   case "$name" in
@@ -247,18 +234,6 @@ check_files() {
     [ $HD_COUNT -eq 0 ] || HD_CODE=1
   fi
   for w in "$@"; do
-    if [ -n "$pat" ]; then
-      if [ -n "$seen" ]; then
-        case "$w" in
-          -*|[\<\>]*|\&[\<\>]*|[0-9][\<\>]*|[0-9][0-9][\<\>]*) ;;
-          *)
-            pat=""
-            continue
-            ;;
-        esac
-      fi
-      [ "$w" != "$CMD" ] || seen=1
-    fi
     # The word cd takes, past its redirections
     case "$w" in
       [\<\>]*|\&[\<\>]*|[0-9][\<\>]*|[0-9][0-9][\<\>]*) ;;
@@ -268,21 +243,9 @@ check_files() {
       *[[:space:]]*)
         if [ -z "$code" ]; then
           # Text with a space reads no file, unless it is a path with a space in a folder
-          # name, a redirection's target too: a path whose parts after a space start no
-          # other path
-          t=$w
-          case "$t" in
-            [\<\>]*|\&[\<\>]*|[0-9][\<\>]*|[0-9][0-9][\<\>]*)
-              t=${t#[0-9]}
-              t=${t#[0-9]}
-              t=${t#\&}
-              t=${t#[\<\>]}
-              t=${t#[\<\>]}
-              ;;
-          esac
-          case "$t" in
-            *[[:space:]][/\\\~\$.]*|*[[:space:]][A-Za-z]:[/\\]*) continue ;;
-            [/\\\~\$]*|[A-Za-z]:[/\\]*) w=$t ;;
+          # name: its part after the last space is checked
+          case "$w" in
+            [/\~\$]*|[A-Za-z]:[/\\]*) w=${w##*[[:space:]]} ;;
             *) continue ;;
           esac
         fi
@@ -325,11 +288,9 @@ check_files() {
 # check_text <text>: refuses text that names .kobiton with one of the files (a name that
 # no letter, digit or _ comes before: requests.Session names none), a wildcard right
 # inside it, or -Recurse; for PowerShell commands and here-documents run as code. A
-# Kobiton host name (api.kobiton.com) is no folder, and neither is a .kobiton folder with a
-# plain folder in it (the skills' workspace, .kobiton/sessions)
+# Kobiton host name (api.kobiton.com) is no folder
 check_text() {
   local t=${1//.[Kk][Oo][Bb][Ii][Tt][Oo][Nn].[A-Za-z0-9]/ } w
-  t=${t//.[Kk][Oo][Bb][Ii][Tt][Oo][Nn][\/\\][A-Za-z0-9]/ }
   shopt -s nocasematch
   case "$t" in
     *.kobiton*)
