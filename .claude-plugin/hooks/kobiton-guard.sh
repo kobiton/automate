@@ -368,10 +368,10 @@ add_words() {
   [ -z "$trail" ] || endword
 }
 
-# read_heredoc: after <<, takes the - and the delimiter word, whose body is skipped at the
-# end of the line
+# read_heredoc: after <<, takes the - and the delimiter word, whose body is read at the
+# end of the line. A quote or a backslash in the word quotes the body
 read_heredoc() {
-  local dash="" delim
+  local dash="" delim quoted=""
   case "$rest" in -*) dash=1; rest=${rest:1} ;; esac
   rest=${rest#"${rest%%[! 	]*}"}
   case "$rest" in
@@ -379,21 +379,24 @@ read_heredoc() {
       rest=${rest:1}
       delim=${rest%%\'*}
       rest=${rest:$((${#delim} + 1))}
+      quoted=1
       ;;
     \"*)
       rest=${rest:1}
       delim=${rest%%\"*}
       rest=${rest:$((${#delim} + 1))}
+      quoted=1
       ;;
     *)
-      rest=${rest#\\}
+      case "$rest" in \\*) quoted=1; rest=${rest:1} ;; esac
       delim=${rest%%[	 \&\|\(\)\<\>]*}
       rest=${rest:${#delim}}
-      delim=${delim//[\"\'\\]/}
+      case "$delim" in *[\"\'\\]*) quoted=1; delim=${delim//[\"\'\\]/} ;; esac
       ;;
   esac
   HD_DASH[HD_COUNT]=$dash
   HD_DELIM[HD_COUNT]=$delim
+  HD_QUOTED[HD_COUNT]=$quoted
   HD_COUNT=$((HD_COUNT + 1))
 }
 
@@ -405,14 +408,29 @@ skip_arith() {
   esac
 }
 
-# The characters a level reads as syntax
+# The characters a level reads as syntax. Levels: c the command, s $( ), r <( ) and >( ),
+# p ( ), b backticks, q double quotes, h the body of a here-document whose delimiter is
+# not quoted, which bash reads as double-quoted text with no closing quote
 IN_COMMAND=$'[&|()`"\'\\\\$#<>]'
 IN_QUOTES=$'["\\\\$`]'
+IN_BODY=$'[\\\\$`]'
 
 # read_piece: reads rest, a piece of a line with no ; in it
 read_piece() {
   local n c kind
   while [ -n "$rest" ]; do
+    if [ "$SQ" = a ]; then
+      # $'...', where a backslash escapes the next character, a quote included
+      text=${rest%%[\\\']*}
+      CW[o]="${CW[o]}$text"
+      rest=${rest:${#text}}
+      case "$rest" in
+        '') return ;;
+        \'*) rest=${rest:1}; SQ="" ;;
+        *) CW[o]="${CW[o]}${rest:1:1}"; rest=${rest:2} ;;
+      esac
+      continue
+    fi
     if [ -n "$SQ" ]; then
       case "$rest" in
         *\'*)
@@ -428,11 +446,11 @@ read_piece() {
           ;;
       esac
     fi
-    if [ "${M[d]}" = q ]; then
-      text=${rest%%$IN_QUOTES*}
-    else
-      text=${rest%%$IN_COMMAND*}
-    fi
+    case "${M[d]}" in
+      q) text=${rest%%$IN_QUOTES*} ;;
+      h) text=${rest%%$IN_BODY*} ;;
+      *) text=${rest%%$IN_COMMAND*} ;;
+    esac
     n=${#text}
     if [ $n -gt 0 ]; then
       case "${M[d]}:$text" in
@@ -448,7 +466,7 @@ read_piece() {
     [ -n "$c" ] || return
     rest=${rest:$((n + 1))}
 
-    if [ "${M[d]}" = q ]; then
+    if [ "${M[d]}" = q ] || [ "${M[d]}" = h ]; then
       case "$c" in
         \") pop ;;
         \\)
@@ -491,7 +509,8 @@ read_piece() {
         ;;
       \<|\>)
         case "$c$rest" in
-          '<<<'*) ;;
+          # A here-string redirects like <
+          '<<<'*) rest=${rest:2} ;;
           '<<'*)
             endword
             rest=${rest:1}
@@ -571,6 +590,7 @@ read_piece() {
         case "$rest" in
           '(('*) CW[o]="${CW[o]}\$()"; IW[o]=1; RD[o]=""; skip_arith ;;
           '('*) rest=${rest:1}; push s ;;
+          \'*) rest=${rest:1}; IW[o]=1; RD[o]=""; SQ=a ;;
           *) CW[o]="${CW[o]}\$"; IW[o]=1; RD[o]="" ;;
         esac
         ;;
@@ -689,10 +709,9 @@ if [ "$tool" = PowerShell ]; then
   exit 0
 fi
 
-i=0
-while [ $i -lt $LINE_COUNT ]; do
-  line=${LINES[i]}
-  i=$((i + 1))
+# read_line: reads line, one line of the command, piece by piece
+read_line() {
+  local semis count j=0
   set -f
   IFS=';'
   # shellcheck disable=SC2206
@@ -701,7 +720,6 @@ while [ $i -lt $LINE_COUNT ]; do
   set +f
   count=${#semis[@]}
   case "$line" in *\;) semis[count]=""; count=$((count + 1)) ;; esac
-  j=0
   while [ $j -lt $count ] && [ -z "$COMMENT" ]; do
     if [ $j -gt 0 ]; then
       # The ; between two pieces
@@ -709,8 +727,8 @@ while [ $i -lt $LINE_COUNT ]; do
         CW[o]="${CW[o]};"
         IW[o]=1
       elif [ "$ESC" = q ]; then
-        CW[o]="${CW[o]}\\;"
-      elif [ -n "$SQ" ] || [ "${M[d]}" = q ]; then
+        CW[o]="${CW[o]}\;"
+      elif [ -n "$SQ" ] || [ "${M[d]}" = q ] || [ "${M[d]}" = h ]; then
         CW[o]="${CW[o]};"
       else
         endcmd
@@ -730,6 +748,59 @@ while [ $i -lt $LINE_COUNT ]; do
     read_piece
   done
   COMMENT=""
+}
+
+# read_bodies: reads the bodies of the here-documents the line opened. A body is code when
+# an interpreter or a shell reads it; bash runs the substitutions in a body whose delimiter
+# is not quoted
+read_bodies() {
+  local k=0 hd
+  while [ $k -lt $HD_COUNT ]; do
+    hd=""
+    if [ -z "${HD_QUOTED[k]}" ]; then
+      push h
+      hd=$d
+    fi
+    while [ $i -lt $LINE_COUNT ]; do
+      line=${LINES[i]}
+      i=$((i + 1))
+      [ -z "${HD_DASH[k]}" ] || line=${line#"${line%%[!	]*}"}
+      [ "$line" != "${HD_DELIM[k]}" ] || break
+      [ -z "$HD_CODE" ] || check_text "$line"
+      [ -n "$hd" ] || continue
+      if [ $d -eq $hd ]; then
+        case "$line" in *[\$\`]*) ;; *) continue ;; esac
+      fi
+      read_line
+      if [ -n "$ESC" ]; then
+        ESC=""
+      elif [ -n "$SQ" ] || [ "${M[d]}" = q ]; then
+        CW[o]="${CW[o]}$NL"
+      elif [ $d -gt $hd ]; then
+        endcmd
+      fi
+      CW[hd]=""
+    done
+    if [ -n "$hd" ]; then
+      # The body's end closes what it left open
+      while [ $d -ge $hd ]; do
+        [ "${M[d]}" = q ] || [ "${M[d]}" = h ] || endcmd
+        pop
+      done
+      SQ=""
+      ESC=""
+    fi
+    k=$((k + 1))
+  done
+  HD_COUNT=0
+  HD_CODE=""
+}
+
+i=0
+while [ $i -lt $LINE_COUNT ]; do
+  line=${LINES[i]}
+  i=$((i + 1))
+  read_line
   # The newline at the end of the line
   if [ -n "$ESC" ]; then
     # A backslash that ends a line: the command goes on in the next line
@@ -738,21 +809,7 @@ while [ $i -lt $LINE_COUNT ]; do
     CW[o]="${CW[o]}$NL"
   else
     endcmd
-    # The bodies of the here-documents this line opened: code when an interpreter or a
-    # shell reads them
-    k=0
-    while [ $k -lt $HD_COUNT ]; do
-      while [ $i -lt $LINE_COUNT ]; do
-        line=${LINES[i]}
-        i=$((i + 1))
-        [ -z "${HD_DASH[k]}" ] || line=${line#"${line%%[!	]*}"}
-        [ "$line" != "${HD_DELIM[k]}" ] || break
-        [ -z "$HD_CODE" ] || check_text "$line"
-      done
-      k=$((k + 1))
-    done
-    HD_COUNT=0
-    HD_CODE=""
+    read_bodies
   fi
 done
 

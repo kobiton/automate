@@ -88,7 +88,15 @@ describe('kobiton-guard.sh: kobiton session create', () => {
     'echo \'a;b\'; kobiton -u R5CT1234ABC session create',
     'echo $((1 << 2)); kobiton -u R5CT1234ABC session create',
     "cat > notes.md <<'EOF'\nkobiton session create\nEOF\nkobiton -u R5CT1234ABC session create",
-    'cat <<EOF; kobiton -u R5CT1234ABC session create\nbody\nEOF'
+    'cat <<EOF; kobiton -u R5CT1234ABC session create\nbody\nEOF',
+    'read -r A B <<< "$LINE"\nkobiton -u R5CT1234ABC session create',
+    'cat <<<hi; kobiton -u R5CT1234ABC session create',
+    'cat <<EOF\n$(kobiton -u R5CT1234ABC session create)\nEOF',
+    'cat <<EOF\nnote `kobiton -u R5CT1234ABC session create`\nEOF',
+    'cat <<EOF\nx $(echo a; kobiton -u R5CT1234ABC session create) y\nEOF',
+    'cat <<EOF\n$(\nkobiton -u R5CT1234ABC session create\n)\nEOF',
+    "echo $'it\\'s'\nkobiton -u R5CT1234ABC session create",
+    "echo $'a;b'; kobiton -u R5CT1234ABC session create"
   ])('refuses %j', (command) => {
     const r = run(command)
     expect(r.code).toBe(0)
@@ -136,6 +144,13 @@ describe('kobiton-guard.sh: kobiton session create', () => {
     'gh pr create --body "Summary\nkobiton session create is refused\n(see the hook)"',
     "cat > notes.md <<'EOF'\nkobiton session create\nEOF",
     'cat <<-EOF\n\tkobiton session create; echo (x)\n\tEOF\necho done',
+    "cat <<'EOF'\n$(kobiton -u R5CT1234ABC session create)\nEOF",
+    'cat <<\\EOF\n$(kobiton -u R5CT1234ABC session create)\nEOF',
+    'cat <<"EOF"\n`kobiton -u R5CT1234ABC session create`\nEOF',
+    'cat <<EOF\nkobiton session create "quoted" on $(date)\nEOF',
+    'cat <<EOF\n$(kobiton -u R5CT1234ABC session create --hide)\nEOF',
+    'read -r A B <<< "kobiton session create"',
+    "echo $'kobiton session create\\n'",
     'echo \'a; kobiton session create; b\'',
     '# kobiton session create',
     'kobiton -u R5CT1234ABC session create --hide # no trace',
