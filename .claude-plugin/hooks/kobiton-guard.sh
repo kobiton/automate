@@ -32,7 +32,7 @@ case "$input" in *kobiton*session*create*|*.[Kk][Oo][Bb][Ii][Tt][Oo][Nn]*) ;; *)
 
 # refuse <reason, with no quote or backslash in it>
 refuse() {
-  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$1"
+  echo "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"$1\"}}"
   exit 0
 }
 NEEDS_HIDE='kobiton session create needs --hide: without it the CLI prints the session token into this conversation. Run the same command with --hide after create.'
@@ -170,7 +170,7 @@ is_code() {
   local name=${1##*/}
   name=${name##*\\}
   case "$name" in
-    python*|node|node.exe|nodejs|deno|bun|ruby|perl|php|bash|sh|zsh|dash|ksh|fish|pwsh|pwsh.exe|powershell|powershell.exe|osascript|awk|gawk|mawk|nawk|eval) return 0 ;;
+    python*|node|node.exe|nodejs|deno|ruby|perl|php|bash|sh|zsh|dash|ksh|fish|pwsh|pwsh.exe|powershell|powershell.exe|osascript|awk|gawk|mawk|nawk|eval) return 0 ;;
   esac
   return 1
 }
@@ -368,8 +368,8 @@ add_words() {
   [ -z "$trail" ] || endword
 }
 
-# read_heredoc: after <<, takes the - and the delimiter word, whose body is read at the
-# end of the line. A quote or a backslash in the word quotes the body
+# read_heredoc: after the here-document operator, takes the - and the delimiter word,
+# whose body is read at the end of the line. A quote or a backslash in the word quotes the body
 read_heredoc() {
   local dash="" delim quoted=""
   case "$rest" in -*) dash=1; rest=${rest:1} ;; esac
@@ -508,16 +508,18 @@ read_piece() {
         fi
         ;;
       \<|\>)
-        case "$c$rest" in
-          # A here-string redirects like <
-          '<<<'*) rest=${rest:2} ;;
-          '<<'*)
+        if [ "$c" = '<' ] && [ "${rest:0:1}" = '<' ]; then
+          if [ "${rest:1:1}" = '<' ]; then
+            # A here-string redirects like one <
+            rest=${rest:2}
+          else
+            # A here-document
             endword
             rest=${rest:1}
             read_heredoc
             continue
-            ;;
-        esac
+          fi
+        fi
         # A word of digits or & before it names what is redirected; any other ends here
         case "${RD[o]}:${CW[o]}" in
           1:*|:|:\&|:[0-9]|:[0-9][0-9]) ;;

@@ -1,7 +1,7 @@
 ---
 name: doctor
 description: Run read-only health checks on the Kobiton automate plugin (CLI, saved profile, vUSB client, and that both sign in from the profile).
-allowed-tools: Read, Bash(bash <plugin-root>/scripts/doctor.sh), Bash(bash <plugin-root>/scripts/legacy-cleanup.sh)
+allowed-tools: Read, Bash(bash <plugin-root>/scripts/legacy-cleanup.sh)
 ---
 
 # Kobiton Automate Doctor
