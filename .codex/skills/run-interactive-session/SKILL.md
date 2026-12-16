@@ -54,7 +54,7 @@ Example: `kobiton -u <udid> session create --hide` (NOT `kobiton session -u <udi
 
 ### Help first
 
-`kobiton long-help` prints the whole command reference in one call, and `kobiton <command> --help` prints one command's.
+`kobiton long-help` lists every command with a one-line description; `kobiton --help` prints the global flags and `kobiton <command> <subcommand> --help` a command's flags and arguments.
 Read the help before the first use of a command in a session, and after an "unexpected argument" or "unknown flag" error. Never guess a flag.
 
 ### Shell
@@ -88,7 +88,7 @@ If a session may already exist (e.g., the user is continuing earlier work), chec
 
     kobiton session ping
 
-Exit code 0 -> session alive, reuse it. Non-zero -> expired; create a fresh one.
+Exit code 0 -> a session is alive: reuse it when this conversation created it with `--capture` (its `Capturing` line was seen); otherwise ask the user whether to end it with `kobiton session end` and create a new one, since a session started without `--capture` records nothing for Session Explorer. Non-zero -> expired; create a fresh one.
 
 Create a session with the token hidden and every kind of Session Explorer data captured:
 
@@ -181,7 +181,7 @@ Then give the user the session's Portal link ([Persistent session artifacts](#pe
 
 ## Command Reference
 
-`kobiton long-help` has every command and flag. This section holds what the help does not say.
+`kobiton long-help` lists the commands and `kobiton <command> <subcommand> --help` gives their flags. This section holds what the help does not say.
 
 ### WebDriver commands
 

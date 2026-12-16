@@ -5,7 +5,7 @@ allowed-tools: Read, TaskStop, Bash(bash <plugin-root>/skills/debug-device-over-
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
-compatibility: macOS (any architecture; the first connect installs a background daemon via one administrator dialog in the GUI session), Windows (x64, under Git Bash; the client is installed once with administrator rights, then vusb setup-adb) and Linux. The user installs the virtualUSB client from its install page. iOS devices are list-only on Windows hosts; iOS 17.0-17.3 is unsupported. Needs a persistent local filesystem, /automate:setup run once, adb for Android, Xcode command line tools for iOS, and a Kobiton organization with the virtualUSB add-on and at least one private device whose host machine has virtualUSB enabled.
+compatibility: macOS (any architecture; the first connect installs a background daemon via one administrator dialog in the GUI session), Windows (x64, under Git Bash; the client is installed once with administrator rights, then vusb setup-adb) and Linux. The user installs the virtualUSB client from its install page. iOS devices are list-only on Windows hosts; iOS 17.0-17.3 is unsupported. Needs a persistent local filesystem, /automate:setup run once, Node 18+, adb for Android, Xcode command line tools for iOS, and a Kobiton organization with the virtualUSB add-on and at least one private device whose host machine has virtualUSB enabled.
 tags: mobile, debugging, virtualusb, adb, xcode, devices, kobiton
 ---
 
@@ -24,7 +24,7 @@ Use it when the user wants to debug or reproduce a problem *locally against a re
 Before the flow can succeed:
 
 - **virtualUSB client** - installed by the user from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb). The Step 1 preflight finds the installed client; on Windows it also prints the one-time `vusb setup-adb` steps for an administrator terminal.
-- **`/automate:setup` has run** - the client signs in from the profile it saved; Step 2 reports when there is none.
+- **`/automate:setup` has run** - the client signs in from the profile it saved; Step 2 checks it first with Node 18+.
 - **Kobiton MCP connection** - `listDevices({virtualUsb: true, …})` is how vUSB-ready devices are found. MCP tool names below are bare (`listDevices`); the host resolves its registered prefix.
 - **Local tooling** - `adb` on `PATH` for Android; Xcode command line tools (`xcrun devicectl`) on macOS for iOS. On Windows, adb must be installed before the one-time `vusb setup-adb`, and an administrator terminal that runs as another account needs adb's folder added to its own `PATH` (the preflight's hand-off names it).
 - **Account and devices** - an organization with the virtualUSB add-on and at least one *private* device whose host machine has virtualUSB enabled with reachable routing (`virtual_usb_ready: true`). Public cloud devices are never offered.
@@ -74,6 +74,12 @@ Read the `key=value` lines on stdout (contract in [`references/cli-reference.md`
 Never re-run the preflight in a loop.
 
 ### 2. Sign in
+
+Check the saved profile first:
+
+    node "<plugin-root>/scripts/profile-file.js" --check
+
+Anything but `OK` → ask the user to run `/automate:setup` and **STOP**; never run `$VUSB login` on such a file. `OK` → sign in:
 
     $VUSB login
 

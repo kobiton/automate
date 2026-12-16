@@ -7,10 +7,11 @@
 `/automate:setup` saves `~/.kobiton/.credentials` as TOML, one table per profile with quoted string values, which is the file the kobiton CLI and the virtualUSB client sign in from.
 The skills no longer pass either program a username or an API key: `kobiton …` and `vusb login` sign in from the saved profile (`KOBITON_PROFILE` names another one).
 Every plugin script that signs in (`monitor-test-run`'s poller, `drive-automation-session`'s Appium client, setup and doctor) reads the file through one module and picks the profile the way the CLIs do.
+`debug-device-over-vusb` checks the saved profile before `vusb login` and sends you to `/automate:setup` when the CLIs cannot read it.
 
 ### Changed: `run-interactive-session` runs `kobiton` directly, on Windows without Git Bash too
 
-The skill runs the `kobiton` on your `PATH` and its instructions hold what the CLI's own help does not say; `kobiton long-help` is the command reference.
+The skill runs the `kobiton` on your `PATH` and its instructions hold what the CLI's own help does not say; `kobiton long-help` lists the commands and `kobiton <command> <subcommand> --help` gives their flags.
 It needs no `bash`: on Windows without Git Bash the agent runs the same commands in PowerShell.
 `upload-app` probes and uploads with `kobiton` directly as well.
 One session at a time: each `session create` replaces the saved session token, so the skill ends a session before it creates another.
@@ -43,6 +44,7 @@ The kobiton CLI wrapper is gone, with its `KOBITON_CLI_BIN` override.
 
 - Update the kobiton CLI and the virtualUSB client first: a build that does not read the credentials file cannot sign in from it. `/automate:doctor` says which one is too old.
 - Run `/automate:setup` once: it rewrites a file that an earlier plugin version saved, and keeps every profile in it.
+- The plugin's scripts use the profile `KOBITON_PROFILE` names, `[default]` otherwise. Earlier versions read the last value of each key in the file, whatever its profile, so with a second profile after `[default]` they used that one; set `KOBITON_PROFILE` to keep using it.
 - Every AI host on the machine shares that file. After the rewrite, a plugin copy older than 1.20.0 on another host reads the quotes as part of each value and fails to sign in, so update the plugin on every host you use.
 - Do not run `/automate:setup` or `/automate:doctor` from a copy older than 1.20.0 after the rewrite: that setup writes `KEY=value` lines back into the file, which then stops being TOML for the CLIs and for every updated copy until setup runs again from 1.20.0, and that doctor reports the rewritten file as healthy.
 - On Gemini CLI, a session the skill starts can carry no AI tool name: the kobiton CLI names the tool from the host's environment, and the wrapper's fallback to the plugin's install path is gone.

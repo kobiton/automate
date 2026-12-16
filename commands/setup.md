@@ -139,6 +139,8 @@ After a successful write, tell the user:
 
 > "Profile `[<chosen>]` saved (key …<last4>). Run `/automate:doctor` to verify everything is set up correctly."
 
+When `<chosen>` is not `default`, add: "The kobiton CLI, the virtualUSB client and the plugin's scripts use `[default]` unless `KOBITON_PROFILE` names another profile: set `KOBITON_PROFILE=<chosen>` in the environment you start your AI tool from to use this one."
+
 ## Note: earlier setups
 
 Plugin versions before 1.14.0 passed the API key through the conversation during setup, so transcripts of those setup sessions contain the full key. If such a transcript was ever shared, exported, or synced, rotate that API key in the Kobiton portal (**Settings > API Keys**) and run `/automate:setup` again.

@@ -70,7 +70,25 @@ describe('require-session-hide.sh', () => {
     'kobiton --deviceconnect device.example.com -u R5CT1234ABC session create',
     'kobiton "session" "create"',
     'kobiton -u R5CT1234ABC \\\n  session create --capture logs',
-    'kobiton -u R5CT1234ABC session create \\\n  --capture logs'
+    'kobiton -u R5CT1234ABC session create \\\n  --capture logs',
+    'KOBITON_PROFILE="my team" kobiton -u R5CT1234ABC session create',
+    'env -i kobiton -u R5CT1234ABC session create',
+    'env -u NAME kobiton -u R5CT1234ABC session create',
+    'time -p kobiton -u R5CT1234ABC session create',
+    'nice -n 5 kobiton -u R5CT1234ABC session create',
+    'kobiton -u "$(adb devices | head -1)" session create',
+    'X="$(echo "$(kobiton -u R5CT1234ABC session create)")"',
+    'kobiton -u R5CT1234ABC session create # add --hide later',
+    'kobiton -u R5CT1234ABC session create>out.txt',
+    'kobiton -u R5CT1234ABC session create &>log',
+    '>log kobiton -u R5CT1234ABC session create',
+    'f() { kobiton -u R5CT1234ABC session create; }',
+    'case $a in x) kobiton -u R5CT1234ABC session create ;; esac',
+    'diff <(kobiton -u R5CT1234ABC session create) b',
+    'echo \'a;b\'; kobiton -u R5CT1234ABC session create',
+    'echo $((1 << 2)); kobiton -u R5CT1234ABC session create',
+    "cat > notes.md <<'EOF'\nkobiton session create\nEOF\nkobiton -u R5CT1234ABC session create",
+    'cat <<EOF; kobiton -u R5CT1234ABC session create\nbody\nEOF'
   ])('refuses %j', (command) => {
     const r = run(command)
     expect(r.code).toBe(0)
@@ -112,7 +130,19 @@ describe('require-session-hide.sh', () => {
     'kobiton -u R5CT1234ABC \\\n  session create --hide',
     'kobiton -l debug -u R5CT1234ABC session create --hide',
     'kobiton -l trace session list',
-    'kobiton -l trace session create --help'
+    'kobiton -l trace session create --help',
+    'git commit -m "fix: hide token (kobiton session create)"',
+    'git commit -m "docs; kobiton session create hides"',
+    'gh pr create --body "Summary\nkobiton session create is refused\n(see the hook)"',
+    "cat > notes.md <<'EOF'\nkobiton session create\nEOF",
+    'cat <<-EOF\n\tkobiton session create; echo (x)\n\tEOF\necho done',
+    'echo \'a; kobiton session create; b\'',
+    '# kobiton session create',
+    'kobiton -u R5CT1234ABC session create --hide # no trace',
+    'kobiton -u R5CT1234ABC session create 2>&1 --hide',
+    'kobiton -u R5CT1234ABC session create --hide>out.txt',
+    'f() { kobiton -u R5CT1234ABC session create --hide; }',
+    'diff <(kobiton session list) b'
   ])('allows %j', (command) => {
     const r = run(command)
     expect(r.code).toBe(0)
@@ -141,7 +171,8 @@ describe('require-session-hide.sh', () => {
     'kobiton --log-level=\'Trace\' -u R5CT1234ABC session create --hide',
     'kobiton -l "trace" -u R5CT1234ABC session create --hide',
     'kobiton -l"trace" -u R5CT1234ABC session create --hide',
-    'ID=$(kobiton -u R5CT1234ABC session create --hide -l trace)'
+    'ID=$(kobiton -u R5CT1234ABC session create --hide -l trace)',
+    'kobiton -u R5CT1234ABC session create --hide 2>&1 -l trace'
   ])('refuses a hidden create at log level trace, which prints the response that carries the token: %j', (command) => {
     const r = run(command)
     expect(refused(r)).toBe(true)

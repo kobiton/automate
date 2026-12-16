@@ -313,7 +313,7 @@ To verify everything is wired correctly, run the diagnostic:
 - `debug-device-over-vusb` runs the virtualUSB client: install it from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb).
 
 The skills run `kobiton` from your `PATH`, and find the virtualUSB client on your `PATH` or where its installer puts it. Both programs sign in from the profile `/automate:setup` saved, so no skill passes them an API key.
-On Claude Code the plugin runs one hook: it refuses a `kobiton session create` command without `--hide`, or with a log level other than `off`, `error`, `warn`, `info` or `debug`, so the CLI never prints a session token into the conversation.
+On Claude Code the plugin runs one hook: it refuses a `kobiton session create` command without `--hide`, or with a log level other than `off`, `error`, `warn`, `info` or `debug`, either of which would print a session token into the conversation. The hook reads Bash commands only: a command Claude Code runs in PowerShell is not checked, and there, as on every other host, the skill's own rule to pass `--hide` applies.
 Each program tells you, at most once a day, when a newer build is published; set `KOBITON_UPDATE_CHECK=0` to turn that off.
 
 Setup and doctor also remove `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/vusb` where they are links to the plugin's wrappers, and offer to delete the kobiton CLI and virtualUSB builds downloaded into `~/.kobiton/cli/` and `~/.kobiton/vusb/`.
