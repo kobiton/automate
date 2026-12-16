@@ -1,26 +1,14 @@
 #!/bin/bash
-# Claude Code PreToolUse hook for the Bash tool: refuses `kobiton ... session create`
-# without --hide, or at log level trace. Without that flag the CLI prints the session
-# token, and at trace it prints the response that carries it; either would land in
-# the conversation. A log level passes only when it reads as off, error, warn, info
-# or debug: the CLI takes any text as the level, and other text can turn trace on.
-#
-# stdin:  the hook's JSON input.
-# stdout: a deny decision, or nothing (the command runs).
-# Exit 0 always: a command this script cannot read is allowed.
-#
-# It reads tool_input.command and looks at each simple command in it (split at
-# ; & | and newlines). A kobiton command is one whose command word is kobiton (any
-# path, or kobiton.exe): at the start, after NAME=value words, after env, nohup,
-# time, command, exec and timeout, after if, then, do and the like, and where a
-# subshell or a command substitution opens. It is refused when its first command
-# word is `session`, the next subcommand word is `create`, it has no help flag, and
-# it has no --hide or sets a log level other than those five. A kobiton inside
-# another program's arguments (bash -c "...", xargs) or behind a variable is not seen.
-#
-# Bash builtins only: it starts no other program and writes no file (no here-string,
-# which bash 3.2 keeps in a temporary file). Every step over the whole text is one
-# pass, because bash 3.2 (macOS) takes seconds to replace many matches in a long string.
+# PreToolUse hook (Bash): refuses `kobiton session create` without --hide, or with a
+# log level other than off|error|warn|info|debug (the CLI takes any text as the level);
+# either prints the session token into the conversation.
+# stdin: the hook JSON. stdout: a deny decision or nothing. Exits 0: unreadable input runs.
+# Checks every simple command (split at ; & | newline) whose command word is kobiton
+# (any path, .exe), also after NAME=value, env/nohup/time/command/exec/timeout,
+# if/then/do, ( and $(. Not seen: kobiton in another program's arguments (bash -c,
+# xargs) or behind a variable.
+# Builtins only, no temporary file (bash 3.2 writes here-strings to one), one pass per
+# step (bash 3.2 replaces many matches in a long string slowly).
 
 LC_ALL=C
 IFS= read -r -d '' input || true
@@ -45,8 +33,7 @@ is_kobiton() {
   return 1
 }
 
-# safe_level <the log level as written>: 0 when it is off, error, warn, info or
-# debug, in any case, with or without quotes around it.
+# safe_level <level as written>: 0 for off|error|warn|info|debug, any case, quoted or not
 safe_level() {
   local v=$1
   [ ${#v} -le 32 ] || return 1
@@ -61,10 +48,8 @@ safe_level() {
   return 1
 }
 
-# check_args <the words after kobiton>: refuses `session create` without --hide or
-# at a log level that is not safe. The command is the first word that names one, so
-# a value this script does not know (a new flag's, a `$(...)` in several words) is
-# passed over.
+# check_args <words after kobiton>: refuses `session create` without --hide or at an
+# unsafe log level; the command is the first word naming one, so unknown values pass over
 check_args() {
   local w command="" sub="" hide="" help="" loud="" skip=""
   for w in "$@"; do
@@ -109,8 +94,7 @@ check_args() {
   return 0
 }
 
-# check_line <one line of the command>: refuses when one of its simple commands is a
-# `kobiton session create` without --hide.
+# check_line <one line of the command>: runs check_args on each kobiton simple command
 check_line() {
   case "$1" in *kobiton*) ;; *) return 0 ;; esac
   local commands simple w opened start
@@ -174,8 +158,7 @@ rest=${input:$((${#head} + 10))}
 rest=${rest#"${rest%%[! ]*}"}
 case "$rest" in \"*) rest=${rest:1} ;; *) exit 0 ;; esac
 
-# Split at every backslash: each piece after the first starts with the character
-# an escape names (n, ", t, ...); an empty piece is the first half of `\\`.
+# Split at every backslash: a piece starts with the escaped character; an empty one is half of `\\`
 set -f
 IFS='\'
 # shellcheck disable=SC2206
