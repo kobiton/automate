@@ -5,7 +5,7 @@ The file is built from this repository's `skills/` directory when the package is
 
 ## Contents
 
-`skill-definitions.yaml` has the shape `{skills: [{name, uri, mimeType, text}]}`, one entry per shipped skill, in `name` order. Resource URIs follow the scheme `kobiton://skills/<name>/SKILL.md`.
+`skill-definitions.yaml` has the shape `{skills: [{name, uri, mimeType, text, files: [{uri, mimeType, text}, ...]}]}`, one entry per shipped skill, in `name` order. A skill may ship `SKILL.md` plus `references/*.md` sibling files; each file is advertised as its own MCP resource under the same skill namespace. SKILL.md URIs follow the scheme `kobiton://skills/<name>/SKILL.md`; reference URIs follow `kobiton://skills/<name>/references/<file>.md`. `files[0]` is always the SKILL.md.
 
 The package has no JavaScript entry point and no dependencies.
 Resolve the file by path:

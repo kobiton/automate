@@ -16,41 +16,106 @@ describe('build-skill-definitions', () => {
     rmSync(root, {recursive: true, force: true})
   })
 
-  function writeSkill(name, body, siblings = {}) {
+  function writeSkill(name, body, references = {}) {
     const dir = join(root, 'skills', name)
     mkdirSync(dir, {recursive: true})
     writeFileSync(join(dir, 'SKILL.md'), body)
-    for (const [siblingName, siblingBody] of Object.entries(siblings)) {
-      writeFileSync(join(dir, siblingName), siblingBody)
+    const refNames = Object.keys(references)
+    if (refNames.length > 0) {
+      mkdirSync(join(dir, 'references'), {recursive: true})
+      for (const refName of refNames) {
+        writeFileSync(join(dir, 'references', refName), references[refName])
+      }
     }
   }
 
-  it('declares the Phase 1 shipped set as exactly [create-test-run]', () => {
-    expect(MCP_SHIPPED_SKILLS).toEqual(['create-test-run'])
+  function writeSkillWithUnsupportedSibling(name, body, siblingName, siblingBody) {
+    const dir = join(root, 'skills', name)
+    mkdirSync(dir, {recursive: true})
+    writeFileSync(join(dir, 'SKILL.md'), body)
+    writeFileSync(join(dir, siblingName), siblingBody)
+  }
+
+  it('declares the Phase 2 shipped set as exactly [create-test-run, upload-app]', () => {
+    expect(MCP_SHIPPED_SKILLS).toEqual(['create-test-run', 'upload-app'])
   })
 
-  it('produces a {skills: [...]} catalog with the expected URI shape and MIME type', () => {
+  it('produces a {skills: [...]} catalog whose single-file skills carry a one-element files[]', () => {
     writeSkill('create-test-run', '---\nname: create-test-run\n---\n\nbody\n')
+    writeSkill('upload-app', '---\nname: upload-app\n---\n\nbody\n')
     const {combined, shippedNames} = buildSkillDefinitions(root)
 
-    expect(shippedNames).toEqual(['create-test-run'])
-    expect(combined.skills).toHaveLength(1)
+    expect(shippedNames).toEqual(['create-test-run', 'upload-app'])
+    expect(combined.skills).toHaveLength(2)
     expect(combined.skills[0]).toEqual({
       name: 'create-test-run',
       uri: 'kobiton://skills/create-test-run/SKILL.md',
       mimeType: 'text/markdown',
-      text: '---\nname: create-test-run\n---\n\nbody\n'
+      text: '---\nname: create-test-run\n---\n\nbody\n',
+      files: [
+        {
+          uri: 'kobiton://skills/create-test-run/SKILL.md',
+          mimeType: 'text/markdown',
+          text: '---\nname: create-test-run\n---\n\nbody\n'
+        }
+      ]
     })
   })
 
-  it('rejects a skill with sibling files (Phase 2 constraint)', () => {
-    writeSkill('create-test-run', 'body', {'helper.js': '// sibling'})
-    expect(() => buildSkillDefinitions(root)).toThrow(/sibling files/)
+  it('emits nested files[] for a multi-file skill with references/, SKILL.md first then sorted references', () => {
+    writeSkill('create-test-run', '---\nname: create-test-run\n---\n\nbody\n')
+    writeSkill('upload-app', '---\nname: upload-app\n---\n\nmain body\n', {
+      'mcp.md': '# MCP Upload\n',
+      'cli.md': '# CLI Upload\n'
+    })
+    const {combined} = buildSkillDefinitions(root)
+
+    const uploadApp = combined.skills.find((s) => s.name === 'upload-app')
+    expect(uploadApp.files).toHaveLength(3)
+    expect(uploadApp.files[0].uri).toBe('kobiton://skills/upload-app/SKILL.md')
+    expect(uploadApp.files[0].text).toBe('---\nname: upload-app\n---\n\nmain body\n')
+    // Sorted by basename regardless of readdir order — cli.md before mcp.md.
+    expect(uploadApp.files[1]).toEqual({
+      uri: 'kobiton://skills/upload-app/references/cli.md',
+      mimeType: 'text/markdown',
+      text: '# CLI Upload\n'
+    })
+    expect(uploadApp.files[2]).toEqual({
+      uri: 'kobiton://skills/upload-app/references/mcp.md',
+      mimeType: 'text/markdown',
+      text: '# MCP Upload\n'
+    })
+  })
+
+  it('rejects a skill with a non-references sibling (scripts/, templates/, bin/, arbitrary file)', () => {
+    writeSkill('create-test-run', 'body')
+    writeSkill('upload-app', 'body')
+    writeSkillWithUnsupportedSibling('upload-app', 'body', 'helper.js', '// sibling')
+    expect(() => buildSkillDefinitions(root)).toThrow(/sibling files \(helper\.js\)/)
+  })
+
+  it('rejects a non-.md file inside references/', () => {
+    writeSkill('create-test-run', 'body')
+    const dir = join(root, 'skills', 'upload-app')
+    mkdirSync(join(dir, 'references'), {recursive: true})
+    writeFileSync(join(dir, 'SKILL.md'), 'body')
+    writeFileSync(join(dir, 'references', 'helper.sh'), '#!/bin/sh\n')
+    expect(() => buildSkillDefinitions(root)).toThrow(/references\/helper\.sh/)
+  })
+
+  it('rejects a nested directory inside references/', () => {
+    writeSkill('create-test-run', 'body')
+    const dir = join(root, 'skills', 'upload-app')
+    mkdirSync(join(dir, 'references', 'sub'), {recursive: true})
+    writeFileSync(join(dir, 'SKILL.md'), 'body')
+    writeFileSync(join(dir, 'references', 'sub', 'nested.md'), 'nested\n')
+    expect(() => buildSkillDefinitions(root)).toThrow(/references\/sub must be a file/)
   })
 
   it('fails loudly when a shipped skill directory is missing', () => {
-    // No skill directory at all
-    expect(() => buildSkillDefinitions(root)).toThrow(/create-test-run/)
+    writeSkill('create-test-run', 'body')
+    // upload-app directory missing
+    expect(() => buildSkillDefinitions(root)).toThrow(/upload-app/)
   })
 
   it('fails when skills/ does not exist', () => {
