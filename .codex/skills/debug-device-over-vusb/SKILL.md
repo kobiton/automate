@@ -122,8 +122,7 @@ On macOS the first connect (and the first after a client update) raises one admi
     vusb status --udid <udid>; echo "exit=$?"
 
 - `exit=0` → attached; continue below.
-- `exit=3` → not attached yet: while `connect` runs and `connect.log` has no `Connect failed:` line, `sleep 5` and check again, for up to 2 minutes, longer while the user answers the administrator dialog. Then map `connect.log`'s last line through the error map and go to Step 8.
-- `exit=4` → the daemon gave no status. On macOS, while `connect` runs and the user has not yet approved the administrator dialog, wait for them to say it is done, then check again. Otherwise, or still `4` → error-map row (macOS: dialog refused; Linux: the `dcb` service is not running), then Step 8.
+- `exit=3` (not attached yet) or `exit=4` (no daemon yet: `connect` starts it only after it fetches the device, and on macOS only once the user approves the administrator dialog) → while `connect` runs and `connect.log` has no `Connect failed:` line, `sleep 5` and check again, for up to 2 minutes, longer while the user answers the administrator dialog. Then map `connect.log`'s last line through the error map (still `4`: on macOS the dialog was refused, on Linux the `dcb` service is not running) and go to Step 8.
 - Any other exit status → map the printed line through the error map (`Authorization info not found` → `vusb login`, then check once more), else Step 8.
 
 Then confirm the device is visible to local tooling:
