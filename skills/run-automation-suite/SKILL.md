@@ -181,72 +181,9 @@ The device-only view is also **interactive for redirection**: when the user taps
 <portal-base-url>/devices/launch?id=<deviceId>
 ```
 
-**Open the device-only URL in a Chrome app window (default — gated on saved browser preference).** For the **device-only** URL branch above, check auto memory for a saved browser preference:
-
-- **No preference saved**, OR **preference is Google Chrome** → open the app window (the sections below).
-- **Preference is Safari, Firefox, or Default browser** → skip the app window entirely. The user has explicitly told us they prefer a non-Chrome browser, and a Chrome app window would override that. Fall through to the **Default-browser fallback** section below — that path honors their saved preference.
-
-The app window is Chrome in `--app` mode (no tab strip, no URL bar, no bookmarks bar), sized to a device-shaped frame. **Pick width and height based on the reserved device's form factor** (the device name from Step 2 — `listDevices` / `getDeviceStatus` / `reserveDevice`):
-
-| Device class | Detect by name (case-insensitive) | Portrait `width × height` | Landscape `width × height` |
-|---|---|---|---|
-| Tablet | `iPad`, `Galaxy Tab`, `Pixel Tablet`, `Surface`, `MatePad`, or any model with "Tab" or "Pad" in the name | **`780 × 920`** | `920 × 780` |
-| Fold (unfolded) | `Fold`, `Z Fold`, `Pixel Fold` | **`880 × 920`** | `920 × 880` |
-| Phone (default — Galaxy, Pixel, iPhone, OnePlus, Xiaomi, …) | none of the above patterns match | **`540 × 920`** | `920 × 540` |
-
-All three presets share the same `920 px` height — only the width grows by device class — so the window's vertical footprint stays consistent.
-
-If `getSession` / the rendered capabilities report `orientation=LANDSCAPE`, swap width and height (use the **Landscape** column above). Default is portrait.
-
-**Chrome profile.** The window opens in the user's existing Chrome profile, where they are already signed in to the portal. Check auto memory for a saved Chrome profile (kept with the browser preference):
-
-- **Profile saved** → substitute it for `<profile>`.
-- **None saved** → leave the `--profile-directory` argument out: Chrome opens the profile it used last. Once per session, after the window opens, tell the user it uses the Chrome profile used last, and that to pin another one they can open `chrome://version` in that profile and give you the last folder of **Profile Path** (for example `Default` or `Profile 1`).
-- **The user names a profile** → save it to auto memory with the browser preference.
-
-Never pass `--user-data-dir`: it opens a fresh profile that is signed out of the portal.
-
-**Run the command for the host OS in the foreground** — it returns as soon as Chrome has the request. The page in the command sizes the window, then loads the device view. Substitute `<W>` and `<H>` from the table above, `<url>` and `<profile>` literally (no shell variables), and keep `%22` as written: it is a double quote inside the page.
-
-Run a command only when `<url>` starts with `https://` or `http://` and holds nothing but letters, digits and `. - _ : / ? = &`, and `<profile>` holds nothing but letters, digits and spaces. Otherwise run nothing and print the URL for the user to open.
-
-| Host | Command |
-|------|---------|
-| macOS | `open -na "Google Chrome" --args --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>"` |
-| Windows, PowerShell | ``Start-Process chrome "--profile-directory=`"<profile>`" --app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>"`` |
-| Windows, cmd | `start "" chrome --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>"` |
-| Linux | `command -v google-chrome`, then `google-chrome --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>" >/dev/null 2>&1 &` |
-
-On Windows, run the PowerShell form in PowerShell (Claude Code: the `PowerShell` tool), or the cmd form where cmd is the shell — not through Git Bash, which hands the `--app` argument to cmd unquoted. On a Windows host with neither, print the URL for the user to open.
-
-**When the command fails, fall back.** Its result decides, right away:
-
-- macOS: `open` exits non-zero (`Unable to find application named 'Google Chrome'`).
-- Windows: `Start-Process` reports that it cannot find `chrome`, or `start` reports that Windows cannot find it.
-- Linux: `command -v google-chrome` prints nothing — don't run the launch.
-
-On failure, open the URL with the **Default browser** row of the fallback below, without asking. Otherwise, continue to Step 6.
-
-**Manual-interaction fallback URL.** When the URL branch above was the **manual-interaction** form (the user explicitly asked to drive the device, so the URL has no `?view=device-only`), skip the app window entirely and go straight to the default-browser fallback below — the user wants the full Kobiton UI around the device, so an `--app` window would defeat the point.
-
-**Default-browser fallback** (used when (a) the saved browser preference is Safari/Firefox/Default, (b) the Chrome command failed, or (c) the URL branch is the manual-interaction form). After a failed Chrome command, use the **Default browser** row without asking. Otherwise use the saved preference's row; with none saved, ask the user which browser to use:
-
-> "Which browser should I open the session in?"
-> 1. Google Chrome
-> 2. Safari
-> 3. Firefox
-> 4. Default browser
-
-Save their choice to auto memory so they are not asked again in future sessions.
-
-| Choice | Command |
-|--------|---------|
-| Google Chrome | `open -na "Google Chrome" --args --profile-directory="<profile>" --new-window "<url>"` (without `--profile-directory` when no profile is saved) |
-| Safari | `open -a "Safari" "<url>"` |
-| Firefox | `open -a "Firefox" "<url>"` |
-| Default browser | `open "<url>"` |
-
-On Linux, use `xdg-open "<url>"`. On Windows, use PowerShell `Start-Process "<url>"` or cmd `start "" "<url>"`. Both open the default browser (browser selection is not supported).
+**Open the URL** as [`references/open-in-browser.md`](references/open-in-browser.md) describes: the device-only URL in a Chrome app window sized for the device class, unless the user saved another browser.
+The manual-interaction URL skips the app window: open it with that page's default-browser fallback, since the user wants the full Kobiton UI around the device.
+Then continue to Step 6.
 
 ### 6. Collect results
 

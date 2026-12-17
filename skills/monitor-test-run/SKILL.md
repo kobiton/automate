@@ -222,48 +222,16 @@ The decision was already made in Step 1c — **do not ask again per blocker mid-
 - If `autoOpen = yes` → open the live-remediation window for the blocked device now, automatically, then
   carry on monitoring. (Still print the URL too, as a fallback.)
 
-To open it, follow `run-automation-suite` Step 5's browser rules — the same rules
-`drive-automation-session` uses. Check auto memory for a saved browser preference and Chrome profile:
-with no preference, or Google Chrome, open a Chrome app window with the command below; with Safari,
-Firefox or Default browser, open the URL with that preference's row of `run-automation-suite` Step 5's
-default-browser fallback. Two differences from that skill's device-only live view:
-
-1. **Full view, not device-only.** Use the URL **without** `&view=device-only` so the Kobi AI chat panel
-   and the surrounding launch-view controls render, not just the phone screen.
-2. **Bigger-than-phone window.** Size the window wide enough to fit the device **plus** the chat
-   interface — default **1400×900** (vs the phone-shaped 540×920 device-only window). The device sits on
-   one side and the chat/controls on the other.
+To open it, use the **full view**: the URL **without** `&view=device-only`, so the Kobi AI chat panel
+and the surrounding launch-view controls render, not just the phone screen.
 
 ```
 LIVE_REMEDIATION_URL="<portal>/devices/launch?id=<assigned_device_id>"
 ```
 
-Run the command for the host OS **in the foreground** — it returns as soon as Chrome has the request, so
-the watch loop isn't held up. `<url>` is the live-remediation URL above. Substitute it and `<profile>`
-literally (PowerShell and cmd have no `$LIVE_REMEDIATION_URL`), keep `%22` as written (a double quote
-inside the page that sizes the window), and leave the `--profile-directory` argument out when no Chrome
-profile is saved: Chrome then opens the profile it used last. Never pass `--user-data-dir`: it opens a
-fresh profile that is signed out of the portal.
-
-Run a command only when `<url>` starts with `https://` or `http://` and holds nothing but letters,
-digits and `. - _ : / ? = &`, and `<profile>` holds nothing but letters, digits and spaces. Otherwise
-run nothing and print the URL for the user to open.
-
-| Host | Command |
-|------|---------|
-| macOS | `open -na "Google Chrome" --args --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(1400,900);location.replace(%22<url>%22)</script>"` |
-| Windows, PowerShell | ``Start-Process chrome "--profile-directory=`"<profile>`" --app=data:text/html,<script>resizeTo(1400,900);location.replace(%22<url>%22)</script>"`` |
-| Windows, cmd | `start "" chrome --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(1400,900);location.replace(%22<url>%22)</script>"` |
-| Linux | `command -v google-chrome`, then `google-chrome --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(1400,900);location.replace(%22<url>%22)</script>" >/dev/null 2>&1 &` |
-
-On Windows, run the PowerShell form in PowerShell (Claude Code: the `PowerShell` tool), or the cmd form
-where cmd is the shell — not through Git Bash, which hands the `--app` argument to cmd unquoted.
-
-When the command fails — macOS: `open` exits non-zero; Windows: `Start-Process` or `start` cannot find
-`chrome`; Linux: `command -v google-chrome` prints nothing, so don't run the launch — open the URL in the
-default browser instead: macOS `open "<url>"`, Linux `xdg-open "<url>"`, Windows PowerShell
-`Start-Process "<url>"` or cmd `start "" "<url>"`. The URL is always printed too, so a failed launch
-never blocks the user.
+Open it as [`open-in-browser.md`](../run-automation-suite/references/open-in-browser.md) describes, with
+the full-view window size (1400×900). The command returns as soon as the browser has the request, so the
+watch loop isn't held up, and the URL is printed either way, so a failed launch never blocks the user.
 
 This is **only** for the flag-ON branch — with the flag OFF the execution has already ended, so there's
 no live window to open; just give the explainer and the portal URL.

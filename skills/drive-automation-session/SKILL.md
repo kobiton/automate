@@ -163,50 +163,7 @@ printf 'Live view: %s\n' "$LIVE_VIEW_URL"
 
 If the user chose **background** in Step 0, stop here — the URL is logged and the loop proceeds. They can paste it into a browser later if they get curious.
 
-If the user chose **foreground**, open the URL the way `run-automation-suite` Step 5 does: a Chrome app window for users who haven't expressed a preference or prefer Chrome; the default-browser fallback otherwise.
-
-**Open the live view in a Chrome app window (default — gated on saved browser preference).** Check auto memory for a saved browser preference:
-
-- **No preference saved**, OR **preference is Google Chrome** → open the app window below.
-- **Preference is Safari, Firefox, or Default browser** → skip the app window; go straight to the default-browser fallback table.
-
-**Pick width and height from the reserved device's form factor** (the device name from Step 0):
-
-| Device class | Detect by name (case-insensitive) | Portrait `W × H` | Landscape `W × H` |
-|---|---|---|---|
-| Tablet | `iPad`, `Galaxy Tab`, `Pixel Tablet`, `Surface`, `MatePad`, or any model with `Tab` / `Pad` | `780 × 920` | `920 × 780` |
-| Fold (unfolded) | `Fold`, `Z Fold`, `Pixel Fold` | `880 × 920` | `920 × 880` |
-| Phone (default) | none of the above | `540 × 920` | `920 × 540` |
-
-Swap width and height if `getSession` / rendered caps report `orientation=LANDSCAPE` — default is portrait.
-
-**Chrome profile.** The window opens in the user's existing Chrome profile, where they are already signed in to the portal. Check auto memory for a saved Chrome profile (kept with the browser preference) and substitute it for `<profile>`. With none saved, leave the `--profile-directory` argument out: Chrome opens the profile it used last, and once per session you tell the user how to pin one, as in `run-automation-suite` Step 5. When the user names a profile (the last folder of **Profile Path** at `chrome://version`), save it to auto memory with the browser preference. Never pass `--user-data-dir`: it opens a fresh profile that is signed out of the portal.
-
-**Run the command for the host OS in the foreground** — it returns as soon as Chrome has the request, so the first turn isn't held up. `<url>` is the live view URL above. Substitute it, `<W>`, `<H>` and `<profile>` literally (PowerShell and cmd have no `$LIVE_VIEW_URL`), and keep `%22` as written: it is a double quote inside the page that sizes the window.
-
-Run a command only when `<url>` starts with `https://` or `http://` and holds nothing but letters, digits and `. - _ : / ? = &`, and `<profile>` holds nothing but letters, digits and spaces. Otherwise run nothing and print the URL for the user to open.
-
-| Host | Command |
-|------|---------|
-| macOS | `open -na "Google Chrome" --args --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>"` |
-| Windows, PowerShell | ``Start-Process chrome "--profile-directory=`"<profile>`" --app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>"`` |
-| Windows, cmd | `start "" chrome --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>"` |
-| Linux | `command -v google-chrome`, then `google-chrome --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>" >/dev/null 2>&1 &` |
-
-On Windows, run the PowerShell form in PowerShell (Claude Code: the `PowerShell` tool), or the cmd form where cmd is the shell — not through Git Bash, which hands the `--app` argument to cmd unquoted.
-
-**When the command fails** — macOS: `open` exits non-zero; Windows: `Start-Process` or `start` cannot find `chrome`; Linux: `command -v google-chrome` prints nothing, so don't run the launch — open the URL with the **Default browser** row below, without asking.
-
-**Default-browser fallback** (when the saved preference is Safari/Firefox/Default, or the Chrome command failed). Use the saved preference's row; after a failed Chrome command, use the **Default browser** row without asking:
-
-| Choice | Command |
-|--------|---------|
-| Google Chrome | `open -na "Google Chrome" --args --profile-directory="<profile>" --new-window "<url>"` (without `--profile-directory` when no profile is saved) |
-| Safari | `open -a "Safari" "<url>"` |
-| Firefox | `open -a "Firefox" "<url>"` |
-| Default browser | `open "<url>"` |
-
-On Linux, use `xdg-open "<url>"`. On Windows, use PowerShell `Start-Process "<url>"` or cmd `start "" "<url>"`. Both open the default browser (browser selection isn't supported).
+If the user chose **foreground**, open the URL as [`open-in-browser.md`](../run-automation-suite/references/open-in-browser.md) describes, with the device-only window size for the device reserved in Step 0.
 
 If no browser opens, the URL is already on stdout from the `printf` above — the user can copy-paste it.
 
