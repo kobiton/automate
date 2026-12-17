@@ -148,7 +148,7 @@ All five tool YAMLs set the full annotation block (`readOnlyHint`, `destructiveH
 
 The shipped set is the `MCP_SHIPPED_SKILLS` constant in `scripts/build-skill-definitions.js`. A skill may ship `SKILL.md` plus an optional `references/` subdirectory of `.md` files; other sibling kinds (`scripts/`, `templates/`, `bin/`, non-`.md` files under `references/`) are rejected at build time. SKILL.md URIs follow `kobiton://skills/<name>/SKILL.md`; reference URIs follow `kobiton://skills/<name>/references/<file>.md`.
 
-- A change to any file of a shipped skill bumps `packages/mcp-skills/package.json` `version` in the same PR — CI fails otherwise.
+- A change to any file of a shipped skill, or to `scripts/build-skill-definitions.js`, bumps `packages/mcp-skills/package.json` `version` in the same PR — CI fails otherwise.
 - `.github/workflows/publish-mcp-skills.yml` mirrors the tools' publish workflow: on push to `main` for a stable `X.Y.Z` (dist-tag `latest`), or by a manual run on a branch for a pre-release `X.Y.Z-<channel>.N` (dist-tag `<channel>`). Trusted publishing via OIDC, environment `npm-publish`, no long-lived tokens.
 
 ### Claude plugin release tag
