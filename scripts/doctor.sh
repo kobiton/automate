@@ -13,11 +13,8 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VUSB_SKILL="$ROOT/skills/debug-device-over-vusb"
 # shellcheck source=cli-lib.sh
 . "$ROOT/scripts/cli-lib.sh"
-# shellcheck source=../skills/debug-device-over-vusb/scripts/vusb-lib.sh
-. "$VUSB_SKILL/scripts/vusb-lib.sh"
 
 # Keeps the kobiton CLI from looking for a newer build while this script runs it.
 export KOBITON_UPDATE_CHECK=0
@@ -35,6 +32,15 @@ reads_profile() {
   local help
   help="$("$@" --help 2>/dev/null)" || true
   case "$help" in *.credentials*) return 0 ;; esac
+  return 1
+}
+
+# reports_one_device <vusb> -> success when `vusb status --help` names --udid, which
+# a build that reports one device by its exit status prints.
+reports_one_device() {
+  local help
+  help="$("$1" status --help 2>/dev/null)" || true
+  case "$help" in *--udid*) return 0 ;; esac
   return 1
 }
 
@@ -124,15 +130,20 @@ PLATFORM="$(vusb_platform)"
 if [ "$PLATFORM" = "unknown" ]; then
   skip "vUSB client (skipped - virtualUSB has no build for this platform)"
 else
-  VUSB="$(find_vusb "$PLATFORM" "$VUSB_SKILL/scripts")"
+  VUSB="$(find_vusb "$PLATFORM")"
   if [ -z "$VUSB" ]; then
     skip "vUSB client (skipped - not installed; only debug-device-over-vusb needs it)" "To debug on a real device over virtualUSB, install it: $VUSB_INSTALL_PAGE"
   else
     VUSB_VER="$(version_token "$VUSB")"
-    if reads_profile "$VUSB" login; then
-      ok "vUSB client ${VUSB_VER:-(unknown version)} ($VUSB)"
-    else
+    if ! reads_profile "$VUSB" login; then
       fail "vUSB client ${VUSB_VER:-(unknown version)} ($VUSB) does not sign in from the saved profile" "Install a current build: $VUSB_INSTALL_PAGE"
+    elif ! reports_one_device "$VUSB"; then
+      fail "vUSB client ${VUSB_VER:-(unknown version)} ($VUSB) does not report one device's status (vusb status --udid)" "Install a current build: $VUSB_INSTALL_PAGE"
+    else
+      ok "vUSB client ${VUSB_VER:-(unknown version)} ($VUSB)"
+      if ! command -v vusb >/dev/null 2>&1 && ! command -v vusb.exe >/dev/null 2>&1; then
+        echo "    → Its folder is not on PATH in this shell yet; open a new terminal, or run it by the path above."
+      fi
     fi
   fi
 fi

@@ -57,28 +57,26 @@ function snapshot(dir, at = '') {
 // The line a build that signs in from the saved profile prints in its help.
 const PROFILE_HELP = '  3. ~/.kobiton/.credentials profile (KOBITON_PROFILE, or `default`)'
 
-// A stand-in CLI: its help for `helpArgs`, its version line for anything else.
-// `readsProfile: false` is a build whose help does not name the credentials file.
-function fakeProgram(dir, name, versionLine, helpArgs, readsProfile) {
+// A stand-in CLI: for each arguments in `helps` the help lines given, its version line for
+// anything else.
+function fakeProgram(dir, name, versionLine, helps) {
   mkdirSync(dir, {recursive: true})
-  const help = ['Usage: ' + name, ...(readsProfile ? ['Credentials, highest priority first:', PROFILE_HELP] : [])]
-  writeFileSync(join(dir, name), [
-    '#!/bin/bash',
-    `if [ "$*" = "${helpArgs}" ]; then`,
-    "cat <<'HELP'",
-    ...help,
-    'HELP',
-    'else',
-    `echo "${versionLine}"`,
-    'fi',
-    ''
-  ].join('\n'), {mode: 0o755})
+  const arms = Object.entries(helps).flatMap(([args, lines]) => [`  "${args}")`, "    cat <<'HELP'", ...lines, 'HELP', '    ;;'])
+  writeFileSync(join(dir, name), ['#!/bin/bash', 'case "$*" in', ...arms, `  *) echo "${versionLine}" ;;`, 'esac', ''].join('\n'), {mode: 0o755})
+}
+// `readsProfile: false` is a build whose help does not name the credentials file.
+function loginHelp(name, readsProfile) {
+  return ['Usage: ' + name, ...(readsProfile ? ['Credentials, highest priority first:', PROFILE_HELP] : [])]
 }
 function fakeCli(dir, version, {readsProfile = true} = {}) {
-  fakeProgram(dir, 'kobiton', `kobiton ${version}`, '--help', readsProfile)
+  fakeProgram(dir, 'kobiton', `kobiton ${version}`, {'--help': loginHelp('kobiton', readsProfile)})
 }
-function fakeVusb(dir, version, {readsProfile = true} = {}) {
-  fakeProgram(dir, 'vusb', `virtualUSB ${version}`, 'login --help', readsProfile)
+// `reportsOneDevice: false` is a build whose `status` has no --udid.
+function fakeVusb(dir, version, {readsProfile = true, reportsOneDevice = true, name = 'vusb'} = {}) {
+  fakeProgram(dir, name, `virtualUSB ${version}`, {
+    'login --help': loginHelp('vusb login', readsProfile),
+    'status --help': ['USAGE:', reportsOneDevice ? '    vusb status [OPTIONS]' : '    vusb status', 'OPTIONS:', ...(reportsOneDevice ? ['        --udid <udid>    Report on this device only'] : []), '    -h, --help    Print help information']
+  })
 }
 function credentials(body = '[default]\nKOBITON_USER = "alice"\nKOBITON_API_KEY = "k"\nKOBITON_PORTAL = "https://api.kobiton.com"\n') {
   mkdirSync(join(home, '.kobiton'), {recursive: true})
@@ -100,6 +98,7 @@ describe('doctor.sh', () => {
     expect(lines).toContain('✓ Active profile [default]')
     expect(lines).toContain('✓ Required fields (KOBITON_USER, KOBITON_API_KEY, KOBITON_PORTAL)')
     expect(lines).toContain(`✓ vUSB client ${VUSB_BUILD} (${join(bin, 'vusb')})`)
+    expect(r.stdout).not.toContain('not on PATH in this shell yet')
     expect(lines).toContain('Summary: 5/5 checks passed.')
     expect(lines).toContain("All checks passed. You're ready to use the plugin.")
   })
@@ -164,6 +163,83 @@ describe('doctor.sh', () => {
     const r = run(DOCTOR)
     expect(r.stdout).toContain(`✓ kobiton CLI 2601.1.0+master.0000000 (${join(bin, 'kobiton')})`)
     expect(r.stdout).toContain(`✓ vUSB client 2601.1.0+master.0000000 (${join(bin, 'vusb')})`)
+  })
+
+  it('fails a vUSB client whose status does not report one device, with the install page', () => {
+    fakeCli(bin, CLI_BUILD)
+    fakeVusb(bin, VUSB_BUILD, {reportsOneDevice: false})
+    credentials()
+    const lines = run(DOCTOR).stdout.split('\n')
+    expect(lines).toContain(`✗ vUSB client ${VUSB_BUILD} (${join(bin, 'vusb')}) does not report one device's status (vusb status --udid)`)
+    expect(lines).toContain('    → Install a current build: https://docs.kobiton.com/debugging/set-up-virtualusb')
+    expect(lines).toContain('Summary: 4/5 checks passed.')
+  })
+
+  it('finds a vUSB client in the installer\'s folder that is not on PATH yet and says so', () => {
+    const app = join(home, 'virtualUSB.app')
+    fakeVusb(join(app, 'Contents', 'MacOS'), VUSB_BUILD)
+    const r = run(DOCTOR, [], {KOBITON_VUSB_SYSTEM_APP: app})
+    const lines = r.stdout.split('\n')
+    const at = lines.indexOf(`✓ vUSB client ${VUSB_BUILD} (${join(app, 'Contents', 'MacOS', 'vusb')})`)
+    expect(at).toBeGreaterThan(-1)
+    expect(lines[at + 1]).toBe('    → Its folder is not on PATH in this shell yet; open a new terminal, or run it by the path above.')
+  })
+
+  it('takes the first vusb on PATH over a later one and over the installer\'s folder', () => {
+    const app = join(home, 'virtualUSB.app')
+    fakeVusb(join(app, 'Contents', 'MacOS'), '1.0.0')
+    fakeVusb(join(home, 'later'), '2.0.0')
+    fakeVusb(bin, VUSB_BUILD)
+    const r = run(DOCTOR, [], {KOBITON_VUSB_SYSTEM_APP: app, PATH: `${bin}:${join(home, 'later')}:${nodeBin}:/usr/bin:/bin`})
+    expect(r.stdout.split('\n')).toContain(`✓ vUSB client ${VUSB_BUILD} (${join(bin, 'vusb')})`)
+    expect(r.stdout).not.toContain('not on PATH in this shell yet')
+  })
+
+  it('skips a relative PATH entry when it looks for the vUSB client', () => {
+    fakeVusb(join(home, 'here'), VUSB_BUILD)
+    const r = run(DOCTOR, [], {PATH: `here:.:${nodeBin}:/usr/bin:/bin`}, {cwd: home})
+    expect(r.stdout).toContain('- vUSB client (skipped - not installed; only debug-device-over-vusb needs it)')
+  })
+
+  it('looks for vusb.exe on Windows, not vusb', () => {
+    fakeCli(bin, CLI_BUILD)
+    credentials()
+    fakeVusb(bin, VUSB_BUILD)
+    const windows = {KOBITON_VUSB_PLATFORM_OVERRIDE: 'MINGW64_NT-10.0'}
+    expect(run(DOCTOR, [], windows).stdout).toContain('- vUSB client (skipped - not installed; only debug-device-over-vusb needs it)')
+    fakeVusb(bin, VUSB_BUILD, {name: 'vusb.exe'})
+    rmSync(join(bin, 'vusb'))
+    const r = run(DOCTOR, [], windows)
+    expect(r.stdout.split('\n')).toContain(`✓ vUSB client ${VUSB_BUILD} (${join(bin, 'vusb.exe')})`)
+    expect(r.stdout).not.toContain('not on PATH in this shell yet')
+    expect(r.stdout).toContain('Summary: 5/5 checks passed.')
+  })
+
+  it('finds the vUSB client on Linux and skips the check on a platform virtualUSB has no build for', () => {
+    fakeCli(bin, CLI_BUILD)
+    credentials()
+    fakeVusb(bin, VUSB_BUILD)
+    expect(run(DOCTOR, [], {KOBITON_VUSB_PLATFORM_OVERRIDE: 'Linux'}).stdout).toContain(`✓ vUSB client ${VUSB_BUILD} (${join(bin, 'vusb')})`)
+    const lines = run(DOCTOR, [], {KOBITON_VUSB_PLATFORM_OVERRIDE: 'FreeBSD'}).stdout.split('\n')
+    expect(lines).toContain('- vUSB client (skipped - virtualUSB has no build for this platform)')
+    expect(lines).toContain('Summary: 4/5 checks passed, 1 skipped.')
+  })
+
+  it('reports only the profile failure for a vUSB client that also has no status --udid', () => {
+    fakeCli(bin, CLI_BUILD)
+    fakeVusb(bin, VUSB_BUILD, {readsProfile: false, reportsOneDevice: false})
+    credentials()
+    const r = run(DOCTOR)
+    expect(r.code).toBe(0)
+    expect(r.stdout).toContain(`✗ vUSB client ${VUSB_BUILD} (${join(bin, 'vusb')}) does not sign in from the saved profile`)
+    expect(r.stdout).not.toContain('status --udid')
+    expect(r.stdout).toContain('Summary: 4/5 checks passed.')
+  })
+
+  it('does not count a ~/.kobiton/bin/vusb wrapper link as an installed client', () => {
+    fakeVusb(join(home, '.kobiton', 'bin'), VUSB_BUILD)
+    const r = run(DOCTOR, [], {PATH: `${join(home, '.kobiton', 'bin')}:${nodeBin}:/usr/bin:/bin`})
+    expect(r.stdout).toContain('- vUSB client (skipped - not installed; only debug-device-over-vusb needs it)')
   })
 
   it('fails a CLI and a vUSB client that do not sign in from the saved profile, with the install pages', () => {

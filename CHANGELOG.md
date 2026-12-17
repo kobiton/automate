@@ -8,7 +8,7 @@
 The skills no longer pass either program a username or an API key: `kobiton …` and `vusb login` sign in from the saved profile (`KOBITON_PROFILE` names another one).
 Every plugin script that signs in (`monitor-test-run`'s poller, `drive-automation-session`'s Appium client, setup and doctor) reads the file through one module and picks the profile the way the CLIs do.
 A `KOBITON_PORTAL` set in the environment is the portal they use, as given, as for the kobiton CLI.
-`debug-device-over-vusb` checks the saved profile before `vusb login` and sends you to `/automate:setup` when the CLIs cannot read it.
+`debug-device-over-vusb` sends you to `/automate:setup` when `vusb login` cannot read the saved profile.
 
 ### Changed: `run-interactive-session` runs `kobiton` directly, on Windows without Git Bash too
 
@@ -17,6 +17,14 @@ It needs no `bash`: on Windows without Git Bash the agent runs the same commands
 `upload-app` probes and uploads with `kobiton` directly as well.
 One session at a time: each `session create` replaces the saved session token, so the skill ends a session before it creates another.
 The skill's device shell notes follow the CLI: `device shell` (still also `device adb-shell`), and on public cloud and trial devices the server refuses only commands that can take a device out of service.
+
+### Changed: `debug-device-over-vusb` runs `vusb` directly, on Windows without Git Bash too
+
+The skill runs the `vusb` on your `PATH` and no bundled script; its instructions hold only what `vusb --help` does not say.
+It reads `vusb status --udid <udid>` by its exit status (attached, not attached, or no answer from the virtualUSB daemon), so it needs a virtualUSB client whose `vusb status` takes `--udid`.
+It needs no `bash` and no Node: on Windows without Git Bash the agent runs the same commands in PowerShell.
+The check before connecting is gone; a host the client does not support, a missing client and a daemon from another virtualUSB install are reported from the client's own output.
+`connect` still runs in the background until `disconnect`, and the skill stops it when it outlives the disconnect.
 
 ### Changed: sessions the plugin starts record Session Explorer data
 
@@ -40,15 +48,16 @@ The Claude plugin ships `.claude-plugin/icon.png`, the Kobiton logo on a white s
 
 The kobiton CLI check, and the virtualUSB client check when the client is installed, fail for a build that does not sign in from the saved profile, and name the install page for a current build.
 The credentials file check fails for a file that is not TOML, with the number of the first such line.
+The virtualUSB client check also fails for a build whose `vusb status` does not take `--udid`, and names the client's path with a note when its folder is not on `PATH` in this shell yet.
 
-### Removed: `skills/run-interactive-session/scripts/run.sh`
+### Removed: the kobiton CLI and virtualUSB wrapper scripts
 
-The kobiton CLI wrapper is gone, with its `KOBITON_CLI_BIN` override.
-`vusb.sh` now only finds the virtualUSB client and passes every argument through.
+`skills/run-interactive-session/scripts/run.sh` is gone, with its `KOBITON_CLI_BIN` override.
+`debug-device-over-vusb`'s `vusb.sh`, `vusb-preflight.sh` and `vusb-lib.sh` are gone, with the `KOBITON_VUSB_BIN` override, and so is its `references/cli-reference.md`.
 
 ### Upgrade note
 
-- Update the kobiton CLI and the virtualUSB client first: a build that does not read the credentials file cannot sign in from it. `/automate:doctor` says which one is too old.
+- Update the kobiton CLI and the virtualUSB client first: a build that does not read the credentials file cannot sign in from it, and `debug-device-over-vusb` needs a virtualUSB client whose `vusb status` takes `--udid`. `/automate:doctor` says which one is too old.
 - Run `/automate:setup` once: it rewrites a file that an earlier plugin version saved, and keeps every profile in it.
 - The plugin's scripts use the profile `KOBITON_PROFILE` names, `[default]` otherwise. Earlier versions read the last value of each key in the file, whatever its profile, so with a second profile after `[default]` they used that one; set `KOBITON_PROFILE` to keep using it.
 - Every AI host on the machine shares that file. After the rewrite, a plugin copy older than 1.20.0 on another host reads the quotes as part of each value and fails to sign in, so update the plugin on every host you use.
