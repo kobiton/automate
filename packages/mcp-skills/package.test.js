@@ -31,7 +31,7 @@ describe('@kobiton/mcp-skills package', () => {
     expect(pkg.dependencies).toBeUndefined()
   })
 
-  it('ships the Phase 2 skill set', () => {
+  it('ships the current skill set', () => {
     expect(MCP_SHIPPED_SKILLS).toEqual(['create-test-run', 'upload-app'])
   })
 

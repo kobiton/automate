@@ -36,7 +36,7 @@ describe('build-skill-definitions', () => {
     writeFileSync(join(dir, siblingName), siblingBody)
   }
 
-  it('declares the Phase 2 shipped set as exactly [create-test-run, upload-app]', () => {
+  it('declares the shipped set as exactly [create-test-run, upload-app]', () => {
     expect(MCP_SHIPPED_SKILLS).toEqual(['create-test-run', 'upload-app'])
   })
 
@@ -110,6 +110,35 @@ describe('build-skill-definitions', () => {
     writeFileSync(join(dir, 'SKILL.md'), 'body')
     writeFileSync(join(dir, 'references', 'sub', 'nested.md'), 'nested\n')
     expect(() => buildSkillDefinitions(root)).toThrow(/references\/sub must be a file/)
+  })
+
+  it('rejects an uppercase .md extension in references/ (server URI_PATTERN is lowercase-only)', () => {
+    writeSkill('create-test-run', 'body')
+    const dir = join(root, 'skills', 'upload-app')
+    mkdirSync(join(dir, 'references'), {recursive: true})
+    writeFileSync(join(dir, 'SKILL.md'), 'body')
+    writeFileSync(join(dir, 'references', 'CLI.md'), '# upper\n')
+    expect(() => buildSkillDefinitions(root)).toThrow(/references\/CLI\.md/)
+  })
+
+  it('rejects a `references` entry that is a plain file rather than a directory', () => {
+    writeSkill('create-test-run', 'body')
+    const dir = join(root, 'skills', 'upload-app')
+    mkdirSync(dir, {recursive: true})
+    writeFileSync(join(dir, 'SKILL.md'), 'body')
+    writeFileSync(join(dir, 'references'), 'not a dir')
+    expect(() => buildSkillDefinitions(root)).toThrow(/sibling files \(references\)/)
+  })
+
+  it('accepts an empty references/ directory — files[] has one entry', () => {
+    writeSkill('create-test-run', 'body')
+    const dir = join(root, 'skills', 'upload-app')
+    mkdirSync(join(dir, 'references'), {recursive: true})
+    writeFileSync(join(dir, 'SKILL.md'), 'body')
+    const {combined} = buildSkillDefinitions(root)
+    const uploadApp = combined.skills.find((s) => s.name === 'upload-app')
+    expect(uploadApp.files).toHaveLength(1)
+    expect(uploadApp.files[0].uri).toBe('kobiton://skills/upload-app/SKILL.md')
   })
 
   it('fails loudly when a shipped skill directory is missing', () => {

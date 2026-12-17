@@ -4,9 +4,9 @@ import {fileURLToPath} from 'node:url'
 import {dump} from 'js-yaml'
 
 // Skills shipped over MCP Resources. Must match a directory under skills/ that contains a
-// SKILL.md. Phase 2 (KOB-57499) widens the shape from SKILL.md-only to SKILL.md plus an
-// optional references/ subdirectory of .md files; `scripts/`, `templates/`, `bin/` and any
-// non-`.md` file under `references/` are still rejected at build time.
+// SKILL.md. The shipped shape is SKILL.md plus an optional references/ subdirectory of .md
+// files; `scripts/`, `templates/`, `bin/` and any non-`.md` file under `references/` are
+// rejected at build time.
 export const MCP_SHIPPED_SKILLS = ['create-test-run', 'upload-app']
 
 const SKILL_URI = (name) => `kobiton://skills/${name}/SKILL.md`
@@ -26,9 +26,8 @@ function readSkillFiles(skillsDir, name) {
   const skillText = readFileSync(skillFile, 'utf8')
 
   // Only SKILL.md and a single references/ subdirectory are allowed at the skill root.
-  // Anything else (scripts/, templates/, bin/, arbitrary files) is rejected — Phase 2
-  // widens the window from "nothing but SKILL.md" to "SKILL.md plus references/*.md",
-  // not "anything goes".
+  // Anything else (scripts/, templates/, bin/, arbitrary files) is rejected — the window
+  // is "SKILL.md plus references/*.md", not "anything goes".
   const siblings = readdirSync(skillDir).filter((entry) => entry !== 'SKILL.md')
   const references = []
   for (const sibling of siblings) {
