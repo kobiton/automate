@@ -95,7 +95,7 @@ jobs:
               for (const name of MCP_SHIPPED_SKILLS) console.log('skills/' + name)
             ")
             if ! git diff --quiet "$BEFORE" HEAD -- "${shipped_paths[@]}"; then
-              echo "::error::a shipped SKILL.md changed in this push but packages/mcp-skills is still at $VERSION; bump the version so the change is published"
+              echo "::error::a shipped skill changed in this push but packages/mcp-skills is still at $VERSION; bump the version so the change is published"
               exit 1
             fi
             echo "::notice::packages/mcp-skills is still at $VERSION; nothing to publish"

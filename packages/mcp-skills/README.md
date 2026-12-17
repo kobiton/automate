@@ -29,7 +29,7 @@ Pre-release versions are for testing a catalog change before it merges.
 
 ## Releasing
 
-1. Bump `version` in `packages/mcp-skills/package.json` in the same pull request as any change under `skills/` that affects a shipped skill's `SKILL.md`; CI fails such a change without a version bump.
+1. Bump `version` in `packages/mcp-skills/package.json` in the same pull request as any change to a shipped skill's `SKILL.md` or `references/`; CI fails such a change without a version bump.
 2. After the pull request merges to `main`, the `Publish MCP skills` workflow publishes the new version through npm trusted publishing.
    A push that leaves the version unchanged publishes nothing.
 3. For a pre-release, set a `X.Y.Z-<channel>.N` version on your branch and run the workflow manually on that branch.
