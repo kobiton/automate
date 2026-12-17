@@ -245,6 +245,10 @@ inside the page that sizes the window), and leave the `--profile-directory` argu
 profile is saved: Chrome then opens the profile it used last. Never pass `--user-data-dir`: it opens a
 fresh profile that is signed out of the portal.
 
+Run a command only when `<url>` starts with `https://` or `http://` and holds nothing but letters,
+digits and `. - _ : / ? = &`, and `<profile>` holds nothing but letters, digits and spaces. Otherwise
+run nothing and print the URL for the user to open.
+
 | Host | Command |
 |------|---------|
 | macOS | `open -na "Google Chrome" --args --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(1400,900);location.replace(%22<url>%22)</script>"` |

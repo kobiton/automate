@@ -208,6 +208,8 @@ Never pass `--user-data-dir`: it opens a fresh profile that is signed out of the
 
 **Run the command for the host OS in the foreground** — it returns as soon as Chrome has the request. The page in the command sizes the window, then loads the device view. Substitute `<W>` and `<H>` from the table above, `<url>` and `<profile>` literally (no shell variables), and keep `%22` as written: it is a double quote inside the page.
 
+Run a command only when `<url>` starts with `https://` or `http://` and holds nothing but letters, digits and `. - _ : / ? = &`, and `<profile>` holds nothing but letters, digits and spaces. Otherwise run nothing and print the URL for the user to open.
+
 | Host | Command |
 |------|---------|
 | macOS | `open -na "Google Chrome" --args --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>"` |
@@ -227,9 +229,7 @@ On failure, open the URL with the **Default browser** row of the fallback below,
 
 **Manual-interaction fallback URL.** When the URL branch above was the **manual-interaction** form (the user explicitly asked to drive the device, so the URL has no `?view=device-only`), skip the app window entirely and go straight to the default-browser fallback below — the user wants the full Kobiton UI around the device, so an `--app` window would defeat the point.
 
-**Default-browser fallback** (used when (a) the saved browser preference is Safari/Firefox/Default, OR (b) the Chrome command failed — then use the **Default browser** row without asking, OR (c) the URL branch is the manual-interaction form):
-
-Check auto memory for a saved browser preference. If none exists, ask the user which browser to use:
+**Default-browser fallback** (used when (a) the saved browser preference is Safari/Firefox/Default, (b) the Chrome command failed, or (c) the URL branch is the manual-interaction form). After a failed Chrome command, use the **Default browser** row without asking. Otherwise use the saved preference's row; with none saved, ask the user which browser to use:
 
 > "Which browser should I open the session in?"
 > 1. Google Chrome

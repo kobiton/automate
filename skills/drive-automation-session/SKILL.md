@@ -184,6 +184,8 @@ Swap width and height if `getSession` / rendered caps report `orientation=LANDSC
 
 **Run the command for the host OS in the foreground** — it returns as soon as Chrome has the request, so the first turn isn't held up. `<url>` is the live view URL above. Substitute it, `<W>`, `<H>` and `<profile>` literally (PowerShell and cmd have no `$LIVE_VIEW_URL`), and keep `%22` as written: it is a double quote inside the page that sizes the window.
 
+Run a command only when `<url>` starts with `https://` or `http://` and holds nothing but letters, digits and `. - _ : / ? = &`, and `<profile>` holds nothing but letters, digits and spaces. Otherwise run nothing and print the URL for the user to open.
+
 | Host | Command |
 |------|---------|
 | macOS | `open -na "Google Chrome" --args --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>"` |
@@ -195,7 +197,7 @@ On Windows, run the PowerShell form in PowerShell (Claude Code: the `PowerShell`
 
 **When the command fails** — macOS: `open` exits non-zero; Windows: `Start-Process` or `start` cannot find `chrome`; Linux: `command -v google-chrome` prints nothing, so don't run the launch — open the URL with the **Default browser** row below, without asking.
 
-**Default-browser fallback** (when the saved preference is Safari/Firefox/Default, or the Chrome command failed). Use the saved preference's row. With no preference saved, ask the user once which browser to use (save to auto memory); after a failed Chrome command, use the **Default browser** row without asking:
+**Default-browser fallback** (when the saved preference is Safari/Firefox/Default, or the Chrome command failed). Use the saved preference's row; after a failed Chrome command, use the **Default browser** row without asking:
 
 | Choice | Command |
 |--------|---------|

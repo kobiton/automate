@@ -10,6 +10,7 @@ The page the command opens sizes the window (540×920 for a phone, 780×920 for 
 The window opens in your Chrome profile, so you stay signed in to the portal: the one Chrome used last, or the one you name (the last folder of Profile Path at `chrome://version`), which the skill remembers with your browser choice.
 `monitor-test-run` follows your saved browser choice too.
 When Chrome is not found, the skills open the device view in your default browser, on Windows included.
+A device URL or profile name with characters outside a plain portal address is printed for you to open, and no command runs.
 
 ### Removed: the chromeless launcher scripts
 
