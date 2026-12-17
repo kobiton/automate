@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.21.0 - 2026-12-17
+
+### Changed: the device view opens in a Chrome app window on Windows again, with no script
+
+`run-automation-suite`, `drive-automation-session` and `monitor-test-run` open the device view with one command for your OS: `open` on macOS, `Start-Process` in PowerShell or `start` in cmd on Windows, and `google-chrome` on Linux.
+On Windows the window needs neither Git Bash nor a script.
+The page the command opens sizes the window (540×920 for a phone, 780×920 for a tablet, 880×920 for a fold, 1400×900 for live remediation), then loads the device view.
+The window opens in your Chrome profile, so you stay signed in to the portal: the one Chrome used last, or the one you name (the last folder of Profile Path at `chrome://version`), which the skill remembers with your browser choice.
+`monitor-test-run` follows your saved browser choice too.
+When Chrome is not found, the skills open the device view in your default browser, on Windows included.
+
+### Removed: the chromeless launcher scripts
+
+The `chromeless-launcher` scripts are gone, and no skill pre-approves a command to open a browser: your agent asks before it opens one.
+The app window opens in Google Chrome only; with Chromium, Brave or Chrome Canary, the skills open your default browser.
+macOS no longer asks to let your terminal control Google Chrome.
+
 ## 1.19.1 - 2026-12-16
 
 ### Added: Skills-over-MCP delivery for `create-test-run` on Claude Code
