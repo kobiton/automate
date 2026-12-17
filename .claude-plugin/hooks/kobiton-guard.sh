@@ -219,7 +219,7 @@ is_folder() {
 # CMD is its command word (check_simple). Sets IN_FOLDER after a cd into the folder, and
 # HD_CODE when an interpreter or a shell reads this line's here-documents
 check_files() {
-  local w t code="" folder="" named="" last="" pat="" seen="" name=${CMD##*/}
+  local w code="" folder="" named="" last="" pat="" seen="" name=${CMD##*/}
   name=${name##*\\}
   # A search program's first operand is its pattern, unless -e or -f gives one
   case "$name" in
@@ -265,24 +265,27 @@ check_files() {
       *) last=$w ;;
     esac
     case "$w" in
+      [\<\>]*|\&[\<\>]*|[0-9][\<\>]*|[0-9][0-9][\<\>]*)
+        # A redirection: its target
+        w=${w#[0-9]}
+        w=${w#[0-9]}
+        while :; do
+          case "$w" in
+            [\<\>\&[:space:]]*) w=${w:1} ;;
+            *) break ;;
+          esac
+        done
+        ;;
+    esac
+    case "$w" in
       *[[:space:]]*)
         if [ -z "$code" ]; then
           # Text with a space reads no file, unless it is a path with a space in a folder
-          # name, a redirection's target too: a path whose parts after a space start no
-          # other path
-          t=$w
-          case "$t" in
-            [\<\>]*|\&[\<\>]*|[0-9][\<\>]*|[0-9][0-9][\<\>]*)
-              t=${t#[0-9]}
-              t=${t#[0-9]}
-              case "$t" in \&*) t=${t:1} ;; esac
-              case "$t" in [\<\>]*) t=${t:1} ;; esac
-              case "$t" in [\<\>]*) t=${t:1} ;; esac
-              ;;
-          esac
-          case "$t" in
+          # name: a path whose parts after a space start no other path. Its part after the
+          # last space is checked
+          case "$w" in
             *[[:space:]][/\\\~\$.]*|*[[:space:]][A-Za-z]:[/\\]*) continue ;;
-            [/\\\~\$]*|[A-Za-z]:[/\\]*) w=$t ;;
+            [/\\\~\$]*|[A-Za-z]:[/\\]*) w=${w##*[[:space:]]} ;;
             *) continue ;;
           esac
         fi
@@ -799,9 +802,10 @@ LINE_COUNT=$((LINE_COUNT + 1))
 # level's words (each ended by SEP), PC the word being read, PI that a word is open and
 # PQ that the level reads double-quoted text (h: the text of an @" here-string). PS_SQ:
 # inside single quotes. PS_JOIN: a backtick ended the piece read, outside quotes.
-# PS_COMMENT: the rest of the line is a comment. PS_HERE: the mark that ends the here-string
-# being read ('@ or "@), PS_HERE_PD its level. PS_LAST: the piece read ends its line
-PS_SYNTAX='[ ;|&#@(){}"$'"$QUOTE$BACKTICK$TAB$NL]"
+# PS_COMMENT: the rest of the line is a comment. PS_BLOCK: inside a block comment. PS_HERE:
+# the mark that ends the here-string being read ('@ or "@), PS_HERE_PD its level. PS_LAST:
+# the piece read ends its line
+PS_SYNTAX='[ ;|&#@(){}<"$'"$QUOTE$BACKTICK$TAB$NL]"
 PS_IN_QUOTES='["$'"$BACKTICK]"
 
 ps_push() {
@@ -871,6 +875,18 @@ ps_endcmd() {
 ps_piece() {
   local rest=$1 text c
   while [ -n "$rest" ]; do
+    if [ -n "$PS_BLOCK" ]; then
+      # A block comment runs to #>, on this line or a later one, and ends a word
+      case "$rest" in
+        *'#>'*)
+          rest=${rest#*'#>'}
+          PS_BLOCK=""
+          ps_endword
+          ;;
+        *) return 0 ;;
+      esac
+      continue
+    fi
     if [ -n "$PS_SQ" ]; then
       case "$rest" in
         *"$QUOTE"*)
@@ -964,6 +980,15 @@ ps_piece() {
           rest=${rest:1}
         fi
         ;;
+      '<')
+        if [ "${rest:0:1}" = '#' ]; then
+          rest=${rest:1}
+          PS_BLOCK=1
+        else
+          PC[pd]="${PC[pd]}<"
+          PI[pd]=1
+        fi
+        ;;
       '#')
         if [ -z "${PI[pd]}" ]; then
           PS_COMMENT=1
@@ -996,14 +1021,16 @@ ps_piece() {
               case "${rest:0:1}" in
                 '"')
                   PS_HERE='"@'
+                  PS_HERE_PD=$pd
                   PQ[pd]=h
+                  return 0
                   ;;
-                "$QUOTE") PS_HERE=$QUOTE@ ;;
+                "$QUOTE")
+                  PS_HERE=$QUOTE@
+                  PS_HERE_PD=$pd
+                  return 0
+                  ;;
               esac
-              if [ -n "$PS_HERE" ]; then
-                PS_HERE_PD=$pd
-                return 0
-              fi
             fi
             ;;
         esac
@@ -1024,22 +1051,7 @@ ps_piece() {
 # check_powershell <text>: reads the PowerShell commands in the text, line by line and each
 # line in pieces split at ;, and checks each one
 check_powershell() {
-  local text=$1 head lines line pieces count j k=0
-  # Block comments
-  while :; do
-    case "$text" in
-      *'<#'*'#>'*)
-        head=${text%%'<#'*}
-        text=${text#*'<#'}
-        text=$head' '${text#*'#>'}
-        ;;
-      *'<#'*)
-        text=${text%%'<#'*}
-        break
-        ;;
-      *) break ;;
-    esac
-  done
+  local text=$1 lines line pieces count j k=0
   pd=0
   PW[0]=""
   PC[0]=""
@@ -1048,6 +1060,7 @@ check_powershell() {
   PS_SQ=""
   PS_JOIN=""
   PS_COMMENT=""
+  PS_BLOCK=""
   PS_HERE=""
   PS_HERE_PD=0
   PS_LAST=""
@@ -1085,7 +1098,7 @@ check_powershell() {
     case "$line" in *\;) pieces[count]=""; count=$((count + 1)) ;; esac
     j=0
     while [ $j -lt $count ] && [ -z "$PS_COMMENT" ]; do
-      if [ $j -gt 0 ]; then
+      if [ $j -gt 0 ] && [ -z "$PS_BLOCK" ]; then
         # The ; between two pieces
         if [ -n "$PS_JOIN" ] || [ -n "$PS_SQ${PQ[pd]}" ]; then
           PC[pd]="${PC[pd]};"
@@ -1104,6 +1117,8 @@ check_powershell() {
     # The newline at the end of the line
     if [ -n "$PS_JOIN" ]; then
       PS_JOIN=""
+    elif [ -n "$PS_BLOCK" ]; then
+      :
     elif [ -n "$PS_SQ${PQ[pd]}$PS_HERE" ]; then
       PC[pd]="${PC[pd]}$NL"
     else
@@ -1112,6 +1127,7 @@ check_powershell() {
   done
   # The end of the command closes every level still open
   PS_SQ=""
+  PS_BLOCK=""
   PS_HERE=""
   while [ $pd -gt 0 ]; do
     ps_endcmd
