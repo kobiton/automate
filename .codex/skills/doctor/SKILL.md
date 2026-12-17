@@ -42,7 +42,7 @@ It runs five offline, read-only checks and prints one line per check (`✓` pass
 2. **Credentials file**: `~/.kobiton/.credentials` exists and is the TOML file the CLIs read. A file that is not TOML fails with the number of the first such line; `/automate:setup` rewrites a file an earlier plugin version saved and keeps every profile. A file mode other than `600` is named (Windows may show `644` whatever the script set), and the check still passes.
 3. **Active profile**: the `$KOBITON_PROFILE` profile (default `default`) exists.
 4. **Required fields**: the profile has `KOBITON_USER`, `KOBITON_API_KEY` and `KOBITON_PORTAL`, each a quoted string.
-5. **virtualUSB client**: on `PATH` or where its installer puts it; its build is reported. Fails when the build does not sign in from the saved profile (`vusb login --help` does not name the file). Skipped when no client is installed: only the `debug-device-over-vusb` skill needs it.
+5. **virtualUSB client**: on `PATH` or where its installer puts it; its build is reported, with a note when its folder is not on `PATH` in this shell yet. Fails when the build does not sign in from the saved profile (`vusb login --help` does not name the file) or does not report one device's status (`vusb status --help` does not name `--udid`). Skipped when no client is installed: only the `debug-device-over-vusb` skill needs it.
 
 Checks 3 and 4 read the profile with Node.js and are skipped when `node` is not on `PATH`.
 
@@ -52,8 +52,10 @@ On Windows without Git Bash neither script runs. Check by hand, and report each 
 kobiton --version
 kobiton --help
 node "<plugin-root>/scripts/profile-file.js" --check
+vusb login --help
+vusb status --help
 ```
 
-The help of a build that signs in from the saved profile names `~/.kobiton/.credentials`. The last command prints one word and never a value: `OK`, `NO_FILE`, `UNREADABLE <line>` (not TOML), `NO_PROFILE`, `MISSING <fields>` or `CANNOT_READ <reason>`.
+The help of a build that signs in from the saved profile names `~/.kobiton/.credentials`, and `vusb status --help` of a current virtualUSB client names `--udid`. The `profile-file.js` command prints one word and never a value: `OK`, `NO_FILE`, `UNREADABLE <line>` (not TOML), `NO_PROFILE`, `MISSING <fields>` or `CANNOT_READ <reason>`.
 
 Show the output to the user as-is, in a code block. Then name the next step for each `✗` or `-` line: the install page the hint names for a missing program or a build that does not sign in from the saved profile, or `/automate:setup` for the credentials checks.
