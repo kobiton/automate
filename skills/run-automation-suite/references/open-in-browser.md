@@ -3,6 +3,9 @@
 `run-automation-suite` (Step 5), `drive-automation-session` (Step 3b) and `monitor-test-run` (Step 4a) open a portal URL the same way.
 The skill gives `<url>` and says which view it is; this page picks the browser, the window size and the command.
 
+Run a command from this page (section 4 or 6) only when `<url>` starts with `https://` or `http://` and holds nothing but letters, digits and `. - _ : / ? = &`, and `<profile>` holds nothing but letters, digits and spaces.
+Otherwise run no command from either section, and print the URL for the user to open.
+
 ## 1. Choose the browser
 
 Check auto memory for a saved browser preference and Chrome profile (they are kept together).
@@ -38,9 +41,6 @@ The window opens in the user's existing Chrome profile, where they are already s
 Never pass `--user-data-dir`: it opens a fresh profile that is signed out of the portal.
 
 ## 4. Run the command for the host OS
-
-Run a command only when `<url>` starts with `https://` or `http://` and holds nothing but letters, digits and `. - _ : / ? = &`, and `<profile>` holds nothing but letters, digits and spaces.
-Otherwise run nothing and print the URL for the user to open.
 
 Run it in the foreground: it returns as soon as Chrome has the request, so the skill isn't held up.
 The page in the command sizes the window, then loads `<url>`.
