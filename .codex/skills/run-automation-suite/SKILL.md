@@ -1,7 +1,7 @@
 ---
 name: run-automation-suite
 description: Run local Appium test scripts against Kobiton devices. Guides through app upload, device selection, capability parsing, and local execution. Use when the user asks to run mobile tests, validate an APK or IPA on Kobiton devices, or kick off an Appium suite from a local script directory. Trigger with "run kobiton tests" or "execute appium on kobiton".
-allowed-tools: Read, Bash(bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh *), Bash(sleep *)
+allowed-tools: Read, Bash(sleep *)
 version: 1.0.2
 author: Kobiton Inc.
 license: MIT
@@ -181,12 +181,12 @@ The device-only view is also **interactive for redirection**: when the user taps
 <portal-base-url>/devices/launch?id=<deviceId>
 ```
 
-**Launch via the chromeless helper (default — gated on saved browser preference).** For the **device-only** URL branch above, check auto memory for a saved browser preference:
+**Open the device-only URL in a Chrome app window (default — gated on saved browser preference).** For the **device-only** URL branch above, check auto memory for a saved browser preference:
 
-- **No preference saved**, OR **preference is Google Chrome** → invoke the chromeless launcher (the section below). On the very first run the launcher prompts the user to confirm Chrome via the macOS Automation grant; the choice is sticky.
-- **Preference is Safari, Firefox, or Default browser** → skip the chromeless launcher entirely. The user has explicitly told us they prefer a non-Chrome browser, and a chromeless Chrome window would override that. Fall through to the **Default-browser fallback** section below — that path honors their saved preference.
+- **No preference saved**, OR **preference is Google Chrome** → open the app window (the sections below).
+- **Preference is Safari, Firefox, or Default browser** → skip the app window entirely. The user has explicitly told us they prefer a non-Chrome browser, and a Chrome app window would override that. Fall through to the **Default-browser fallback** section below — that path honors their saved preference.
 
-When the chromeless launcher is invoked, it opens Chrome in `--app` mode (no tab strip, no URL bar, no bookmarks bar) and resizes the window to a device-shaped frame. **Pick width and height based on the reserved device's form factor** (the device name from Step 2 — `listDevices` / `getDeviceStatus` / `reserveDevice`):
+The app window is Chrome in `--app` mode (no tab strip, no URL bar, no bookmarks bar), sized to a device-shaped frame. **Pick width and height based on the reserved device's form factor** (the device name from Step 2 — `listDevices` / `getDeviceStatus` / `reserveDevice`):
 
 | Device class | Detect by name (case-insensitive) | Portrait `width × height` | Landscape `width × height` |
 |---|---|---|---|
@@ -194,31 +194,40 @@ When the chromeless launcher is invoked, it opens Chrome in `--app` mode (no tab
 | Fold (unfolded) | `Fold`, `Z Fold`, `Pixel Fold` | **`880 × 920`** | `920 × 880` |
 | Phone (default — Galaxy, Pixel, iPhone, OnePlus, Xiaomi, …) | none of the above patterns match | **`540 × 920`** | `920 × 540` |
 
-All three presets share the same `920 px` height — only the width grows by device class — so the chromeless window's vertical footprint stays consistent.
+All three presets share the same `920 px` height — only the width grows by device class — so the window's vertical footprint stays consistent.
 
 If `getSession` / the rendered capabilities report `orientation=LANDSCAPE`, swap width and height (use the **Landscape** column above). Default is portrait.
 
-Pick the right command for the host OS. **Run it in the background** (Claude Code: `Bash` tool with `run_in_background: true`; other hosts: append `&` and `disown`) so the launcher's resize-polling loop doesn't block Step 6's result collection. The launcher's stdout/stderr and exit code surface later when it completes; the session URL printed above is the user's fallback if the launcher silently fails.
+**Chrome profile.** The window opens in the user's existing Chrome profile, where they are already signed in to the portal. Check auto memory for a saved Chrome profile (kept with the browser preference):
 
-| OS | Command |
-|----|---------|
-| macOS | `bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "<url>" --width <W> --height <H>` |
-| Windows | none: go to the default-browser fallback below |
-| Linux | `bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "<url>" --width <W> --height <H>` (launch-only — no auto-resize on Linux) |
+- **Profile saved** → substitute it for `<profile>`.
+- **None saved** → leave the `--profile-directory` argument out: Chrome opens the profile it used last. Once per session, after the window opens, tell the user it uses the Chrome profile used last, and that to pin another one they can open `chrome://version` in that profile and give you the last folder of **Profile Path** (for example `Default` or `Profile 1`).
+- **The user names a profile** → save it to auto memory with the browser preference.
 
-`<W>` and `<H>` are the dimensions from the table above — substitute literally.
+Never pass `--user-data-dir`: it opens a fresh profile that is signed out of the portal.
 
-**On macOS, the very first run** triggers a system prompt: *"X wants to control Google Chrome.app"* — click OK. The grant lives under System Settings → Privacy & Security → **Automation** (NOT Accessibility) and persists per host process. Tell the user this once if you can see it's their first invocation.
+**Run the command for the host OS in the foreground** — it returns as soon as Chrome has the request. The page in the command sizes the window, then loads the device view. Substitute `<W>` and `<H>` from the table above, `<url>` and `<profile>` literally (no shell variables), and keep `%22` as written: it is a double quote inside the page.
 
-**Launcher exit codes drive the fallback** (they arrive in the background-task completion event, not synchronously):
+| Host | Command |
+|------|---------|
+| macOS | `open -na "Google Chrome" --args --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>"` |
+| Windows, PowerShell | ``Start-Process chrome "--profile-directory=`"<profile>`" --app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>"`` |
+| Windows, cmd | `start "" chrome --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>"` |
+| Linux | `command -v google-chrome`, then `google-chrome --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>" >/dev/null 2>&1 &` |
 
-- `0` — Chrome was launched (resize may have logged a warning, but the session is fine). **Continue to Step 6.**
-- `2` — no chromeless window on this host (Chrome / Chromium is not installed, or the OS has no launcher). **Fall through** to the default-browser fallback table below.
-- `64` — usage error (missing `--url` or unknown flag) — surface to the user; the launcher is buggy.
+On Windows, run the PowerShell form in PowerShell (Claude Code: the `PowerShell` tool), or the cmd form where cmd is the shell — not through Git Bash, which hands the `--app` argument to cmd unquoted. On a Windows host with neither, print the URL for the user to open.
 
-**Manual-interaction fallback URL.** When the URL branch above was the **manual-interaction** form (the user explicitly asked to drive the device, so the URL has no `?view=device-only`), skip the chromeless helper entirely and go straight to the default-browser fallback below — the user wants the full Kobiton UI around the device, so a chromeless `--app` window would defeat the point.
+**When the command fails, fall back.** Its result decides, right away:
 
-**Default-browser fallback** (used when (a) the saved browser preference is Safari/Firefox/Default, OR (b) the host is Windows or chromeless exited 2, OR (c) the URL branch is the manual-interaction form):
+- macOS: `open` exits non-zero (`Unable to find application named 'Google Chrome'`).
+- Windows: `Start-Process` reports that it cannot find `chrome`, or `start` reports that Windows cannot find it.
+- Linux: `command -v google-chrome` prints nothing — don't run the launch.
+
+On failure, open the URL with the **Default browser** row of the fallback below, without asking. Otherwise, continue to Step 6.
+
+**Manual-interaction fallback URL.** When the URL branch above was the **manual-interaction** form (the user explicitly asked to drive the device, so the URL has no `?view=device-only`), skip the app window entirely and go straight to the default-browser fallback below — the user wants the full Kobiton UI around the device, so an `--app` window would defeat the point.
+
+**Default-browser fallback** (used when (a) the saved browser preference is Safari/Firefox/Default, OR (b) the Chrome command failed — then use the **Default browser** row without asking, OR (c) the URL branch is the manual-interaction form):
 
 Check auto memory for a saved browser preference. If none exists, ask the user which browser to use:
 
@@ -232,12 +241,12 @@ Save their choice to auto memory so they are not asked again in future sessions.
 
 | Choice | Command |
 |--------|---------|
-| Google Chrome | `open -na "Google Chrome" --args --new-window <url>` |
-| Safari | `open -a "Safari" <url>` |
-| Firefox | `open -a "Firefox" <url>` |
-| Default browser | `open <url>` |
+| Google Chrome | `open -na "Google Chrome" --args --profile-directory="<profile>" --new-window "<url>"` (without `--profile-directory` when no profile is saved) |
+| Safari | `open -a "Safari" "<url>"` |
+| Firefox | `open -a "Firefox" "<url>"` |
+| Default browser | `open "<url>"` |
 
-On Linux, use `xdg-open <url>` (browser selection is not supported — always opens the default).
+On Linux, use `xdg-open "<url>"`. On Windows, use PowerShell `Start-Process "<url>"` or cmd `start "" "<url>"`. Both open the default browser (browser selection is not supported).
 
 ### 6. Collect results
 

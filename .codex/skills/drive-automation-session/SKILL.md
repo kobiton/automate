@@ -1,7 +1,7 @@
 ---
 name: drive-automation-session
 description: Drive an already-reserved Kobiton device from a natural-language intent. Opens an automation Appium session directly against the Kobiton WebDriver hub, runs an observe-decide-act loop with one action per turn, pauses to ask the user when stuck (same-action repetition, screen unchanged, or model self-declared blocker), and returns the session id. Use when the user says "drive the device to X", describes a flow they want exercised on a reserved device, or asks to "automate this intent on Kobiton". Complements run-interactive-session (which uses the CLI session type) by using the automation session type so the resulting session is consumable by saveTestCase and the existing test-run authoring flow.
-allowed-tools: Read, Bash(bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh *), Bash(mkdir -p .kobiton/*), Bash(date +%s), Bash(jq *)
+allowed-tools: Read, Bash(mkdir -p .kobiton/*), Bash(date +%s), Bash(jq *)
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
@@ -73,7 +73,7 @@ If the user didn't say how they want to observe the session, ask before creating
 
 Two options:
 
-- **Open in foreground** — after the session is created, build the device-only URL `<portal>/devices/launch?id=<deviceId>&view=device-only` (same shape as `run-automation-suite` Step 5; the `<deviceId>` is the one captured during Step 0 reservation) and launch it via the chromeless launcher chain (see Step 3b for the chromeless-vs-default-browser branching). The URL is also surfaced as text so the user can click manually if the launcher can't open Chrome and no default-browser fallback applies.
+- **Open in foreground** — after the session is created, build the device-only URL `<portal>/devices/launch?id=<deviceId>&view=device-only` (same shape as `run-automation-suite` Step 5; the `<deviceId>` is the one captured during Step 0 reservation) and open it in a Chrome app window (see Step 3b for the Chrome-vs-default-browser branching). The URL is also surfaced as text so the user can click it if no browser opens.
 - **Run in background** — proceed straight to the loop. The user can still inspect artifacts (XML/PNG/video) after the cycle ends.
 
 Remember the choice; act on it in Step 3 right after the session is created. Do NOT auto-open without asking — some users prefer silent runs, especially on shared screens.
@@ -163,12 +163,12 @@ printf 'Live view: %s\n' "$LIVE_VIEW_URL"
 
 If the user chose **background** in Step 0, stop here — the URL is logged and the loop proceeds. They can paste it into a browser later if they get curious.
 
-If the user chose **foreground**, reuse `run-automation-suite`'s launcher chain instead of re-implementing it. The pattern (chromeless Chrome for users who haven't expressed a preference or prefer Chrome; default-browser fallback otherwise) is identical to `run-automation-suite` Step 5.
+If the user chose **foreground**, open the URL the way `run-automation-suite` Step 5 does: a Chrome app window for users who haven't expressed a preference or prefer Chrome; the default-browser fallback otherwise.
 
-**Launch via the chromeless helper (default — gated on saved browser preference).** Check auto memory for a saved browser preference:
+**Open the live view in a Chrome app window (default — gated on saved browser preference).** Check auto memory for a saved browser preference:
 
-- **No preference saved**, OR **preference is Google Chrome** → invoke the chromeless launcher below.
-- **Preference is Safari, Firefox, or Default browser** → skip the launcher; go straight to the default-browser fallback table.
+- **No preference saved**, OR **preference is Google Chrome** → open the app window below.
+- **Preference is Safari, Firefox, or Default browser** → skip the app window; go straight to the default-browser fallback table.
 
 **Pick width and height from the reserved device's form factor** (the device name from Step 0):
 
@@ -180,32 +180,33 @@ If the user chose **foreground**, reuse `run-automation-suite`'s launcher chain 
 
 Swap width and height if `getSession` / rendered caps report `orientation=LANDSCAPE` — default is portrait.
 
-Invoke per host OS. **Run in the background** (Claude Code: `Bash` tool with `run_in_background: true`; other hosts: append `&` and `disown`) so the resize-polling loop doesn't block the first turn. The launcher's stdout/stderr will surface later when it completes; the URL printed above is the user's fallback if the launcher silently fails.
+**Chrome profile.** The window opens in the user's existing Chrome profile, where they are already signed in to the portal. Check auto memory for a saved Chrome profile (kept with the browser preference) and substitute it for `<profile>`. With none saved, leave the `--profile-directory` argument out: Chrome opens the profile it used last, and once per session you tell the user how to pin one, as in `run-automation-suite` Step 5. When the user names a profile (the last folder of **Profile Path** at `chrome://version`), save it to auto memory with the browser preference. Never pass `--user-data-dir`: it opens a fresh profile that is signed out of the portal.
 
-| OS | Command |
-|----|---------|
-| macOS | `bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "$LIVE_VIEW_URL" --width <W> --height <H>` |
-| Windows | none: offer the default-browser fallback below |
-| Linux | `bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "$LIVE_VIEW_URL" --width <W> --height <H>` (launch-only on Linux — no auto-resize) |
+**Run the command for the host OS in the foreground** — it returns as soon as Chrome has the request, so the first turn isn't held up. `<url>` is the live view URL above. Substitute it, `<W>`, `<H>` and `<profile>` literally (PowerShell and cmd have no `$LIVE_VIEW_URL`), and keep `%22` as written: it is a double quote inside the page that sizes the window.
 
-**Launcher exit codes** (surface in the background-task completion event):
+| Host | Command |
+|------|---------|
+| macOS | `open -na "Google Chrome" --args --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>"` |
+| Windows, PowerShell | ``Start-Process chrome "--profile-directory=`"<profile>`" --app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>"`` |
+| Windows, cmd | `start "" chrome --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>"` |
+| Linux | `command -v google-chrome`, then `google-chrome --profile-directory="<profile>" "--app=data:text/html,<script>resizeTo(<W>,<H>);location.replace(%22<url>%22)</script>" >/dev/null 2>&1 &` |
 
-- `0` — Chrome was launched (resize may or may not have succeeded; the warning is informational).
-- `2` — Chrome / Chromium is not installed. The user already has `$LIVE_VIEW_URL` from the `printf` above; they can paste it into their default browser, or you can offer the default-browser fallback table below as a follow-up.
-- `64` — usage error in the launcher invocation. Surface to the user.
+On Windows, run the PowerShell form in PowerShell (Claude Code: the `PowerShell` tool), or the cmd form where cmd is the shell — not through Git Bash, which hands the `--app` argument to cmd unquoted.
 
-**Default-browser fallback** (when the saved preference is Safari/Firefox/Default, the host is Windows, or chromeless exited 2). Ask the user once which browser to use (save to auto memory):
+**When the command fails** — macOS: `open` exits non-zero; Windows: `Start-Process` or `start` cannot find `chrome`; Linux: `command -v google-chrome` prints nothing, so don't run the launch — open the URL with the **Default browser** row below, without asking.
+
+**Default-browser fallback** (when the saved preference is Safari/Firefox/Default, or the Chrome command failed). Use the saved preference's row. With no preference saved, ask the user once which browser to use (save to auto memory); after a failed Chrome command, use the **Default browser** row without asking:
 
 | Choice | Command |
 |--------|---------|
-| Google Chrome | `open -na "Google Chrome" --args --new-window "$LIVE_VIEW_URL"` |
-| Safari | `open -a "Safari" "$LIVE_VIEW_URL"` |
-| Firefox | `open -a "Firefox" "$LIVE_VIEW_URL"` |
-| Default browser | `open "$LIVE_VIEW_URL"` |
+| Google Chrome | `open -na "Google Chrome" --args --profile-directory="<profile>" --new-window "<url>"` (without `--profile-directory` when no profile is saved) |
+| Safari | `open -a "Safari" "<url>"` |
+| Firefox | `open -a "Firefox" "<url>"` |
+| Default browser | `open "<url>"` |
 
-On Linux, fall back to `xdg-open "$LIVE_VIEW_URL"` (browser selection isn't supported).
+On Linux, use `xdg-open "<url>"`. On Windows, use PowerShell `Start-Process "<url>"` or cmd `start "" "<url>"`. Both open the default browser (browser selection isn't supported).
 
-If neither path is available, the URL is already on stdout from the `printf` above — the user can copy-paste it.
+If no browser opens, the URL is already on stdout from the `printf` above — the user can copy-paste it.
 
 ### 4. Per-turn pattern (three branches)
 
