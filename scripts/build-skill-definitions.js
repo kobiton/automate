@@ -28,23 +28,23 @@ function readSkillFiles(skillsDir, name) {
   // Only SKILL.md and a single references/ subdirectory are allowed at the skill root.
   // Anything else (scripts/, templates/, bin/, arbitrary files) is rejected — the window
   // is "SKILL.md plus references/*.md", not "anything goes".
-  const siblings = readdirSync(skillDir).filter((entry) => entry !== 'SKILL.md')
+  // The types come from the directory listing, so a symlink counts as neither a file nor a folder.
+  const siblings = readdirSync(skillDir, {withFileTypes: true}).filter((entry) => entry.name !== 'SKILL.md')
   const references = []
   for (const sibling of siblings) {
-    const siblingPath = join(skillDir, sibling)
-    if (sibling !== 'references' || !statSync(siblingPath).isDirectory()) {
-      throw new Error(`skills/${name}/ has sibling files (${sibling}); only SKILL.md and a references/ subdirectory of .md files are shippable today`)
+    if (sibling.name !== 'references' || !sibling.isDirectory()) {
+      throw new Error(`skills/${name}/ has sibling files (${sibling.name}); only SKILL.md and a references/ subdirectory of .md files are shippable today`)
     }
-    const refEntries = readdirSync(siblingPath)
-    for (const refName of refEntries) {
-      const refPath = join(siblingPath, refName)
-      if (!statSync(refPath).isFile()) {
-        throw new Error(`skills/${name}/references/${refName} must be a file; nested directories are not shippable`)
+    const referencesDir = join(skillDir, 'references')
+    for (const entry of readdirSync(referencesDir, {withFileTypes: true})) {
+      const refName = entry.name
+      if (!entry.isFile()) {
+        throw new Error(`skills/${name}/references/${refName} must be a file; nested directories and symlinks are not shippable`)
       }
       if (!REFERENCE_FILENAME.test(refName)) {
         throw new Error(`skills/${name}/references/${refName} is not a .md file; only lowercase .md files are shippable in references/`)
       }
-      references.push({basename: refName, text: readFileSync(refPath, 'utf8')})
+      references.push({basename: refName, text: readFileSync(join(referencesDir, refName), 'utf8')})
     }
   }
   // Sorted deterministic order so YAML diffs stay stable across platforms.

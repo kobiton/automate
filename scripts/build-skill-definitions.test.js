@@ -1,5 +1,5 @@
 import {describe, it, expect, beforeEach, afterEach} from 'vitest'
-import {mkdtempSync, mkdirSync, writeFileSync, rmSync} from 'node:fs'
+import {mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {buildSkillDefinitions, MCP_SHIPPED_SKILLS, resolveOutputPath} from './build-skill-definitions.js'
@@ -110,6 +110,15 @@ describe('build-skill-definitions', () => {
     writeFileSync(join(dir, 'SKILL.md'), 'body')
     writeFileSync(join(dir, 'references', 'sub', 'nested.md'), 'nested\n')
     expect(() => buildSkillDefinitions(root)).toThrow(/references\/sub must be a file/)
+  })
+
+  it('rejects a symlink inside references/', () => {
+    writeSkill('create-test-run', 'body')
+    writeSkill('upload-app', 'body', {'cli.md': '# CLI\n'})
+    const outside = join(root, 'outside.md')
+    writeFileSync(outside, 'not part of the skill\n')
+    symlinkSync(outside, join(root, 'skills', 'upload-app', 'references', 'linked.md'))
+    expect(() => buildSkillDefinitions(root)).toThrow(/references\/linked\.md must be a file/)
   })
 
   it('rejects an uppercase .md extension in references/ (server URI_PATTERN is lowercase-only)', () => {
