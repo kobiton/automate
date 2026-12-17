@@ -26,7 +26,7 @@ Use it when the user wants to debug or reproduce a problem *locally against a re
 - **Kobiton MCP connection** - `listDevices({virtualUsb: true, …})` finds vUSB-ready devices. MCP tool names below are bare (`listDevices`); the host resolves its registered prefix.
 - **Local tooling** - `adb` for Android; on macOS, Xcode command line tools (`xcrun devicectl`) or [libimobiledevice](https://libimobiledevice.org/) for iOS.
 - **Account and devices** - an organization with the virtualUSB add-on and at least one *private* device whose host machine has virtualUSB enabled with reachable routing (`virtual_usb_ready: true`). Public cloud devices are never offered.
-- **Administrator approval once** - on macOS the first `connect` (and the first after every client update) installs the client's background daemon via a GUI administrator dialog, which cannot be answered over SSH. On Windows the installer needs UAC.
+- **Administrator approval once** - on macOS the first `connect` (and the first after every client update) installs the client's background daemon via a GUI administrator dialog, which cannot be answered over SSH. On Windows the installer needs UAC. On Linux the daemon runs as the `dcb` service, and the first Android connect needs adb copied into `/opt/kobiton/var/` with `sudo` (Step 5).
 
 ## How the client works
 
@@ -57,7 +57,7 @@ What `vusb --help` and `vusb status --help` do not say:
 
 - The help names `--udid` → continue.
 - The help has no `--udid` → the client predates one-device status: ask the user to install a current build from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb) and **STOP**.
-- `vusb: command not found` (PowerShell: `is not recognized`) → ask the user to run `/automate:doctor` (PowerShell: the row in [`references/powershell.md`](references/powershell.md)). When it prints the client's path with "not on PATH in this shell yet", run the client by that path for the rest of the session. When it says the client is not installed, give the user the install page; on Windows add the one-time `vusb setup-adb` in an administrator terminal (one that runs as another account needs adb's folder added to its `PATH` first). Then **STOP** until the user says it is done.
+- `vusb: command not found` (PowerShell: `is not recognized`) → ask the user to run `/automate:doctor` (PowerShell: the row in [`references/powershell.md`](references/powershell.md)). When it prints the client's path with "not on PATH in this shell yet", run the client by that path for the rest of the session. When it says the client is not installed, give the user the install page; on Windows add the one-time `vusb setup-adb` in an administrator terminal (it finds adb through `ANDROID_HOME`, the Android SDK folder that holds `platform-tools`, not through `PATH`, so the user sets that variable in the terminal first when it is not set). Then **STOP** until the user says it is done.
 - The host OS is not macOS, Windows or Linux → **STOP**; offer `run-interactive-session`.
 
 ### 2. Sign in
@@ -113,7 +113,9 @@ Check the picked device and the host OS (`uname -s`; Windows in PowerShell) agai
 
 Start `connect` in the background - the Bash tool's `run_in_background: true` in Claude Code, or `nohup … &` followed by `echo $!` on a host without background commands (record that process id) - never as a foreground call, which blocks until the tool times out and then releases the device. Record the connect time. From here on, Step 8 is mandatory.
 
-On macOS the first connect (and the first after a client update) raises one administrator dialog in the user's GUI session - tell the user to approve it and wait for them. A `Connect failed:` line in `connect.log` ends the `connect` process: map it through the error map (not signed in → Step 2 once, then connect once more; device in clean up → offer to wait until `getDeviceStatus` shows `is_booked: false`, then connect once more; in use → offer another device).
+On Linux, before the first Android connect: when `/opt/kobiton/var/adb` does not exist, ask the user to run `sudo cp "$(command -v adb)" /opt/kobiton/var/adb` once in their own terminal (a background `connect` cannot answer `sudo`'s password prompt), and wait for them.
+
+On macOS the first connect (and the first after a client update) raises one administrator dialog in the user's GUI session - tell the user to approve it, with the note from the "Another virtualUSB install on macOS" row of the limitations, and wait for them. A `Connect failed:` line in `connect.log` ends the `connect` process: map it through the error map (not signed in → Step 2 once, then connect once more; device in clean up → offer to wait until `getDeviceStatus` shows `is_booked: false`, then connect once more; in use → offer another device).
 
 ### 6. Verify
 
@@ -121,7 +123,7 @@ On macOS the first connect (and the first after a client update) raises one admi
 
 - `exit=0` → attached; continue below.
 - `exit=3` → not attached yet: while `connect` runs and `connect.log` has no `Connect failed:` line, `sleep 5` and check again, for up to 2 minutes, longer while the user answers the administrator dialog. Then map `connect.log`'s last line through the error map and go to Step 8.
-- `exit=4` → the daemon gave no status. On macOS, while `connect` runs and the user has not yet approved the administrator dialog, wait for them to say it is done, then check again. Otherwise, or still `4` → error-map row (dialog refused; on Windows `setup-adb` not run), then Step 8.
+- `exit=4` → the daemon gave no status. On macOS, while `connect` runs and the user has not yet approved the administrator dialog, wait for them to say it is done, then check again. Otherwise, or still `4` → error-map row (macOS: dialog refused; Linux: the `dcb` service is not running), then Step 8.
 - Any other exit status → map the printed line through the error map (`Authorization info not found` → `vusb login`, then check once more), else Step 8.
 
 Then confirm the device is visible to local tooling:

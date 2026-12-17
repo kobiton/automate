@@ -23,7 +23,7 @@ The skill's device shell notes follow the CLI: `device shell` (still also `devic
 The skill runs the `vusb` on your `PATH` and no bundled script; its instructions hold only what `vusb --help` does not say.
 It reads `vusb status --udid <udid>` by its exit status (attached, not attached, or no answer from the virtualUSB daemon), so it needs a virtualUSB client whose `vusb status` takes `--udid`.
 It needs no `bash` and no Node: on Windows without Git Bash the agent runs the same commands in PowerShell.
-The check before connecting is gone; a host the client does not support, a missing client and a daemon from another virtualUSB install are reported from the client's own output.
+The check before connecting is gone; a host the client does not support and a missing client are reported from the client's own output. On macOS, approving the administrator dialog of the first connect replaces a virtualUSB daemon from another install or version, and devices attached through that install are dropped: the skill says so when it asks you to approve.
 `connect` still runs in the background until `disconnect`, and the skill stops it when it outlives the disconnect.
 
 ### Changed: sessions the plugin starts record Session Explorer data
