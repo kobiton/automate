@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added: Skills-over-MCP delivery for `upload-app` on Claude Code
+
+The `upload-app` skill is now **also** served by the Kobiton MCP server at `https://api.kobiton.com/mcp` through the MCP Skills extension in addition to being bundled in the plugin. The bundled plugin copy remains primary on every host. On Claude Code (v2.1.331+) a session with the plugin installed will list both copies (`automate:upload-app` and `plugin_automate_kobiton:upload-app`). Either copy uploads with the kobiton CLI when it can run it, and with the MCP tools otherwise. Other hosts (Codex, Gemini, Copilot, Cursor) read the bundled copy, which is unchanged.
+
+This is the first multi-file skill delivered over MCP: the catalog shape in `@kobiton/mcp-skills` adds a nested `files[]` per skill so a skill can ship `SKILL.md` plus `references/*.md` sibling files (`upload-app` ships three files; `create-test-run` remains one). See `CLAUDE.md` § "Skill catalog package" for details.
+
 ## 1.19.1 - 2026-12-16
 
 ### Added: Skills-over-MCP delivery for `create-test-run` on Claude Code

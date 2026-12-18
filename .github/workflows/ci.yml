@@ -73,25 +73,25 @@ jobs:
           ' "$RUNNER_TEMP/skills-pack.json"
 
       # Keeps the `@kobiton/mcp-skills` publish pipeline enforceable: a change to any
-      # shipped skill's SKILL.md must bump the package version in the same PR so
-      # `publish-mcp-skills.yml` doesn't turn main red on merge. Shipped skills are
-      # enumerated by MCP_SHIPPED_SKILLS in the build script; Phase 2 adds more.
-      - name: Require an MCP skills version bump for shipped SKILL.md changes
+      # shipped skill's folder, or to the script that builds the catalog, must bump the
+      # package version in the same PR so `publish-mcp-skills.yml` doesn't turn main red
+      # on merge. Shipped skills are enumerated by MCP_SHIPPED_SKILLS in that script.
+      - name: Require an MCP skills version bump for catalog changes
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
           mapfile -t shipped_paths < <(node -e "
             const {MCP_SHIPPED_SKILLS} = require('./scripts/build-skill-definitions.js')
-            for (const name of MCP_SHIPPED_SKILLS) console.log('skills/' + name + '/SKILL.md')
+            for (const name of MCP_SHIPPED_SKILLS) console.log('skills/' + name)
           ")
-          if git diff --quiet "origin/$BASE_REF" HEAD -- "${shipped_paths[@]}"; then
+          if git diff --quiet "origin/$BASE_REF" HEAD -- "${shipped_paths[@]}" scripts/build-skill-definitions.js; then
             exit 0
           fi
           base_version=$(git show "origin/$BASE_REF:packages/mcp-skills/package.json" 2>/dev/null \
             | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version' 2>/dev/null || true)
           head_version=$(node -p 'require("./packages/mcp-skills/package.json").version')
           if [ "$base_version" = "$head_version" ]; then
-            echo "::error::a shipped SKILL.md changed but packages/mcp-skills is still at $head_version; bump its version so the change is published"
+            echo "::error::a shipped skill or the catalog build script changed but packages/mcp-skills is still at $head_version; bump its version so the change is published"
             exit 1
           fi
