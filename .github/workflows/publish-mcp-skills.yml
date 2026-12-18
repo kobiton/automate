@@ -12,7 +12,8 @@ on:
     branches: [main]
     # `skills/**` keeps the trigger forward-compatible with Phase 2 skills. The
     # git-diff guard below re-checks against the exact `MCP_SHIPPED_SKILLS`
-    # constant and only requires a version bump when a shipped skill changed.
+    # constant and only requires a version bump when a shipped skill or the catalog
+    # build script changed.
     paths:
       - 'skills/**'
       - 'packages/mcp-skills/**'
@@ -87,14 +88,16 @@ jobs:
           before_version=$(git show "$BEFORE:packages/mcp-skills/package.json" 2>/dev/null \
             | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version' 2>/dev/null || true)
           if [ "$before_version" = "$VERSION" ]; then
-            # Compute the shipped-skill paths from the exported constant so Phase 2 skills
-            # are covered automatically.
+            # Compute the shipped-skill paths from the exported constant. Covers the full skill
+            # directory tree (SKILL.md plus references/*.md) so a references-only change under
+            # a shipped skill still trips the version-bump gate. The build script decides which
+            # skills ship and the catalog's shape, so a change to it trips the gate too.
             mapfile -t shipped_paths < <(node -e "
               const {MCP_SHIPPED_SKILLS} = require('./scripts/build-skill-definitions.js')
-              for (const name of MCP_SHIPPED_SKILLS) console.log('skills/' + name + '/SKILL.md')
+              for (const name of MCP_SHIPPED_SKILLS) console.log('skills/' + name)
             ")
-            if ! git diff --quiet "$BEFORE" HEAD -- "${shipped_paths[@]}"; then
-              echo "::error::a shipped SKILL.md changed in this push but packages/mcp-skills is still at $VERSION; bump the version so the change is published"
+            if ! git diff --quiet "$BEFORE" HEAD -- "${shipped_paths[@]}" scripts/build-skill-definitions.js; then
+              echo "::error::a shipped skill or the catalog build script changed in this push but packages/mcp-skills is still at $VERSION; bump the version so the change is published"
               exit 1
             fi
             echo "::notice::packages/mcp-skills is still at $VERSION; nothing to publish"
