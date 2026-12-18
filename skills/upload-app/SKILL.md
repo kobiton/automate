@@ -18,7 +18,7 @@ A session installs the build as `kobiton-store:v<Version ID>`.
 
 - The build on local disk, ending in .apk, .aab, .ipa, .app or .zip.
 - The user has chosen to upload a new build rather than reuse one already in the app repository.
-- Either the [kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli) and the profile `/automate:setup` saves, or an authenticated Kobiton MCP connection and `curl`. See the Skill compatibility matrix in `CLAUDE.md`.
+- Either the [kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli) and a saved profile it signs in from (`[default]`, or the one `KOBITON_PROFILE` names; the automate plugin's `/automate:setup` saves it), or an authenticated Kobiton MCP connection and `curl`.
 
 ## Step 1: Pick the path
 
@@ -36,7 +36,7 @@ Never print the upload link or write it into notes, logs or evidence.
 
 | Error | Next step |
 |---|---|
-| The CLI upload exits non-zero with no `Version ID:` line | Upload with the MCP tools. If the error is about credentials or a profile, also suggest `/automate:doctor`, then `/automate:setup` |
+| The CLI upload exits non-zero with no `Version ID:` line | Upload with the MCP tools. If the error is about credentials or a profile, also tell the user the CLI cannot sign in from the saved profile; with the automate plugin, `/automate:doctor` finds the cause and `/automate:setup` saves the profile again |
 | Parsing ends in a `FAILURE_*` state | Report the state and stop. Don't reserve a device or start a session with this build |
 | `uploadAppToStore` rejects the extension or the user's role | Report the message and stop |
 | The PUT returns HTTP 403 "Request has expired" | Call `uploadAppToStore` again and PUT to the new link |
