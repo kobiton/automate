@@ -24,49 +24,29 @@
 // Always exits 0 on a clean DONE; exits 1 only on unrecoverable setup/credential
 // errors. Run state is never mutated.
 
-import {readFileSync, existsSync} from 'node:fs'
 import {parseArgs} from 'node:util'
 import {request as httpsRequest} from 'node:https'
 import {request as httpRequest} from 'node:http'
-import {join} from 'node:path'
-import {homedir} from 'node:os'
 import {URL} from 'node:url'
-
-const CREDENTIALS_FILE = process.env.KOBITON_CREDENTIALS_FILE
-  || join(homedir(), '.kobiton', '.credentials')
+import {loadProfile, profileProblem} from '../../../scripts/profile-file.js'
 
 function emit(line) { process.stdout.write(line + '\n') }
 function fatal(code, message) { emit(`ERROR ${code} ${message}`); process.exit(1) }
 
-// KOBITON_PORTAL in the credentials file is actually the API base URL (e.g.
-// https://api.kobiton.com) — a misnomer kept for backward compat. We poll REST
-// against it and derive the human portal host from it for the launch URL.
+// Reads the saved profile as the kobiton CLI reads it: the table named by
+// KOBITON_PROFILE (default `default`) in the TOML file /automate:setup saves.
+// KOBITON_USER and KOBITON_API_KEY in the environment, which the CLI takes
+// first, are not read.
+// KOBITON_PORTAL in a profile is the API base URL (e.g. https://api.kobiton.com);
+// KOBITON_PORTAL in the environment takes its place, as the CLI reads it.
+// We poll REST against it and derive the human portal host from it for the
+// launch URL.
 function loadCredentials() {
-  if (!existsSync(CREDENTIALS_FILE)) {
-    fatal('no-credentials',
-      `${CREDENTIALS_FILE} not found — run /automate:setup first`)
-  }
-  // The file is INI-ish: an optional [profile] header, KEY=val lines, and
-  // possibly commented (#/;) lines — e.g. a user who toggled envs by commenting
-  // out one block and adding another. Skip blank/comment/section lines so a
-  // commented KOBITON_PORTAL never shadows the active one (last active wins).
-  const out = {apiBase: '', user: '', apiKey: ''}
-  for (const raw of readFileSync(CREDENTIALS_FILE, 'utf8').split('\n')) {
-    const line = raw.trim()
-    if (!line || line.startsWith('#') || line.startsWith(';') || line.startsWith('[')) continue
-    const eq = line.indexOf('=')
-    if (eq < 0) continue
-    const key = line.slice(0, eq).trim()
-    const val = line.slice(eq + 1).trim()
-    if (key === 'KOBITON_USER') out.user = val
-    else if (key === 'KOBITON_API_KEY') out.apiKey = val
-    else if (key === 'KOBITON_PORTAL') out.apiBase = val
-  }
-  if (!out.apiBase || !out.user || !out.apiKey) {
-    fatal('no-credentials',
-      `${CREDENTIALS_FILE} is missing KOBITON_USER / KOBITON_API_KEY / KOBITON_PORTAL — re-run /automate:setup`)
-  }
-  return out
+  const result = loadProfile()
+  const problem = profileProblem(result)
+  if (problem) fatal('no-credentials', problem)
+  const {KOBITON_PORTAL: apiBase, KOBITON_USER: user, KOBITON_API_KEY: apiKey} = result.fields
+  return {apiBase, user, apiKey}
 }
 
 // api[-env].kobiton.com -> portal[-env].kobiton.com (drop trailing /mcp or path).

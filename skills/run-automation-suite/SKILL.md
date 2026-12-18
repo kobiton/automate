@@ -1,7 +1,7 @@
 ---
 name: run-automation-suite
 description: Run local Appium test scripts against Kobiton devices. Guides through app upload, device selection, capability parsing, and local execution. Use when the user asks to run mobile tests, validate an APK or IPA on Kobiton devices, or kick off an Appium suite from a local script directory. Trigger with "run kobiton tests" or "execute appium on kobiton".
-allowed-tools: Read, Bash(bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh *), Bash(sleep *)
+allowed-tools: Read, Bash(sleep *)
 version: 1.0.2
 author: Kobiton Inc.
 license: MIT
@@ -181,63 +181,9 @@ The device-only view is also **interactive for redirection**: when the user taps
 <portal-base-url>/devices/launch?id=<deviceId>
 ```
 
-**Launch via the chromeless helper (default — gated on saved browser preference).** For the **device-only** URL branch above, check auto memory for a saved browser preference:
-
-- **No preference saved**, OR **preference is Google Chrome** → invoke the chromeless launcher (the section below). On the very first run the launcher prompts the user to confirm Chrome via the macOS Automation grant; the choice is sticky.
-- **Preference is Safari, Firefox, or Default browser** → skip the chromeless launcher entirely. The user has explicitly told us they prefer a non-Chrome browser, and a chromeless Chrome window would override that. Fall through to the **Default-browser fallback** section below — that path honors their saved preference.
-
-When the chromeless launcher is invoked, it opens Chrome in `--app` mode (no tab strip, no URL bar, no bookmarks bar) and resizes the window to a device-shaped frame. **Pick width and height based on the reserved device's form factor** (the device name from Step 2 — `listDevices` / `getDeviceStatus` / `reserveDevice`):
-
-| Device class | Detect by name (case-insensitive) | Portrait `width × height` | Landscape `width × height` |
-|---|---|---|---|
-| Tablet | `iPad`, `Galaxy Tab`, `Pixel Tablet`, `Surface`, `MatePad`, or any model with "Tab" or "Pad" in the name | **`780 × 920`** | `920 × 780` |
-| Fold (unfolded) | `Fold`, `Z Fold`, `Pixel Fold` | **`880 × 920`** | `920 × 880` |
-| Phone (default — Galaxy, Pixel, iPhone, OnePlus, Xiaomi, …) | none of the above patterns match | **`540 × 920`** | `920 × 540` |
-
-All three presets share the same `920 px` height — only the width grows by device class — so the chromeless window's vertical footprint stays consistent.
-
-If `getSession` / the rendered capabilities report `orientation=LANDSCAPE`, swap width and height (use the **Landscape** column above). Default is portrait.
-
-Pick the right command for the host OS. **Run it in the background** (Claude Code: `Bash` tool with `run_in_background: true`; other hosts: append `&` and `disown`) so the launcher's resize-polling loop doesn't block Step 6's result collection. The launcher's stdout/stderr and exit code surface later when it completes; the session URL printed above is the user's fallback if the launcher silently fails.
-
-| OS | Command |
-|----|---------|
-| macOS | `bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "<url>" --width <W> --height <H>` |
-| Windows | none: go to the default-browser fallback below |
-| Linux | `bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "<url>" --width <W> --height <H>` (launch-only — no auto-resize on Linux) |
-
-`<W>` and `<H>` are the dimensions from the table above — substitute literally.
-
-**On macOS, the very first run** triggers a system prompt: *"X wants to control Google Chrome.app"* — click OK. The grant lives under System Settings → Privacy & Security → **Automation** (NOT Accessibility) and persists per host process. Tell the user this once if you can see it's their first invocation.
-
-**Launcher exit codes drive the fallback** (they arrive in the background-task completion event, not synchronously):
-
-- `0` — Chrome was launched (resize may have logged a warning, but the session is fine). **Continue to Step 6.**
-- `2` — no chromeless window on this host (Chrome / Chromium is not installed, or the OS has no launcher). **Fall through** to the default-browser fallback table below.
-- `64` — usage error (missing `--url` or unknown flag) — surface to the user; the launcher is buggy.
-
-**Manual-interaction fallback URL.** When the URL branch above was the **manual-interaction** form (the user explicitly asked to drive the device, so the URL has no `?view=device-only`), skip the chromeless helper entirely and go straight to the default-browser fallback below — the user wants the full Kobiton UI around the device, so a chromeless `--app` window would defeat the point.
-
-**Default-browser fallback** (used when (a) the saved browser preference is Safari/Firefox/Default, OR (b) the host is Windows or chromeless exited 2, OR (c) the URL branch is the manual-interaction form):
-
-Check auto memory for a saved browser preference. If none exists, ask the user which browser to use:
-
-> "Which browser should I open the session in?"
-> 1. Google Chrome
-> 2. Safari
-> 3. Firefox
-> 4. Default browser
-
-Save their choice to auto memory so they are not asked again in future sessions.
-
-| Choice | Command |
-|--------|---------|
-| Google Chrome | `open -na "Google Chrome" --args --new-window <url>` |
-| Safari | `open -a "Safari" <url>` |
-| Firefox | `open -a "Firefox" <url>` |
-| Default browser | `open <url>` |
-
-On Linux, use `xdg-open <url>` (browser selection is not supported — always opens the default).
+**Open the URL** as [`references/open-in-browser.md`](references/open-in-browser.md) describes: the device-only URL in a Chrome app window sized for the device class, unless the user saved another browser.
+The manual-interaction URL skips the app window: open it with that page's default-browser fallback, since the user wants the full Kobiton UI around the device.
+Then continue to Step 6.
 
 ### 6. Collect results
 

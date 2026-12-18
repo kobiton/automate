@@ -19,6 +19,7 @@ beforeAll(() => new Promise((res) => {
       const i = Math.min(state.idx, state.sequence.length - 1)
       const out = state.sequence[i]
       state.idx++
+      state.auth = req.headers.authorization
       resp.writeHead(out.status || 200, {'Content-Type': 'application/json'})
       resp.end(JSON.stringify(out.body))
     })
@@ -34,9 +35,10 @@ function credsFile() {
   const dir = mkdtempSync(join(tmpdir(), 'monitor-test-run-'))
   const path = join(dir, '.credentials')
   writeFileSync(path, [
-    'KOBITON_USER=u',
-    'KOBITON_API_KEY=k',
-    `KOBITON_PORTAL=http://127.0.0.1:${port}`
+    '[default]',
+    'KOBITON_USER = "u"',
+    'KOBITON_API_KEY = "k"',
+    `KOBITON_PORTAL = "http://127.0.0.1:${port}"`
   ].join('\n') + '\n')
   return path
 }
@@ -181,27 +183,64 @@ describe('poll-test-run.js', () => {
     expect(r.stdout).toMatch(/ERROR bad-input/)
   })
 
-  it('ignores commented-out credential lines (env-toggle layout) and uses the active block', async () => {
+  it('ignores commented-out lines and uses the values of the profile', async () => {
     setSequence([
       {body: {id: 'r', revisit_executions: [exec({status: 'COMPLETED', failure_type: 'NONE'})]}}
     ])
-    // INI with a commented-out production block above the active mock-server block.
-    // The flat parser must skip the '#' lines, not let them shadow the active values.
-    const dir = mkdtempSync(join(tmpdir(), 'monitor-test-run-ini-'))
+    const dir = mkdtempSync(join(tmpdir(), 'monitor-test-run-comments-'))
     const path = join(dir, '.credentials')
     writeFileSync(path, [
       '[default]',
-      '# KOBITON_USER=prod',
-      '# KOBITON_API_KEY=prodkey',
-      '# KOBITON_PORTAL=https://api.kobiton.com',
-      'KOBITON_USER=u',
-      'KOBITON_API_KEY=k',
-      `KOBITON_PORTAL=http://127.0.0.1:${port}`
+      '# KOBITON_USER = "prod"',
+      '# KOBITON_API_KEY = "prodkey"',
+      '# KOBITON_PORTAL = "https://api.kobiton.com"',
+      'KOBITON_USER = "u"',
+      'KOBITON_API_KEY = "k"',
+      `KOBITON_PORTAL = "http://127.0.0.1:${port}"`
     ].join('\n') + '\n')
     const r = await run(['--run-id', 'r', ...FAST], {KOBITON_CREDENTIALS_FILE: path})
     expect(r.code).toBe(0)  // would 404/err if it picked the commented production host
     expect(r.stdout).toMatch(/EVENT terminal_passed/)
     expect(r.stdout).toMatch(/DONE/)
+  })
+
+  it('polls with the profile KOBITON_PROFILE names, not the last one in the file', async () => {
+    setSequence([
+      {body: {id: 'r', revisit_executions: [exec({status: 'COMPLETED', failure_type: 'NONE'})]}}
+    ])
+    const dir = mkdtempSync(join(tmpdir(), 'monitor-test-run-profiles-'))
+    const path = join(dir, '.credentials')
+    writeFileSync(path, [
+      '["team.test"]',
+      'KOBITON_USER = "tester"',
+      'KOBITON_API_KEY = "test-key"',
+      `KOBITON_PORTAL = "http://127.0.0.1:${port}/"`,
+      '',
+      '[default]',
+      'KOBITON_USER = "u"',
+      'KOBITON_API_KEY = "k"',
+      'KOBITON_PORTAL = "http://127.0.0.1:1"'
+    ].join('\n') + '\n')
+    const r = await run(['--run-id', 'r', ...FAST], {KOBITON_CREDENTIALS_FILE: path, KOBITON_PROFILE: 'team.test'})
+    expect(r.code).toBe(0)
+    expect(r.stdout).toMatch(/DONE/)
+    expect(state.auth).toBe('Basic ' + Buffer.from('tester:test-key').toString('base64'))
+  })
+
+  it('names the line of a file in the earlier format and points to /automate:setup', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'monitor-test-run-earlier-'))
+    const path = join(dir, '.credentials')
+    writeFileSync(path, '[default]\nKOBITON_USER=u\nKOBITON_API_KEY=earlier-key\nKOBITON_PORTAL=http://x\n')
+    const r = await run(['--run-id', 'r', ...FAST], {KOBITON_CREDENTIALS_FILE: path})
+    expect(r.code).toBe(1)
+    expect(r.stdout).toMatch(/^ERROR no-credentials .*line 2 is not a KEY = "value" line\. Run \/automate:setup/)
+    expect(r.stdout).not.toContain('earlier-key')
+  })
+
+  it('names the profile the file lacks', async () => {
+    const r = await run(['--run-id', 'r', ...FAST], {KOBITON_CREDENTIALS_FILE: credsFile(), KOBITON_PROFILE: 'nope'})
+    expect(r.code).toBe(1)
+    expect(r.stdout).toMatch(/^ERROR no-credentials Profile \[nope\] not found/)
   })
 
   it('errors with a clear message when the credentials file is missing', async () => {

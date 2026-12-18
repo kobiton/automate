@@ -1,11 +1,11 @@
 ---
 name: monitor-test-run
-description: Watch a running Kobiton test run and narrate it to the user. Reads the org's live-remediation flag up front, polls the run until every execution is terminal, surfaces the live-remediation URL the moment an execution is blocked, and gives a correct post-mortem so a COMPLETED-with-BLOCKER_ENCOUNTERED execution is never reported as passed. Quiet on passes, loud on blockers and the final summary; suite runs are grouped by test case. When live remediation is enabled, it asks up front whether to auto-open the live-remediation browser window when a blocker hits. Use when the user asks to "watch", "monitor", "track", or "follow" a test run, or as the natural follow-up right after createTestRun returns a testRunId. The watch runs a bundled poller that emits only on real state changes (no per-poll chatter); uses getOrgSettings up front and terminateTestRun on request, plus the shared chromeless launcher - it does not drive or resolve the blocker itself.
-allowed-tools: Read, TaskStop, Bash(bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh *)
+description: Watch a running Kobiton test run and narrate it to the user. Reads the org's live-remediation flag up front, polls the run until every execution is terminal, surfaces the live-remediation URL the moment an execution is blocked, and gives a correct post-mortem so a COMPLETED-with-BLOCKER_ENCOUNTERED execution is never reported as passed. Quiet on passes, loud on blockers and the final summary; suite runs are grouped by test case. When live remediation is enabled, it asks up front whether to auto-open the live-remediation browser window when a blocker hits. Use when the user asks to "watch", "monitor", "track", or "follow" a test run, or as the natural follow-up right after createTestRun returns a testRunId. The watch runs a bundled poller that emits only on real state changes (no per-poll chatter); uses getOrgSettings up front and terminateTestRun on request, and opens the live-remediation view in a Chrome app window when asked - it does not drive or resolve the blocker itself.
+allowed-tools: Read, TaskStop
 version: 1.0.0
 author: Kobiton Inc.
 license: MIT
-compatibility: Any OS, but requires a persistent local filesystem and /automate:setup run once - so it cannot run where the host offers only an MCP connection. A host affordance that streams a background command's output is strongly preferred; without one the skill falls back to a foreground loop. The watch loop runs the bundled scripts/poll-test-run.js (Node 18+), which signs in with the saved credentials, polls run state over REST, and emits only on change. Uses the Kobiton MCP tools getOrgSettings (up front) and terminateTestRun (on request); requires an authenticated Kobiton MCP connection, and getOrgSettings requires the automate plugin release that ships it. The optional live-remediation window (Step 4a) reuses run-automation-suite's chromeless-launcher scripts (Chrome; resize on macOS/Windows, launch-only on Linux) - if Chrome is absent the skill falls back to printing the URL.
+compatibility: Any OS, but requires a persistent local filesystem and /automate:setup run once - so it cannot run where the host offers only an MCP connection. A host affordance that streams a background command's output is strongly preferred; without one the skill falls back to a foreground loop. The watch loop runs the bundled scripts/poll-test-run.js (Node 18+), which signs in with the saved credentials, polls run state over REST, and emits only on change. Uses the Kobiton MCP tools getOrgSettings (up front) and terminateTestRun (on request); requires an authenticated Kobiton MCP connection, and getOrgSettings requires the automate plugin release that ships it. The optional live-remediation window (Step 4a) opens Google Chrome in app mode on macOS, Windows and Linux - without Chrome the skill opens the URL in the default browser.
 tags: testing, test-run, monitoring, live-remediation, blocker, kobiton
 ---
 
@@ -222,33 +222,16 @@ The decision was already made in Step 1c — **do not ask again per blocker mid-
 - If `autoOpen = yes` → open the live-remediation window for the blocked device now, automatically, then
   carry on monitoring. (Still print the URL too, as a fallback.)
 
-To open it, reuse `run-automation-suite`'s chromeless-launcher chain — the same chain
-`drive-automation-session` uses — **do not re-implement it**. Two differences from that skill's
-device-only live view:
-
-1. **Full view, not device-only.** Use the URL **without** `&view=device-only` so the Kobi AI chat panel
-   and the surrounding launch-view controls render, not just the phone screen.
-2. **Bigger-than-phone window.** Size the window wide enough to fit the device **plus** the chat
-   interface — default **1400×900** (vs the launcher's phone-shaped 540×920 default). The device sits on
-   one side and the chat/controls on the other.
+To open it, use the **full view**: the URL **without** `&view=device-only`, so the Kobi AI chat panel
+and the surrounding launch-view controls render, not just the phone screen.
 
 ```
 LIVE_REMEDIATION_URL="<portal>/devices/launch?id=<assigned_device_id>"
 ```
 
-Invoke per host OS, **in the background** (Claude Code: `Bash` tool with `run_in_background: true`; other
-hosts: append `&` and `disown`) so the launcher's resize-polling doesn't block the watch loop.
-
-| OS | Command |
-|----|---------|
-| macOS | `bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "$LIVE_REMEDIATION_URL" --width 1400 --height 900` |
-| Windows | none: as exit `2` below |
-| Linux | `bash <plugin-root>/skills/run-automation-suite/scripts/chromeless-launcher.sh --url "$LIVE_REMEDIATION_URL" --width 1400 --height 900` (launch-only — no auto-resize) |
-
-Launcher exit codes (surface in the background-task completion event): `0` = Chrome launched (resize may
-not have succeeded — informational); `2` = Chrome not found → fall back to telling the user to open the
-URL manually (or their default browser); `64` = usage error → surface it. The URL is always printed too,
-so a launcher failure never blocks the user.
+Open it as [`open-in-browser.md`](../run-automation-suite/references/open-in-browser.md) describes, with
+the full-view window size (1400×900). The command returns as soon as the browser has the request, so the
+watch loop isn't held up, and the URL is printed either way, so a failed launch never blocks the user.
 
 This is **only** for the flag-ON branch — with the flag OFF the execution has already ended, so there's
 no live window to open; just give the explainer and the portal URL.
@@ -315,13 +298,13 @@ execution, report by its terminal kind:
 | `getOrgSettings` fails or flag missing | Fall back to the flag-OFF branch (`flagOn = false`); tell the user once. Do not abort the watch. |
 | `ERROR no-credentials` from the poller | No saved credentials — tell the user to run `/automate:setup`, then restart the watch. |
 | Event line shows `device=-` on a blocker | Device id unexpectedly absent (contract-guaranteed). Surface blocker text without URL; note `INVALID_EXECUTION_STATE`. |
-| Live-remediation launcher fails (exit 2/64) | Inform the user and fall back to the printed URL (or their default browser). Never blocks the watch. |
+| Live-remediation window doesn't open (Chrome not found) | Open the URL in the default browser (Step 4a); the URL is printed either way. Never blocks the watch. |
 
 ## Notes
 
 - This skill is additive conversational glue. It reads the org flag (`getOrgSettings`), runs the bundled
   `scripts/poll-test-run.js` to **watch** run state (REST, emit-on-change — it does not mutate the run),
-  optionally **opens the live-remediation view in a browser** (the shared chromeless-launcher, Step 4a)
+  optionally **opens the live-remediation view in a browser** (a Chrome app window, Step 4a)
   when the user opted in, and optionally **stops the run** (`terminateTestRun`). It does not itself drive
   the device or resolve the blocker — the user does that in the opened view — and it does not implement
   the live-remediation experience.

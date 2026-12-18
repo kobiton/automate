@@ -20,13 +20,13 @@ Tool schemas are YAML files in `tools/`, skills are Markdown files in `skills/`,
 
 - `build:tools` concatenates `tools/*.yaml` into `dist/tool-definitions.yaml` (gitignored).
 - `build:codex` regenerates `.codex/`, the plugin folder Codex CLI and Copilot CLI install.
-- `build:claude` builds `dist/claude-plugin/`, the plugin folder Claude Code installs: the root `.claude-plugin/plugin.json`, `.claude-plugin/README.md` as its README, the skills without their tests and fixtures, the Markdown commands, the scripts the commands run, `.mcp.json` and `LICENSE`, plus a `package.json` holding only `"type": "module"` (no dependencies, so nothing is npm-installed). It writes `<plugin-root>` as `${CLAUDE_PLUGIN_ROOT}` in SKILL.md and command files. Claude Code installs that folder from a release tag (see Claude plugin release tag below).
+- `build:claude` builds `dist/claude-plugin/`, the plugin folder Claude Code installs: the root `.claude-plugin/plugin.json`, `.claude-plugin/README.md` as its README, the skills without their tests and fixtures, the Markdown commands, the scripts the commands and skills run, the hook, `.mcp.json` and `LICENSE`, plus a `package.json` holding only `"type": "module"` (no dependencies, so nothing is npm-installed). It writes `<plugin-root>` as `${CLAUDE_PLUGIN_ROOT}` in SKILL.md and command files. Claude Code installs that folder from a release tag (see Claude plugin release tag below).
 - `build:version` writes the `version` from `package.json` into every host manifest.
 
 Cursor and Gemini CLI read the repo root.
 `.codex/` is generated, so don't edit it by hand, except the hand-written `.codex/.codex-plugin/plugin.json` and `.codex/.mcp.json`.
 After editing `skills/`, `commands/*.md` or a script a command runs, run `pnpm run build:codex`; `pnpm run validate` fails while `.codex/` is out of date, and while the Claude plugin folder doesn't build.
-The plugin runs no hooks.
+The Claude plugin runs one hook. Its source is `.claude-plugin/hooks/`, which `build:claude` ships as the built folder's `hooks/`; no other host runs a hook, and `pnpm run validate` fails on one anywhere else.
 
 ## Making Changes
 
@@ -80,7 +80,7 @@ Write every frontmatter line, in skills and commands, as a plain one-line `key: 
 
 **`allowed-tools`** pre-approves only `Read`, `Glob`, `Grep`, `TaskStop` and narrow `Bash(...)` entries.
 Pre-approve a plugin script as `Bash(bash <plugin-root>/<path>.sh)`, optionally with fixed plain arguments (`legacy-cleanup.sh --delete-caches`) and ending in ` *`.
-Never pre-approve `run.sh`, `vusb.sh` or another script that runs a program the user installed: the Claude plugin directory refuses a plugin that does.
+Never pre-approve `kobiton`, `vusb` or another command that runs a program the user installed: the Claude plugin directory refuses a plugin that does.
 Any other `Bash(...)` entry names one command from `ALLOWED_COMMANDS` in `scripts/validate.js`, with no shell operator (`;`, `&`, `|`, `>`, `$(`).
 Never pre-approve a shell, an interpreter (`node`, `python`, `pwsh`, ...), a wrapper (`timeout`, `nohup`, ...), a package manager, a build tool, an opener (`open`, `xdg-open`), a network client (`curl`, ...), `Edit`, `Skill` or `Monitor`: Claude Code asks the user once for those calls.
 
