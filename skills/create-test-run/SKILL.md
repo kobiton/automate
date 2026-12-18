@@ -16,8 +16,7 @@ binary, no shell. It is the plugin's only pure-MCP skill, so it is the only one 
 host supplies nothing else. **The monitoring hand-off in Step 5 is the exception**: `monitor-test-run`
 runs a local poller, so where you can't run a local command at all, create the run and report its id
 instead of offering to watch it (Step 5 carries the wording). Where you *can*, hand off and let that
-skill check its own credentials and streaming options — it degrades rather than refusing. See the Skill
-compatibility matrix in `CLAUDE.md`.
+skill check its own credentials and streaming options — it degrades rather than refusing.
 
 ## Overview
 
@@ -128,8 +127,8 @@ rather than guessing — do not retry the same body.
 **First, decide whether monitoring is even possible here.** `monitor-test-run` runs a bundled Node
 poller, so it needs a local filesystem, a shell, and the credentials `/automate:setup` saves. You can't probe for
 those from this skill (it has no shell of its own), so judge from what your host has given you: **if
-you have no way to run a local command, monitoring is out** — don't present the choices below, because
-offering a watch you can't perform is the trap the matrix in `CLAUDE.md` warns about. Close out instead:
+you have no way to run a local command, monitoring is out** — don't offer a watch you can't perform by
+presenting the choices below. Close out instead:
 
 > Run created (`<testRunId>`) — <portal link>. I can't watch it from here (monitoring needs to run a
 > local poller, which isn't available in this environment), so follow it in the portal — or ask me again

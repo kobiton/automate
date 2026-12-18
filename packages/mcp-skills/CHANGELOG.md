@@ -2,7 +2,7 @@
 
 ## 0.2.1
 
-`upload-app` follows the automate plugin 1.20.0: it probes `kobiton --version` and uploads with `kobiton app upload` directly, where 0.2.0 ran them through the plugin's wrapper script, which a served copy has no folder for. Its prerequisites and errors name the saved profile the kobiton CLI signs in from, and give `/automate:setup` and `/automate:doctor` as the automate plugin's way to save and check it, so the text also holds for a client that has only the Kobiton MCP server.
+`upload-app` follows the automate plugin 1.20.0: it probes `kobiton --version` and uploads with `kobiton app upload` directly, where 0.2.0 ran them through the plugin's wrapper script, which a served copy has no folder for. Its prerequisites and errors name the saved profile the kobiton CLI signs in from, and give `/automate:setup` and `/automate:doctor` as the automate plugin's way to save and check it, so the text also holds for a client that has only the Kobiton MCP server. Neither skill points to the plugin's `CLAUDE.md` any longer.
 
 ## 0.2.0
 
