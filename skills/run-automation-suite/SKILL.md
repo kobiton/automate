@@ -21,7 +21,7 @@ Use this skill when the user asks to run mobile tests, validate an APK or IPA ac
 
 **Runs on any OS, but needs a persistent local filesystem** — its whole job is running the user's *local* Appium script, plus that script's own language runtime. Where the host can't provide those, route to `create-test-run` to execute a test case already saved in Kobiton instead. See the Skill compatibility matrix in `CLAUDE.md`.
 
-`<plugin-root>` is the folder this plugin is installed in: this file is `<plugin-root>/skills/run-automation-suite/SKILL.md`.
+`${CLAUDE_PLUGIN_ROOT}` is the folder this plugin is installed in: this file is `${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite/SKILL.md`.
 
 Before invoking this skill, ensure:
 
@@ -93,7 +93,7 @@ Identify how the UDID is passed into the script (CLI argument, environment varia
 **Validate capabilities:** After parsing the script, run the render script to generate the correct capabilities for the selected device and app:
 
 ```
-node "<plugin-root>/skills/run-automation-suite/scripts/render-capabilities.js" \
+node "${CLAUDE_PLUGIN_ROOT}/skills/run-automation-suite/scripts/render-capabilities.js" \
   --platformName <platform> \
   --udid <udid> \
   --deviceName "<deviceName>" \
