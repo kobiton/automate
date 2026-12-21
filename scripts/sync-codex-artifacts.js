@@ -17,6 +17,7 @@
 //    above it, and Node versions without module-syntax detection would otherwise load them as CommonJS.
 //  - Every `<plugin-root>/<path>` a Codex skill names must exist under .codex/. A script a command step runs that is
 //    missing from the `scripts` include fails here.
+//  - Every relative import of a mirrored script must exist under .codex/ too.
 //
 // .codex/.codex-plugin/plugin.json and .codex/.mcp.json are hand-written and left alone.
 // Run in:
@@ -26,14 +27,14 @@
 import {existsSync, readdirSync, readFileSync} from 'node:fs'
 import {join, resolve, basename} from 'node:path'
 import {load, dump} from 'js-yaml'
-import {listFiles, syncBundle, findMissingRefs} from './bundle.js'
+import {listFiles, syncBundle, findMissingRefs, findMissingImports} from './bundle.js'
 
 const BUILD_COMMAND = 'pnpm run build:codex'
 
 const PAIRS = [
   {src: 'skills', dest: '.codex/skills'},
   {src: 'assets', dest: '.codex/assets'},
-  {src: 'scripts', dest: '.codex/scripts', include: ['write-credentials.js', 'doctor.sh', 'legacy-cleanup.sh']}
+  {src: 'scripts', dest: '.codex/scripts', include: ['write-credentials.js', 'profile-file.js', 'doctor.sh', 'cli-lib.sh', 'legacy-cleanup.sh']}
 ]
 
 const COMMANDS_DIR = 'commands'
@@ -111,10 +112,20 @@ export function findMissingPluginRootRefs(rootDir) {
   })
 }
 
+// Every relative import of a mirrored script (tests aside) must exist under .codex/.
+export function findMissingScriptImports(rootDir) {
+  const codexDir = join(rootDir, '.codex')
+  const files = existsSync(codexDir)
+    ? listFiles(codexDir).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js')).map((f) => join(codexDir, f))
+    : []
+  return findMissingImports(rootDir, codexDir, files, {hint: 'add it to the Codex mirror in scripts/sync-codex-artifacts.js'})
+}
+
 export function syncCodexArtifacts(rootDir, {check = false} = {}) {
   const {files: generated, errors} = generatedFiles(rootDir)
   errors.push(...syncBundle(rootDir, {pairs: PAIRS, generated, check, buildCommand: BUILD_COMMAND}))
   errors.push(...findMissingPluginRootRefs(rootDir))
+  errors.push(...findMissingScriptImports(rootDir))
   return errors
 }
 

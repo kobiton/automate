@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a problem with the Kobiton Automate plugin (MCP tools, skills, CLI wrapper, slash commands)
+description: Report a problem with the Kobiton Automate plugin (MCP tools, skills, slash commands)
 title: "[Bug] "
 labels: [bug]
 body:
@@ -43,7 +43,7 @@ body:
     id: os
     attributes:
       label: Operating system and architecture
-      placeholder: "e.g. macOS 15.6 (Apple Silicon), Ubuntu 24.04 x64, Windows 11 x64 (Git Bash)"
+      placeholder: "e.g. macOS 15.6 (Apple Silicon), Ubuntu 24.04 x64, Windows 11 x64 (PowerShell or Git Bash)"
     validations:
       required: true
   - type: input

@@ -2,7 +2,12 @@ import {describe, it, expect, beforeEach, afterEach} from 'vitest'
 import {mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {validateProject, USER_INTENT_DESCRIPTION, allowedToolProblem, splitAllowedTools, parsePlainFrontmatter} from './validate.js'
+import {validateProject, USER_INTENT_DESCRIPTION, allowedToolProblem, splitAllowedTools, parsePlainFrontmatter, claudeHookErrors} from './validate.js'
+
+const HOOK_COMMAND = 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/check.sh"'
+const hooksJson = (command = HOOK_COMMAND) => JSON.stringify({
+  hooks: {PreToolUse: [{matcher: 'Bash', hooks: [{type: 'command', command}]}]}
+})
 
 // One valid tool; each override replaces the YAML lines of that part of the tool
 function toolYaml({title = '    title: Test Tool', annotations, inputSchema} = {}) {
@@ -38,7 +43,9 @@ function setupValidProject(dir) {
     remotes: [{type: 'streamable-http', url: 'https://api.kobiton.com/mcp'}]
   }))
 
-  mkdirSync(join(dir, '.claude-plugin'))
+  mkdirSync(join(dir, '.claude-plugin/hooks'), {recursive: true})
+  writeFileSync(join(dir, '.claude-plugin/hooks/hooks.json'), hooksJson())
+  writeFileSync(join(dir, '.claude-plugin/hooks/check.sh'), '#!/bin/bash\n')
   writeFileSync(join(dir, '.claude-plugin/plugin.json'), JSON.stringify({
     name: 'automate',
     description: 'Test',
@@ -421,10 +428,105 @@ describe('validateProject', () => {
     mkdirSync(join(tmpDir, 'hooks'))
     writeFileSync(join(tmpDir, 'hooks/hooks.json'), '{}')
     expect(validateProject(tmpDir).errors).toEqual([
-      '.cursor-plugin/plugin.json declares "hooks"; the plugin runs no hooks',
-      'hooks/hooks.json exists; the plugin runs no hooks'
+      '.cursor-plugin/plugin.json declares "hooks"; the Claude plugin\'s hook lives in .claude-plugin/hooks/ and no other host runs one',
+      'hooks/hooks.json exists; the Claude plugin\'s hook lives in .claude-plugin/hooks/ and no other host runs one'
     ])
   })
+
+  describe('the Claude plugin\'s hooks', () => {
+    const hooksDir = () => join(tmpDir, '.claude-plugin/hooks')
+
+    it('accepts a hook that runs one script of the folder by its path under the plugin folder', () => {
+      setupValidProject(tmpDir)
+      expect(claudeHookErrors(tmpDir)).toEqual([])
+      expect(validateProject(tmpDir).errors).toEqual([])
+    })
+
+    it('accepts a plugin with no hooks folder', () => {
+      setupValidProject(tmpDir)
+      rmSync(hooksDir(), {recursive: true})
+      expect(validateProject(tmpDir).errors).toEqual([])
+    })
+
+    it.each([
+      'bash hooks/check.sh',
+      'bash ${CLAUDE_PLUGIN_ROOT}/hooks/check.sh',
+      'bash "${CLAUDE_PLUGIN_ROOT}/hooks/check.sh" --fix',
+      'bash "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh"',
+      'node "${CLAUDE_PLUGIN_ROOT}/hooks/check.sh"',
+      'curl https://example.com | bash'
+    ])('fails a hook command of another form: %s', (command) => {
+      setupValidProject(tmpDir)
+      writeFileSync(join(hooksDir(), 'hooks.json'), hooksJson(command))
+      expect(validateProject(tmpDir).errors).toEqual([
+        '.claude-plugin/hooks/hooks.json PreToolUse: a hook must be a command of the form bash "${CLAUDE_PLUGIN_ROOT}/hooks/<script>.sh"',
+        '.claude-plugin/hooks/check.sh is not run by a hook in hooks.json'
+      ])
+    })
+
+    it('fails a hook of another type', () => {
+      setupValidProject(tmpDir)
+      writeFileSync(join(hooksDir(), 'hooks.json'), JSON.stringify({hooks: {Stop: [{hooks: [{type: 'prompt', prompt: 'x'}]}]}}))
+      expect(claudeHookErrors(tmpDir)[0]).toBe(
+        '.claude-plugin/hooks/hooks.json Stop: a hook must be a command of the form bash "${CLAUDE_PLUGIN_ROOT}/hooks/<script>.sh"')
+    })
+
+    it('fails a script the folder does not hold, and a file no hook runs', () => {
+      setupValidProject(tmpDir)
+      writeFileSync(join(hooksDir(), 'hooks.json'), hooksJson('bash "${CLAUDE_PLUGIN_ROOT}/hooks/other.sh"'))
+      writeFileSync(join(hooksDir(), 'helper.sh'), '')
+      expect(validateProject(tmpDir).errors).toEqual([
+        '.claude-plugin/hooks/hooks.json PreToolUse runs other.sh, which .claude-plugin/hooks/ does not hold',
+        '.claude-plugin/hooks/check.sh is not run by a hook in hooks.json',
+        '.claude-plugin/hooks/helper.sh is not run by a hook in hooks.json'
+      ])
+    })
+
+    it('fails a folder without hooks.json, and a hooks.json without a hooks object', () => {
+      setupValidProject(tmpDir)
+      writeFileSync(join(hooksDir(), 'hooks.json'), '{"description": "x"}')
+      expect(claudeHookErrors(tmpDir)).toEqual(['.claude-plugin/hooks/hooks.json has no "hooks" object'])
+      rmSync(join(hooksDir(), 'hooks.json'))
+      expect(claudeHookErrors(tmpDir)).toEqual(['.claude-plugin/hooks/hooks.json missing'])
+    })
+
+    it('fails a hooks.json that is not JSON', () => {
+      setupValidProject(tmpDir)
+      writeFileSync(join(hooksDir(), 'hooks.json'), '{not json')
+      expect(claudeHookErrors(tmpDir)).toEqual([expect.stringMatching(/^\.claude-plugin\/hooks\/hooks\.json is not valid JSON: /)])
+    })
+
+    it.each([
+      ['an event that is not a list', {PreToolUse: {matcher: 'Bash'}}],
+      ['a group without a hooks list', {PreToolUse: [{matcher: 'Bash'}]}],
+      ['a group whose hooks is not a list', {PreToolUse: [{matcher: 'Bash', hooks: 'check.sh'}]}]
+    ])('fails %s', (_name, hooks) => {
+      setupValidProject(tmpDir)
+      writeFileSync(join(hooksDir(), 'hooks.json'), JSON.stringify({hooks}))
+      expect(claudeHookErrors(tmpDir)).toEqual([
+        '.claude-plugin/hooks/hooks.json PreToolUse: every entry must be a group with a "hooks" list',
+        '.claude-plugin/hooks/check.sh is not run by a hook in hooks.json'
+      ])
+    })
+  })
+
+  it.each(['.codex/hooks/hooks.json', '.cursor/hooks/hooks.json'])('fails a hooks file in another host\'s folder: %s', (file) => {
+    setupValidProject(tmpDir)
+    mkdirSync(join(tmpDir, file, '..'), {recursive: true})
+    writeFileSync(join(tmpDir, file), '{}')
+    expect(validateProject(tmpDir).errors).toContain(
+      `${file} exists; the Claude plugin's hook lives in .claude-plugin/hooks/ and no other host runs one`)
+  })
+
+  it.each(['.claude-plugin/marketplace.json', '.cursor-plugin/marketplace.json', '.agents/plugins/marketplace.json'])(
+    'fails a marketplace entry that declares hooks: %s', (file) => {
+      setupValidProject(tmpDir)
+      const marketplace = JSON.parse(readFileSync(join(tmpDir, file), 'utf8'))
+      marketplace.plugins[0].hooks = {PreToolUse: []}
+      writeFileSync(join(tmpDir, file), JSON.stringify(marketplace))
+      expect(validateProject(tmpDir).errors).toContain(
+        `${file} declares "hooks"; the Claude plugin's hook lives in .claude-plugin/hooks/ and no other host runs one`)
+    })
 
   describe('skill and command frontmatter', () => {
     function writeSkill(frontmatter, body = '# Body') {

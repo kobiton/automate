@@ -141,6 +141,21 @@ export function syncBundle(rootDir, {pairs, generated, check = false, buildComma
   return errors
 }
 
+// Each relative import in `files` (absolute paths of shipped .js files) must name a file that exists: a script that
+// imports one the bundle leaves out fails only when a user runs it.
+const RELATIVE_IMPORT = /(?:\bfrom\s+|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]+)['"]/g
+export function findMissingImports(rootDir, bundleDir, files, {hint}) {
+  const errors = []
+  for (const file of files) {
+    for (const [, spec] of readFileSync(file, 'utf8').matchAll(RELATIVE_IMPORT)) {
+      if (!existsSync(join(dirname(file), spec))) {
+        errors.push(`${toPosix(relative(rootDir, file))} imports ${spec}, which ${toPosix(relative(rootDir, bundleDir))}/ does not ship — ${hint}`)
+      }
+    }
+  }
+  return errors
+}
+
 // Each match of the global regex `pattern` in `files` (absolute paths) names, in its first group, a path that must
 // exist under bundleDir. Messages show the path after `shown` and the file relative to rootDir, once per file.
 export function findMissingRefs(rootDir, bundleDir, files, {pattern, shown, hint}) {

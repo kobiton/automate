@@ -1,12 +1,90 @@
 # Changelog
 
-## Unreleased
+## 1.20.0 - 2026-12-15
+
+### Changed: the credentials file is TOML, and the kobiton CLI and the virtualUSB client read it themselves
+
+`/automate:setup` saves `~/.kobiton/.credentials` as TOML, one table per profile with quoted string values, which is the file the kobiton CLI and the virtualUSB client sign in from.
+The skills no longer pass either program a username or an API key: `kobiton …` and `vusb login` sign in from the saved profile (`KOBITON_PROFILE` names another one).
+Every plugin script that signs in (`monitor-test-run`'s poller, `drive-automation-session`'s Appium client, setup and doctor) reads the file through one module and picks the profile the way the CLIs do.
+A `KOBITON_PORTAL` set in the environment is the portal they use, as given, as for the kobiton CLI.
+`debug-device-over-vusb` sends you to `/automate:setup` when `vusb login` cannot read the saved profile.
+
+### Changed: `run-interactive-session` runs `kobiton` directly, on Windows without Git Bash too
+
+The skill runs the `kobiton` on your `PATH` and its instructions hold what the CLI's own help does not say; `kobiton long-help` lists the commands and `kobiton <command> <subcommand> --help` gives their flags.
+It needs no `bash`: on Windows without Git Bash the agent runs the same commands in PowerShell.
+`upload-app` probes and uploads with `kobiton` directly as well.
+One session at a time: each `session create` replaces the saved session token, so the skill ends a session before it creates another.
+The skill's device shell notes follow the CLI: `device shell` (still also `device adb-shell`), and on public cloud and trial devices the server refuses only commands that can take a device out of service.
+
+### Changed: `debug-device-over-vusb` runs `vusb` directly, on Windows without Git Bash too
+
+The skill runs the `vusb` on your `PATH` and no bundled script; its instructions hold only what `vusb --help` does not say.
+It reads `vusb status --udid <udid>` by its exit status (attached, not attached, or no answer from the virtualUSB daemon), so it needs a virtualUSB client whose `vusb status` takes `--udid`.
+It needs no `bash` and no Node: on Windows without Git Bash the agent runs the same commands in PowerShell.
+The check before connecting is gone; a host the client does not support and a missing client are reported from the client's own output. On macOS, approving the administrator dialog of the first connect replaces a virtualUSB daemon from another install or version, and devices attached through that install are dropped: the skill says so when it asks you to approve.
+`connect` still runs in the background until `disconnect`, and the skill stops it when it outlives the disconnect.
+
+### Changed: sessions the plugin starts record Session Explorer data
+
+`run-interactive-session` creates every session with `--hide --capture screenshots,view-trees,foreground-apps,video,logs,metrics,user-action,wait-for-idle`, so the session's Session Explorer in the Portal has screenshots, view trees, video, device logs, metrics and the actions run.
+When the CLI cannot start the capture, the skill shows the CLI's error and stops; it never continues with a session that records nothing.
+
+### Changed: the device view opens in a Chrome app window on Windows again, with no script
+
+`run-automation-suite`, `drive-automation-session` and `monitor-test-run` open the device view with one command for your OS: `open` on macOS, `Start-Process` in PowerShell or `start` in cmd on Windows, and `google-chrome` on Linux.
+On Windows the window needs neither Git Bash nor a script.
+The page the command opens sizes the window (540×920 for a phone, 780×920 for a tablet, 880×920 for a fold, 1400×900 for live remediation), then loads the device view.
+The window opens in your Chrome profile, so you stay signed in to the portal: the one Chrome used last, or the one you name (the last folder of Profile Path at `chrome://version`), which the skill remembers with your browser choice.
+`monitor-test-run` follows your saved browser choice too.
+When Chrome is not found, the skills open the device view in your default browser, on Windows included.
+A device URL or profile name with characters outside a plain portal address is printed for you to open, and no command runs.
+
+### Added: on Claude Code, a hook keeps the session token and the API key out of the conversation
+
+Without `--hide` the CLI prints the session token into the conversation.
+The Claude Code plugin now runs one hook, before a Bash or PowerShell command runs, that refuses such a command and asks for `--hide`.
+It also refuses a `session create` whose log level is not `off`, `error`, `warn`, `info` or `debug`: at trace the CLI prints the response that carries the token.
+The same hook refuses reading `~/.kobiton/.credentials` (the API key), `~/.kobiton/.setup-pending` (it redeems the setup token for the key) and `~/.kobiton/.session` (the session token): with the Read tool, a search of the folder, or a Bash or PowerShell command that reads one.
+It reads the text of the call only, runs no other program and changes nothing.
+No other host runs a hook; there the skills' own rules apply.
+
+### Added: an icon for the Claude plugin directory
+
+The Claude plugin ships `.claude-plugin/icon.png`, the Kobiton logo on a white square, for its listing in the Claude plugin directory.
 
 ### Added: Skills-over-MCP delivery for `upload-app` on Claude Code
 
 The `upload-app` skill is now **also** served by the Kobiton MCP server at `https://api.kobiton.com/mcp` through the MCP Skills extension in addition to being bundled in the plugin. The bundled plugin copy remains primary on every host. On Claude Code (v2.1.331+) a session with the plugin installed will list both copies (`automate:upload-app` and `plugin_automate_kobiton:upload-app`). Either copy uploads with the kobiton CLI when it can run it, and with the MCP tools otherwise. Other hosts (Codex, Gemini, Copilot, Cursor) read the bundled copy, which is unchanged.
 
 This is the first multi-file skill delivered over MCP: the catalog shape in `@kobiton/mcp-skills` adds a nested `files[]` per skill so a skill can ship `SKILL.md` plus `references/*.md` sibling files (`upload-app` ships three files; `create-test-run` remains one). See `CLAUDE.md` § "Skill catalog package" for details.
+
+### Changed: `/automate:doctor` checks that both programs can use the saved profile
+
+The kobiton CLI check, and the virtualUSB client check when the client is installed, fail for a build that does not sign in from the saved profile, and name the install page for a current build.
+The credentials file check fails for a file that is not TOML, with the number of the first such line.
+The virtualUSB client check also fails for a build whose `vusb status` does not take `--udid`, and names the client's path with a note when its folder is not on `PATH` in this shell yet.
+
+### Removed: the kobiton CLI and virtualUSB wrapper scripts
+
+`skills/run-interactive-session/scripts/run.sh` is gone, with its `KOBITON_CLI_BIN` override.
+`debug-device-over-vusb`'s `vusb.sh`, `vusb-preflight.sh` and `vusb-lib.sh` are gone, with the `KOBITON_VUSB_BIN` override, and so is its `references/cli-reference.md`.
+
+### Removed: the chromeless launcher scripts
+
+The `chromeless-launcher` scripts are gone, and no skill pre-approves a command to open a browser: your agent asks before it opens one.
+The app window opens in Google Chrome only; with Chromium, Brave or Chrome Canary, the skills open your default browser.
+macOS no longer asks to let your terminal control Google Chrome.
+
+### Upgrade note
+
+- Update the kobiton CLI and the virtualUSB client first: a build that does not read the credentials file cannot sign in from it, and `debug-device-over-vusb` needs a virtualUSB client whose `vusb status` takes `--udid`. `/automate:doctor` says which one is too old.
+- Run `/automate:setup` once: it rewrites a file that an earlier plugin version saved, and keeps every profile in it.
+- The plugin's scripts use the profile `KOBITON_PROFILE` names, `[default]` otherwise. Earlier versions read the last value of each key in the file, whatever its profile, so with a second profile after `[default]` they used that one; set `KOBITON_PROFILE` to keep using it.
+- Every AI host on the machine shares that file. After the rewrite, a plugin copy older than 1.20.0 on another host reads the quotes as part of each value and fails to sign in, so update the plugin on every host you use.
+- Do not run `/automate:setup` or `/automate:doctor` from a copy older than 1.20.0 after the rewrite: that setup writes `KEY=value` lines back into the file, which then stops being TOML for the CLIs and for every updated copy until setup runs again from 1.20.0, and that doctor reports the rewritten file as healthy.
+- On Gemini CLI, a session the skill starts can carry no AI tool name: the kobiton CLI names the tool from the host's environment, and the wrapper's fallback to the plugin's install path is gone.
 
 ## 1.19.1 - 2026-12-16
 

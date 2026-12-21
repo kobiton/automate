@@ -291,6 +291,7 @@ After installation, run setup to fetch your credentials and write them to `~/.ko
 ```
 
 The plugin uses your already-authenticated MCP session to start setup, then a bundled local script fetches your API key directly from Kobiton and writes the file - no manual file editing required. The API key never passes through the AI assistant: the conversation only sees a single-use setup token that expires within minutes and the last 4 characters of the key. Setup uses a dedicated API key named `kobiton-mcp-<host>` (for example `kobiton-mcp-claude`), created the first time and reused on every later setup from the same assistant.
+The file is TOML with one table per profile, and the kobiton CLI and the virtualUSB client sign in from it themselves.
 
 > **Set up with a plugin version before 1.14.0?** Those versions passed the API key through the conversation, so the transcript of that setup session contains the full key. If you ever shared, exported, or synced such a transcript, rotate that key in the Kobiton portal (**Settings > API Keys**) and run `/automate:setup` again.
 
@@ -300,7 +301,7 @@ To verify everything is wired correctly, run the diagnostic:
 /automate:doctor
 ```
 
-`/automate:doctor` runs five offline, read-only checks: the kobiton CLI (installed), the credentials file, the active profile, required fields, and the virtualUSB client (skipped when it isn't installed). It prints the installed builds, a remediation hint under each failure, and a closing `Summary: <n>/5 checks passed.` line (with the number skipped, when a check was skipped).
+`/automate:doctor` runs five offline, read-only checks: the kobiton CLI (installed, and a build that signs in from the saved profile), the credentials file, the active profile, required fields, and the virtualUSB client (skipped when it isn't installed). It prints the installed builds, a remediation hint under each failure, and a closing `Summary: <n>/5 checks passed.` line (with the number skipped, when a check was skipped).
 
 > **On Cursor (CLI and IDE)** the plugin's commands carry no `automate:` prefix. Run `/setup` and `/doctor` instead, picking the entry with the Kobiton description next to it to tell it apart from Cursor's built-in command of the same name.
 >
@@ -311,7 +312,9 @@ To verify everything is wired correctly, run the diagnostic:
 - `run-interactive-session` runs the kobiton CLI, and `upload-app` uses it when it is installed: install it from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli).
 - `debug-device-over-vusb` runs the virtualUSB client: install it from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb).
 
-The skills find each program on your `PATH` or where its installer puts it. Each program tells you, at most once a day, when a newer build is published; set `KOBITON_UPDATE_CHECK=0` to turn that off.
+The skills run `kobiton` from your `PATH`, and find the virtualUSB client on your `PATH` or where its installer puts it. Both programs sign in from the profile `/automate:setup` saved, so no skill passes them an API key.
+On Claude Code the plugin runs one hook. It refuses a `kobiton session create` command without `--hide`, or with a log level other than `off`, `error`, `warn`, `info` or `debug`, either of which would print a session token into the conversation, from Bash or PowerShell; on every other host the skill's own rule to pass `--hide` applies. It also refuses reading `~/.kobiton/.credentials`, `~/.kobiton/.setup-pending` or `~/.kobiton/.session`, which hold the API key, a secret that redeems a setup token for it, and the session token: with the Read tool, a search of the folder, or a Bash or PowerShell command. The hook goes by what a command says, so a file name behind a variable or in a file that a program reads is not seen.
+Each program tells you, at most once a day, when a newer build is published; set `KOBITON_UPDATE_CHECK=0` to turn that off.
 
 Setup and doctor also remove `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/vusb` where they are links to the plugin's wrappers, and offer to delete the kobiton CLI and virtualUSB builds downloaded into `~/.kobiton/cli/` and `~/.kobiton/vusb/`.
 
@@ -366,7 +369,7 @@ Before your first session, you need:
 - **Your app build** (`.apk` / `.ipa`), if you're testing your own app rather than a system app or website.
 - **The kobiton CLI**, for `run-interactive-session` — install it from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli).
 - **The virtualUSB client**, for `debug-device-over-vusb` — install it from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb).
-- **Platform note:** the `run-interactive-session` skill runs on **macOS, Linux, and Windows (under Git Bash)** wherever the kobiton CLI has a build. Where it has none, use `run-automation-suite` or `drive-automation-session` instead — no dead end.
+- **Platform note:** the `run-interactive-session` skill runs on **macOS, Linux, and Windows** wherever the kobiton CLI has a build. Where it has none, use `run-automation-suite` or `drive-automation-session` instead — no dead end.
 
 **One worked example, end to end** — paste these to your assistant one at a time:
 
@@ -471,7 +474,7 @@ Every step above uses only what this plugin ships: the `upload-app` skill (the k
 | **debug-device-over-vusb** | Debugs your app on a real Kobiton device attached to your own machine over virtualUSB: finds vUSB-ready private devices (`listDevices` with `virtualUsb: true`), connects the device so it appears in `adb` / Xcode locally, runs the install-reproduce-capture-logs loop from plain language, and always disconnects. Runs the virtualUSB client you install from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb). |
 | **upload-app** | Uploads a local app build to the Kobiton app repository and waits until it is parsed: with the kobiton CLI when it is installed, otherwise with the MCP upload tools. The other skills use it whenever they upload a build. On Claude Code (v2.1.331+) the Kobiton MCP server **also** advertises this skill, as it does `create-test-run`. |
 
-> **Platform support note:** all MCP tools and the `run-automation-suite` skill work on every platform the host CLI supports. The `run-interactive-session` skill runs the kobiton CLI you install from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli), on **macOS, Linux, and Windows (under Git Bash)** wherever the CLI has a build; where it has none, use `run-automation-suite` or the MCP tools directly. The `debug-device-over-vusb` skill runs the virtualUSB client you install from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb), on **macOS (any architecture), Linux, and Windows (x64 under Git Bash**, where you install the client once with administrator rights); iOS devices are list-only on Windows hosts. For the full per-skill picture — which skills need a persistent local filesystem, which need the `~/.kobiton/.credentials` file that `/automate:setup` writes, and which run on an MCP connection alone — see the Skill compatibility matrix in [`CLAUDE.md`](CLAUDE.md#skill-compatibility-matrix).
+> **Platform support note:** all MCP tools and the `run-automation-suite` skill work on every platform the host CLI supports. The `run-interactive-session` skill runs the kobiton CLI you install from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli), on **macOS, Linux, and Windows** wherever the CLI has a build; where it has none, use `run-automation-suite` or the MCP tools directly. The `debug-device-over-vusb` skill runs the virtualUSB client you install from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb), on **macOS (any architecture), Linux, and Windows (x64, in PowerShell or Git Bash**, where you install the client once with administrator rights); iOS devices are list-only on Windows hosts. For the full per-skill picture — which skills need a persistent local filesystem, which need the `~/.kobiton/.credentials` file that `/automate:setup` writes, and which run on an MCP connection alone — see the Skill compatibility matrix in [`CLAUDE.md`](CLAUDE.md#skill-compatibility-matrix).
 
 ## Commands
 
@@ -490,7 +493,8 @@ Use the **run-automation-suite** skill to run local Appium test scripts. Your AI
 
 Use the **run-interactive-session** skill to interact with devices using natural language. Describe what you want — "tap the login button", "type hello in the search field", "swipe down" — and your assistant translates your intent into CLI commands.
 
-Beyond WebDriver, the skill also supports device operations (adb shell, logs, screen capture), file management (push/pull files to device), and app management.
+Beyond WebDriver, the skill also supports device operations (device shell, logs, screen capture), file management (push/pull files to device), and app management.
+Every session the skill starts records screenshots, view trees, video, device logs, metrics and the actions run, so its Session Explorer in the Portal is complete once the session ends.
 
 ## Examples
 

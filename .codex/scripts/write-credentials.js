@@ -2,9 +2,14 @@
 // passing through the AI host (model context, tool-call arguments, permission
 // prompts, transcript).
 //
+// The file is TOML, one table per profile, which the kobiton CLI and the
+// virtualUSB client read as well (scripts/profile-file.js).
+//
 // Flow:
-//   1. `--init` creates a random verifier, keeps it in a private pending file
-//      next to the credentials file, and prints only its S256 challenge.
+//   1. `--init` rewrites a file in the plugin's earlier format (unquoted
+//      KEY=value lines) as TOML, creates a random verifier, keeps it in a
+//      private pending file next to the credentials file, and prints only its
+//      S256 challenge.
 //   2. The host passes the challenge to the `getCredential` MCP tool, which
 //      returns a single-use, short-lived exchange token bound to it.
 //   3. `--token … --portal … --profile …` redeems the token together with the
@@ -12,6 +17,7 @@
 //      prints only the last 4 characters of the key.
 //
 // Output protocol (one line per result on stdout):
+//   REWROTE <profiles>                     --init, only when it rewrote the file
 //   CHALLENGE <challenge>                  --init
 //   WROTE <profile> (key …<last4>)         --token
 //   PROFILE_FREE                           --show-profile, profile absent
@@ -25,12 +31,21 @@ import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, 
 import {request as httpsRequest} from 'node:https'
 import {request as httpRequest} from 'node:http'
 import {dirname, join} from 'node:path'
-import {homedir} from 'node:os'
 import {parseArgs} from 'node:util'
 import {URL} from 'node:url'
+import {
+  ProfileFileError,
+  defaultProfileFile,
+  findProfile,
+  parseEarlierFormat,
+  parseProfileFile,
+  profileCount,
+  profileFields,
+  serializeProfileFile,
+  setProfile
+} from './profile-file.js'
 
-const CREDENTIALS_FILE = process.env.KOBITON_CREDENTIALS_FILE
-  || join(homedir(), '.kobiton', '.credentials')
+const CREDENTIALS_FILE = defaultProfileFile()
 const PENDING_FILE = join(dirname(CREDENTIALS_FILE), '.setup-pending')
 const REDEEM_PATH = '/v2/mcp-credentials/redeem'
 const PROFILE_NAME = /^[A-Za-z0-9._-]+$/
@@ -64,69 +79,53 @@ export function isTrustedPortal(portal, env = process.env) {
   return host === 'api.kobiton.com' || /^api-[a-z0-9-]+\.kobiton\.com$/.test(host) || extra.includes(host)
 }
 
-// The credentials file is INI-ish: `[profile]` headers followed by KEY=value
-// lines. Returns [preamble, name1, body1, name2, body2, ...].
-function splitProfiles(text) {
-  return text.split(/^\s*\[\s*([^\]]+?)\s*\]\s*$/m)
-}
-
-function readProfiles() {
+// The saved file as a document, or null when there is none. A file that is not
+// TOML ends the run: `--init` is the step that rewrites it.
+function readDoc() {
   if (!existsSync(CREDENTIALS_FILE)) return null
-  return splitProfiles(readFileSync(CREDENTIALS_FILE, 'utf8'))
+  try {
+    return parseProfileFile(readFileSync(CREDENTIALS_FILE, 'utf8'))
+  }
+  catch (err) {
+    if (!(err instanceof ProfileFileError)) throw err
+    return fatal('NOT_TOML', `line ${err.line} of ${CREDENTIALS_FILE} is not TOML; run --init, which rewrites the file`)
+  }
 }
 
-function findProfile(name) {
-  const parts = readProfiles()
-  if (!parts) return null
-  for (let i = 1; i < parts.length; i += 2) {
-    if (parts[i].trim() === name) return parts[i + 1]
-  }
-  return null
-}
-
-function parseFields(body) {
-  const fields = {}
-  for (const raw of body.split('\n')) {
-    const line = raw.trim()
-    if (!line || line.startsWith('#') || line.startsWith(';') || !line.includes('=')) continue
-    const idx = line.indexOf('=')
-    fields[line.slice(0, idx).trim()] = line.slice(idx + 1).trim()
-  }
-  return fields
-}
-
-// Replaces the profile in place (keeping every other profile and its position)
-// or appends it, then swaps the file in atomically with mode 0600.
-function writeProfile(name, {username, apiKey, portal}) {
-  const newBlock = `[${name}]\nKOBITON_USER=${username}\nKOBITON_API_KEY=${apiKey}\nKOBITON_PORTAL=${portal}`
-  const parts = readProfiles()
-  let blocks
-  if (parts) {
-    const head = parts[0].trim()
-    blocks = head ? [head] : []
-    let replaced = false
-    for (let i = 1; i < parts.length; i += 2) {
-      const sectionName = parts[i].trim()
-      if (sectionName === name) {
-        blocks.push(newBlock)
-        replaced = true
-      }
-      else {
-        blocks.push(`[${sectionName}]\n${parts[i + 1].trim()}`)
-      }
-    }
-    if (!replaced) blocks.push(newBlock)
-  }
-  else {
-    blocks = [newBlock]
-  }
+// Swaps the file in atomically with mode 0600.
+function saveDoc(doc) {
   mkdirSync(dirname(CREDENTIALS_FILE), {recursive: true})
   const tmp = CREDENTIALS_FILE + '.tmp'
-  writeFileSync(tmp, blocks.join('\n\n') + '\n', {mode: 0o600})
+  writeFileSync(tmp, serializeProfileFile(doc), {mode: 0o600})
   renameSync(tmp, CREDENTIALS_FILE)
   // POSIX modes don't map onto NTFS ACLs; best effort on Windows.
   try { chmodSync(CREDENTIALS_FILE, 0o600) }
   catch {}
+}
+
+// Rewrites a file in the earlier format as TOML, with every profile it holds.
+// A file that is already TOML, or absent, is left alone.
+function rewriteEarlierFormat() {
+  if (!existsSync(CREDENTIALS_FILE)) return
+  const text = readFileSync(CREDENTIALS_FILE, 'utf8')
+  try {
+    parseProfileFile(text)
+    return
+  }
+  catch (err) {
+    if (!(err instanceof ProfileFileError)) throw err
+  }
+  let doc
+  try {
+    doc = parseEarlierFormat(text)
+  }
+  catch (err) {
+    if (!(err instanceof ProfileFileError)) throw err
+    fatal('UNREADABLE_FILE', `line ${err.line} of ${CREDENTIALS_FILE} is not a [profile] header, a KEY=value line `
+      + 'with a plain or one-string value, or a comment; fix or remove that line, then run setup again')
+  }
+  saveDoc(doc)
+  emit(`REWROTE ${profileCount(doc)}`)
 }
 
 function postJson(baseUrl, path, body) {
@@ -172,6 +171,7 @@ function errorMessageOf(data) {
 }
 
 function init() {
+  rewriteEarlierFormat()
   const verifier = randomBytes(32).toString('base64url')
   mkdirSync(dirname(PENDING_FILE), {recursive: true})
   writeFileSync(PENDING_FILE, JSON.stringify({verifier, createdAt: new Date().toISOString()}), {mode: 0o600})
@@ -181,12 +181,13 @@ function init() {
 }
 
 function showProfile(name) {
-  const body = findProfile(name)
-  if (body === null) {
+  const doc = readDoc()
+  const table = doc && findProfile(doc, name)
+  if (!table) {
     emit('PROFILE_FREE')
     return
   }
-  const fields = parseFields(body)
+  const fields = profileFields(table)
   emit('PROFILE_EXISTS')
   emit(`KOBITON_USER=${fields.KOBITON_USER || ''}`)
   emit(`KOBITON_PORTAL=${fields.KOBITON_PORTAL || ''}`)
@@ -202,9 +203,18 @@ async function redeem({token, portal, profile, overwrite}) {
   if (!isTrustedPortal(portal)) {
     fatal('UNTRUSTED_PORTAL', `${portal} is not a Kobiton API host; refusing to send the setup token there`)
   }
-  // Checked before redeeming so a conflict doesn't burn the single-use token.
-  if (!overwrite && findProfile(profile) !== null) {
+  // Read and checked before redeeming, so a file that is not TOML, a conflict or
+  // a profile that cannot be written doesn't burn the single-use token.
+  const doc = readDoc() ?? parseProfileFile('')
+  if (!overwrite && findProfile(doc, profile)) {
     fatal('PROFILE_EXISTS', `profile [${profile}] already exists; pass --overwrite to replace it`)
+  }
+  // A profile that only dotted keys define has no table to write into
+  try { setProfile(doc, profile, {}) }
+  catch (err) {
+    if (!(err instanceof ProfileFileError)) throw err
+    fatal('PROFILE_NOT_A_TABLE', `profile [${profile}] in ${CREDENTIALS_FILE} is written as dotted keys; write it as a `
+      + `[${profile}] table, then run setup again`)
   }
   if (!existsSync(PENDING_FILE)) {
     fatal('NO_PENDING_SETUP', 'no pending setup found; run --init first')
@@ -227,7 +237,13 @@ async function redeem({token, portal, profile, overwrite}) {
   const {username, apiKey} = res.data || {}
   if (!username || !apiKey) fatal('BAD_RESPONSE', 'redeem response is missing fields')
 
-  writeProfile(profile, {username, apiKey, portal: new URL(portal).origin})
+  // The profile's keys are replaced in place or its table is added at the end;
+  // every other line of the file stays as written.
+  saveDoc(setProfile(doc, profile, {
+    KOBITON_USER: username,
+    KOBITON_API_KEY: apiKey,
+    KOBITON_PORTAL: new URL(portal).origin
+  }))
   emit(`WROTE ${profile} (key ${maskKey(apiKey)})`)
 }
 
