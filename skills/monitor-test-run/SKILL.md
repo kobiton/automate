@@ -138,10 +138,10 @@ The bundled poller emits a line **only when an execution's state actually change
 run is done:
 
 ```
-node <plugin-root>/skills/monitor-test-run/scripts/poll-test-run.js --run-id <testRunId>
+node ${CLAUDE_PLUGIN_ROOT}/skills/monitor-test-run/scripts/poll-test-run.js --run-id <testRunId>
 ```
 
-(`<plugin-root>` is the folder this plugin is installed in: this file is `<plugin-root>/skills/monitor-test-run/SKILL.md`. Optional: `--interval <sec>` base cadence (default 3),
+(`${CLAUDE_PLUGIN_ROOT}` is the folder this plugin is installed in: this file is `${CLAUDE_PLUGIN_ROOT}/skills/monitor-test-run/SKILL.md`. Optional: `--interval <sec>` base cadence (default 3),
 `--max-interval <sec>` backoff cap (default 30), `--max-errors <n>` consecutive-error give-up (default 5),
 `--waiting-heartbeat <sec>` blocked-heartbeat cadence (default 60, `0` disables).) The script reads run
 state via REST with the saved credentials (a background process can't call the MCP `getTestRun` tool
