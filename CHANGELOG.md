@@ -16,7 +16,7 @@ The download links are valid for 15 minutes and are not saved.
 
 ### Changed: the Claude Code hook covers each session's saved token
 
-The hook also refuses reading the files in `~/.kobiton/.sessions/`, where the kobiton CLI saves each session's token, with the Read tool or a search of the folder.
+The hook also refuses reading the files in `~/.kobiton/.sessions/`, where the kobiton CLI saves each session's token: with the Read tool, a search of the folder, or a command with a wildcard in the folder's name (`~/.kobiton/.s*/*`).
 
 ## 1.20.0 - 2026-12-15
 

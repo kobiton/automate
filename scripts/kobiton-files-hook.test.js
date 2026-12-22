@@ -41,6 +41,11 @@ describe('kobiton-guard.sh: the files in ~/.kobiton', () => {
     'grep -r . ~/.kobiton/.sessions',
     'cd ~/.kobiton/.sessions && cat 12345',
     'cd ~/.kobiton && cat .sessions/12345',
+    'cat ~/.kobiton/.s*/*',
+    'cat ~/.kobiton/.?essions/12345',
+    'cat ~/.kobiton/{.sessions,vusb}/12345',
+    'cat ~/.kobiton/{.session,.sessions/12345}',
+    'cd ~/.kobiton && cat .s*/*',
     'grep KEY ~/.kobiton/.credentials',
     'grep ~/.kobiton/.credentials -e KEY',
     'grep -ie key ~/.kobiton/.credentials',
@@ -107,7 +112,12 @@ describe('kobiton-guard.sh: the files in ~/.kobiton', () => {
     'rg ERROR .kobiton',
     'cat .kobiton/sessions/1234/source-1700000000.xml',
     'cat .kobiton/vusb/run1/logcat.txt',
+    'cat .kobiton/*/1234/crash-1.log',
+    'grep -r FATAL /Users/ann/work/.kobiton/sessions/1234',
+    'cat ~/.kobiton/sessions/*/crash-1.log',
+    'cd .kobiton/sessions/1234 && cat session-device.log',
     'cd ~/.kobiton && ls',
+    'cd ~/.kobiton && cat sessions/*/crash-1.log',
     'cd ~/.kobiton && cd /tmp && cat .credentials',
     'git commit -m "Setup writes ~/.kobiton/.credentials as TOML"',
     'gh pr comment 1 --body "the hook refuses reading ~/.kobiton/.credentials"',
@@ -177,6 +187,7 @@ describe('kobiton-guard.sh: the files in ~/.kobiton', () => {
     expect(refused(call('Grep', {pattern: 'KEY', path: '/Users/ann/.kobiton/.credentials'}))).toBe(true)
     expect(refused(call('Grep', {pattern: '.', path: '/Users/ann/.kobiton/.sessions'}))).toBe(true)
     expect(refused(call('Grep', {pattern: '.', path: '/Users/ann/.kobiton/.sessions/'}))).toBe(true)
+    expect(refused(call('Grep', {pattern: '.', path: '.kobiton/.sessions'}))).toBe(true)
     expect(refused(call('Grep', {pattern: '.', path: '/Users/ann/.kobiton/.sessions/12345'}))).toBe(true)
     expect(call('Grep', {pattern: 'FATAL', path: '/Users/ann/work/.kobiton/sessions/12345'})).toBe('')
     expect(call('Grep', {pattern: '.kobiton/.credentials', path: '/Users/ann/work'})).toBe('')
@@ -191,7 +202,8 @@ describe('kobiton-guard.sh: the files in ~/.kobiton', () => {
     'Get-Content (Join-Path $HOME ".kobiton" ".credentials")',
     'Get-Content .kobiton\\sessions\\1\\caps.json; Get-Content ~\\.kobiton\\.session',
     'Get-Content ~\\.kobiton\\.sessions\\12345',
-    'cd ~/.kobiton/.sessions; Get-Content 12345'
+    'cd ~/.kobiton/.sessions; Get-Content 12345',
+    'Get-Content ~\\.kobiton\\*\\12345'
   ])('refuses the PowerShell command %j', (command) => {
     expect(refused(powershell(command))).toBe(true)
   })

@@ -193,9 +193,9 @@ squeeze() {
   done
 }
 
-# file_word <word>: the word names one of the files, or holds a wildcard or a brace right
-# inside a .kobiton/ that a path leads to (~/.kobiton/*: a bare .kobiton/ is the skills'
-# folder in the workspace)
+# file_word <word>: the word names one of the files, or holds a wildcard or a brace in the
+# name right inside a .kobiton/ that a path leads to (~/.kobiton/*, ~/.kobiton/.s*/1: a bare
+# .kobiton/ is the skills' folder in the workspace)
 file_word() {
   local tail
   squeeze "$1"
@@ -203,7 +203,7 @@ file_word() {
     *.kobiton/.credentials*|*.kobiton/.setup-pending*|*.kobiton/.session*) return 0 ;;
     */.kobiton/*)
       tail=${SQUEEZED##*.[Kk][Oo][Bb][Ii][Tt][Oo][Nn]/}
-      case "$tail" in */*) ;; *[\*\?\[\{]*) return 0 ;; esac
+      case "${tail%%/*}" in *[\*\?\[\{]*) return 0 ;; esac
       ;;
   esac
   return 1
@@ -304,9 +304,10 @@ check_files() {
     case "$w" in
       .|./) folder=1 ;;
       .credentials*|.setup-pending*|.session*|./.credentials*|./.setup-pending*|./.session*) refuse "$NO_FILE" ;;
-      */*|*\\*) ;;
-      *[\*\?\[]*) refuse "$NO_FILE" ;;
     esac
+    squeeze "$w"
+    SQUEEZED=${SQUEEZED#./}
+    case "${SQUEEZED%%/*}" in *[\*\?\[]*) refuse "$NO_FILE" ;; esac
   done
   # The folder and a file's name apart: find ~/.kobiton -name .credentials
   [ -z "$folder" ] || [ -z "$named" ] || refuse "$NO_FILE"
