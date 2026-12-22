@@ -211,5 +211,7 @@ Guided workflow for interactive testing using natural language. WebDriver action
 
 > "Open a session on the Pixel 6 and install this app"
 
+> "Open sessions on the Pixel 6 and the Galaxy S22, send a message from one and check that it arrives on the other"
+
 > "Fill the form with `Tester` name, choose the other option in picker, then press a submit button. Remember to capture screenshot and page source for each steps"
 

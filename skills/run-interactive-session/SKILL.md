@@ -36,9 +36,11 @@ Don't pre-flight these: run the command and act on its error as [Error Handling]
 Every command is `kobiton <args>`, run in the host's shell. The CLI handles:
 
 - **Credentials** - it signs in from the profile `/automate:setup` saved (`KOBITON_PROFILE` names another saved profile). Never put a username, an API key or a token on a command line or in an environment variable.
-- **Session token** - `session create` saves it and every later command uses it. Always create sessions with `--hide`, so the token is never printed into the transcript. Pass no log level to `session create`, or one of `off`, `error`, `warn`, `info` or `debug`: at trace the CLI prints the response that carries the token. Never open or print `~/.kobiton/.session`.
+- **Session tokens** - `session create` saves each session's token, and `-s <session-id>` uses it. Always create sessions with `--hide`, so the token is never printed into the transcript. Pass no log level to `session create`, or one of `off`, `error`, `warn`, `info` or `debug`: at trace the CLI prints the response that carries the token. Never open or print `~/.kobiton/.session` or a file in `~/.kobiton/.sessions/`.
 
-**One session at a time.** Each `session create` replaces the saved token, so the CLI drives only the session created last. End the current session before creating another one. A session left running after another was created is ended with the `terminateSession` MCP tool.
+**Name the session on every command.** Pass `-s <session-id>`, with the ID `session create` printed, on every command that acts on a session: `wd`, `device`, `file`, `app run`, `session ping`, `session show` and `session end`. A command without it acts on the session created last, which can be the wrong device.
+
+**Several sessions can be open at once**, each on its own device: keep track of which ID belongs to which device. Commands of different sessions can run at the same time. Run the commands of one session one after another.
 
 `<plugin-root>` is the folder this plugin is installed in: this file is `<plugin-root>/skills/run-interactive-session/SKILL.md`, and the sibling `drive-automation-session` skill is at `<plugin-root>/skills/drive-automation-session/`.
 
@@ -50,7 +52,7 @@ Global flags come **before** the subcommand:
 
     kobiton [global-flags] <subcommand> [subcommand-flags]
 
-Example: `kobiton -u <udid> session create --hide` (NOT `kobiton session -u <udid> create --hide`).
+Examples: `kobiton -u <udid> session create --hide` (NOT `kobiton session -u <udid> create --hide`) and `kobiton -s <session-id> wd get source`.
 
 ### Help first
 
@@ -84,11 +86,13 @@ Capture both the **UDID** (used for session creation) and the device **id** (the
 
 ### 2. Create or resume a session
 
-If a session may already exist (e.g., the user is continuing earlier work), check first:
+If a session may already exist (e.g., the user is continuing earlier work), check first, with the ID this conversation got from `session create`:
 
-    kobiton session ping
+    kobiton -s <session-id> session ping
 
-Exit code 0 -> a session is alive: reuse it when this conversation created it with `--capture` (its `Capturing` line was seen); otherwise ask the user whether to end it with `kobiton session end` and create a new one, since a session started without `--capture` records nothing for Session Explorer. Non-zero -> expired; create a fresh one.
+When this conversation created no session, run `kobiton session ping` without `-s`: it pings the session created last on this machine and prints its ID.
+
+Exit code 0 -> the session is alive: reuse it when this conversation created it with `--capture` (its `Capturing` line was seen); otherwise ask the user whether to end it with `kobiton -s <session-id> session end` and create a new one, since a session started without `--capture` records nothing for Session Explorer. Non-zero -> expired; create a fresh one.
 
 Create a session with the token hidden and every kind of Session Explorer data captured:
 
@@ -101,7 +105,7 @@ The output is two lines:
 
 1. Take the session ID from the first line.
 2. Create the artifacts directory: `mkdir -p .kobiton/sessions/<session-id>`.
-3. Store the session ID for use in screenshot and page source commands.
+3. Keep the session ID with the device it belongs to: every later command takes it as `-s <session-id>`.
 
 **Never omit `--hide`.** Without it the CLI prints the session's bearer token. Never paste a `Session token` line into chat if one appears.
 
@@ -118,7 +122,7 @@ The output is two lines:
 | `user-action` | Each action run in the session, on the timeline |
 | `wait-for-idle` | Waits for the device to go idle after each action before capturing |
 
-When the `Capturing …` line is missing, or `session create` fails: show the CLI's error to the user and stop. Never create or continue a session without capture; if the `Session <id> created` line was printed, end that session first (`kobiton session end`).
+When the `Capturing …` line is missing, or `session create` fails: show the CLI's error to the user and stop. Never create or continue a session without capture; if the `Session <id> created` line was printed, end that session first (`kobiton -s <session-id> session end`).
 
 ### 3. Interact with the device
 
@@ -134,7 +138,7 @@ For each command:
 
 1. Find the element and extract its ID with the shared extractor:
 
-       kobiton wd post element '{"using":"id","value":"com.app:id/etName"}' \
+       kobiton -s <session-id> wd post element '{"using":"id","value":"com.app:id/etName"}' \
          | jq -r '(.value? // .) | if type == "object" then (.ELEMENT // .["element-6066-11e4-a52e-4f735466cecf"]) else . end'
 
    The CLI prints the unwrapped element object, `{"ELEMENT":"…","element-6066-11e4-a52e-4f735466cecf":"…"}`.
@@ -142,7 +146,7 @@ For each command:
 
 2. Type into it (substituting the captured element ID):
 
-       kobiton wd post element/<ELEMENT_ID>/value '{"text":"Hello"}'
+       kobiton -s <session-id> wd post element/<ELEMENT_ID>/value '{"text":"Hello"}'
 
 The find-then-act workflow, including why element IDs must be re-found after every screen change, is in [`webdriver.md`](../drive-automation-session/references/webdriver.md#find-an-element-then-act-on-it).
 
@@ -156,10 +160,10 @@ Decode the screenshot into its file, save the source as the full source, then wr
 
     mkdir -p .kobiton/sessions/<session-id>
     TS=$(date +%s)
-    kobiton wd get screenshot \
+    kobiton -s <session-id> wd get screenshot \
       | base64 -d \
       > .kobiton/sessions/<session-id>/screenshot-$TS.png
-    kobiton wd get source > .kobiton/sessions/<session-id>/source-$TS.full.xml
+    kobiton -s <session-id> wd get source > .kobiton/sessions/<session-id>/source-$TS.full.xml
     node <plugin-root>/skills/drive-automation-session/scripts/ui-tree.js \
       .kobiton/sessions/<session-id>/source-$TS.full.xml \
       > .kobiton/sessions/<session-id>/source-$TS.xml
@@ -172,12 +176,21 @@ Use the `Read` tool on the screenshot to display it inline, and report the file 
 
 ### 5. End the session
 
-Always end the session when the user is done, and before creating another one:
+Always end a session when the user is done with it, each one by its ID:
 
-    kobiton session end
+    kobiton -s <session-id> session end
 
 This ends the Kobiton-side session and frees the device. The local artifacts directory at `.kobiton/sessions/<session-id>/` is preserved for later review and version control.
-Then give the user the session's Portal link ([Persistent session artifacts](#persistent-session-artifacts)).
+
+Then call the `getSessionArtifacts` MCP tool with the ID of each session you ended. Tell the user what each session recorded, next to its Portal link ([Persistent session artifacts](#persistent-session-artifacts)), and offer to download it:
+
+| Recorded | Field | Save as |
+|----------|-------|---------|
+| Video | `video.url`; `video` is `null` until the device has uploaded the recording: say it is still processing and offer to check again | `session-video.mp4` |
+| Device log | `logs.preview_url`, or `logs.download_url` for the zipped bundle | `session-device.log`, `session-logs.zip` |
+| Crash logs | `logs.crash_logs`: one entry per crash, with `app_package_name` and `preview_url`. Download each one without asking, and give a short summary plus the file path | `crash-<n>.log` |
+
+The links are valid for 15 minutes from the call: download a file from the shell right away into `.kobiton/sessions/<session-id>/`, with the link in single quotes, and call the tool again for fresh links rather than reusing old ones. Never write a link into a saved file or repeat it in your reply: the Portal link is the one to keep.
 
 ## Command Reference
 
@@ -185,10 +198,10 @@ Then give the user the session's Portal link ([Persistent session artifacts](#pe
 
 ### WebDriver commands
 
-`wd` sends a WebDriver call to the session created in Step 2:
+`wd` sends a WebDriver call to the session `-s` names:
 
-    kobiton wd post <path> '<json>'   # POST /session/<current-session>/<path>
-    kobiton wd get <path>             # GET  /session/<current-session>/<path>
+    kobiton -s <session-id> wd post <path> '<json>'   # POST /session/<current-session>/<path>
+    kobiton -s <session-id> wd get <path>             # GET  /session/<current-session>/<path>
 
 Every operation's `<path>` and body (find, click, type, clear, text, source, screenshot, window size, orientation, URL, alerts, back / home, swipe and tap), the selector rules, the find-then-act workflow and the response and error shapes live in the reference shared with `drive-automation-session`: [`<plugin-root>/skills/drive-automation-session/references/webdriver.md`](../drive-automation-session/references/webdriver.md).
 Read it before the first `wd` call in a session.
@@ -211,24 +224,24 @@ CLI-specific behaviour:
 
 - **Plain command, no shell metacharacters** - pass args separately:
 
-      kobiton device shell ls -la /sdcard/Download/
-      kobiton device shell getprop ro.build.version.release
+      kobiton -s <session-id> device shell ls -la /sdcard/Download/
+      kobiton -s <session-id> device shell getprop ro.build.version.release
 
 - **Pipes, redirects, globs, `&&`, `$VAR`, or quotes inside the command** - wrap the entire remote command in one quoted string so it runs on the device's shell:
 
-      kobiton device shell "dumpsys window | grep mCurrentFocus"
-      kobiton device shell 'pm list packages -3 | wc -l'
+      kobiton -s <session-id> device shell "dumpsys window | grep mCurrentFocus"
+      kobiton -s <session-id> device shell 'pm list packages -3 | wc -l'
 
 - **A redirect outside the quotes is local** - it saves the device's output on this machine:
 
-      kobiton device shell dumpsys window \
+      kobiton -s <session-id> device shell dumpsys window \
         > .kobiton/sessions/<session-id>/window-$(date +%s).txt
 
-**Device logs on iOS.** `logcat` is Android-only; the cross-platform log path is `kobiton device log`, which **streams until killed** - start it in the background (Claude Code: `run_in_background: true`), let it run for the window you need (about 45 s), then stop it (Claude Code: `TaskStop`). The exit code of a stopped stream is not a failure:
+**Device logs on iOS.** `logcat` is Android-only; the cross-platform log path is `kobiton -s <session-id> device log`, which **streams until killed** - start it in the background (Claude Code: `run_in_background: true`), let it run for the window you need (about 45 s), then stop it (Claude Code: `TaskStop`). The exit code of a stopped stream is not a failure:
 
-    kobiton device log > .kobiton/sessions/<session-id>/device-log.txt
+    kobiton -s <session-id> device log > .kobiton/sessions/<session-id>/device-log.txt
 
-Common intents (each command follows `kobiton device shell`):
+Common intents (each command follows `kobiton -s <session-id> device shell`):
 
 | Intent | Command |
 |--------|---------|
@@ -254,7 +267,7 @@ Open a URL on iOS Safari with WebDriver: `wd post execute/sync '{"script":"mobil
 
 **Big-output commands.** `dumpsys`, `logcat`, `pm list -f`, and full process dumps can blow past the 25k-token MCP limit. Redirect them to an artifact file first, then read or search only what you need with the `Read` / `Grep` tools:
 
-    kobiton device shell logcat -d -t 1000 \
+    kobiton -s <session-id> device shell logcat -d -t 1000 \
       > .kobiton/sessions/<session-id>/logcat-$(date +%s).txt
 
 Then search the `logcat-*.txt` file for `FATAL|AndroidRuntime` with the `Grep` tool and report the first 20 matches.
@@ -274,7 +287,7 @@ These commands need an active session unless the row says otherwise.
 
 | Command | What the help does not say |
 |---------|----------------------------|
-| `kobiton device forward <local> <remote> [--mode mux\|demux]` | Addresses are `tcp:<port>`. Runs in the foreground until interrupted and holds the local port - launch with `run_in_background: true` and stop it explicitly. Try `--mode demux` when a protocol misbehaves over the shared channel. **Transient network failures are retried for up to 5 minutes** - a forward that seems to hang for a few minutes is retrying, not dead |
+| `kobiton -s <session-id> device forward <local> <remote> [--mode mux\|demux]` | Addresses are `tcp:<port>`. Runs in the foreground until interrupted and holds the local port - launch with `run_in_background: true` and stop it explicitly. Try `--mode demux` when a protocol misbehaves over the shared channel. **Transient network failures are retried for up to 5 minutes** - a forward that seems to hang for a few minutes is retrying, not dead |
 | `kobiton app upload <path>` | **Needs no session.** Read its output as in [`upload-app/references/cli.md`](../upload-app/references/cli.md) |
 | `kobiton session list` | `Type` values are the ones `getSession` returns (`CLI`, `AUTO`, `MANUAL`, `UIAUTOMATOR`, ...). Companions: `session list-active` (currently running), `session show` (one session's details) |
 | `kobiton test run --app <APP> --runner <TEST_RUNNER> <uiautomator\|xcuitest>` | Books its own device and runs a **native instrumentation** bundle - see below. **Not** the `createTestRun` MCP tool |
@@ -315,6 +328,7 @@ After (and during) a session, the workspace contains:
 - **`.kobiton/sessions/<session-id>/screenshot-<ts>.png`** - every screenshot captured during the session.
 - **`.kobiton/sessions/<session-id>/source-<ts>.full.xml`** - every raw page-source dump captured during the session.
 - **`.kobiton/sessions/<session-id>/source-<ts>.xml`** - the lean view of each dump (the file to read).
+- The files downloaded in [Step 5](#5-end-the-session).
 
 `<ts>` is the capture's epoch seconds, so files sort chronologically; the kinds and names match [`webdriver.md` § Observe](../drive-automation-session/references/webdriver.md#observe).
 
@@ -332,6 +346,8 @@ The page is the live view while the session runs, and its Session Explorer shows
 - **Credential errors from the CLI** (`No Kobiton credentials found`, `Profile [<name>] not found`, `has no KOBITON_USER` / `has no KOBITON_API_KEY`, `is not a valid TOML file`): ask the user to run `/automate:doctor` to see what is wrong, then `/automate:setup`. Never open or print the credentials file.
 - **`environment variable not found`**: this CLI build does not sign in from the saved profile. Ask the user to install a current build from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli); never set the credential variables to get past it.
 - **`kobiton session create needs --hide`** or **`kobiton session create at log level trace …`** (Claude Code refused the command before it ran): run the same command with `--hide`, and with no log level option.
+- **`Session <id> has no saved token`**: this machine did not create the session, or the CLI has ended it. The message suggests passing a token: never do that. Create a new session, and end this one by its ID first if it still runs.
+- **`Tunnel already established`**: another command of the same session is still running. Wait for it, then run the command again.
 - **`session create` failed**: the device may be offline, already reserved, or the UDID is wrong - verify availability with the `listDevices` MCP tool before retrying. A failure after the `Session <id> created` line is a capture failure: follow Step 2.
 - **`wd` errors**: WebDriver failures (e.g. no such element) print a top-level `{"error":"<error>","message":"…"}` and exit 0 - check `.error` in the output. Transport failures (`Failed to connect to Direct Hub`, `Invalid session '<id>'`) print plain text on stderr and exit non-zero - check `$?` as well, and retry the command once. A `device log` you stopped is not a failure.
 - **Session expired / auth error mid-flow**: `session ping` fails or a command returns an auth error - offer to create a new session.
@@ -360,36 +376,38 @@ The skill walks through:
 
 4. Press Home (in case another app was foregrounded), then launch Settings:
 
-       kobiton wd post execute/sync \
+       kobiton -s 12345 wd post execute/sync \
          '{"script":"mobile: pressKey","args":[{"keycode":3}]}'
-       kobiton app run com.android.settings
+       kobiton -s 12345 app run com.android.settings
 
 5. Find the "Display" row by visible text:
 
-       kobiton wd post element \
+       kobiton -s 12345 wd post element \
          '{"using":"xpath","value":"//*[@text=\"Display\"]"}'
 
    The CLI prints the unwrapped element object, `{"ELEMENT":"…","element-6066-11e4-a52e-4f735466cecf":"…"}`; extract the element ID with the extractor in [`webdriver.md` § Transports](../drive-automation-session/references/webdriver.md#transports).
 
 6. Click it (substituting the captured `ELEMENT_ID`):
 
-       kobiton wd post element/<ELEMENT_ID>/click '{}'
+       kobiton -s 12345 wd post element/<ELEMENT_ID>/click '{}'
 
 7. Capture the screenshot (one `TS` per observation, as in Step 4):
 
        TS=$(date +%s)
-       kobiton wd get screenshot \
+       kobiton -s 12345 wd get screenshot \
          | base64 -d \
          > .kobiton/sessions/12345/screenshot-$TS.png
        echo "$TS"
 
 8. Read the file with the `Read` tool to display it inline, then report the screenshot's path.
 
-9. The user is finished, so end the session and give them its Portal link:
+9. The user is finished, so end the session:
 
-       kobiton session end
+       kobiton -s 12345 session end
 
-   > "Done. Screenshot saved to `.kobiton/sessions/12345/screenshot-1747612345.png`. Session Explorer: `https://portal.kobiton.com/sessions/12345`."
+10. Call `getSessionArtifacts` with session ID 12345 and report what it recorded, with the Portal link:
+
+    > "Done. Screenshot saved to `.kobiton/sessions/12345/screenshot-1747612345.png`. The session recorded a device log and no crashes; its video is still processing. Do you want me to download the log, or check for the video again? Session Explorer: `https://portal.kobiton.com/sessions/12345`."
 
 ### Example 2: Push a file, verify it landed, pull logs back (Android)
 
@@ -397,20 +415,20 @@ The skill walks through:
 
 The skill walks through:
 
-1. Check whether the existing session is still alive:
+1. Check whether the session this conversation created on the Pixel, say 12345, is still alive:
 
-       kobiton session ping
+       kobiton -s 12345 session ping
 
    Exit 0 -> reuse it. Non-zero -> create a new one as in Example 1.
 
 2. Push the file, then verify it with the device shell and surface the listing line to the user:
 
-       kobiton file push ./test-data.json /sdcard/Download/test-data.json
-       kobiton device shell ls -la /sdcard/Download/test-data.json
+       kobiton -s 12345 file push ./test-data.json /sdcard/Download/test-data.json
+       kobiton -s 12345 device shell ls -la /sdcard/Download/test-data.json
 
 3. Pull logs into the workspace:
 
-       kobiton file pull /sdcard/logs.txt ./logs.txt
+       kobiton -s 12345 file pull /sdcard/logs.txt ./logs.txt
 
 4. Report a one-line summary plus the file path. Do **not** echo the entire log to chat: `Read` its first 50 lines, or search it with the `Grep` tool for keywords the user cares about.
 

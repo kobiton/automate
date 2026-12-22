@@ -5,10 +5,11 @@
 #   off|error|warn|info|debug (the CLI takes any text as the level): either prints the
 #   session token;
 # - reading ~/.kobiton/.credentials (the API key), ~/.kobiton/.setup-pending (its verifier
-#   redeems the exchange token that setup shows in the conversation for the key) or
-#   ~/.kobiton/.session (the session token), in any letter case.
+#   redeems the exchange token that setup shows in the conversation for the key),
+#   ~/.kobiton/.session (the newest session's token) or a file in ~/.kobiton/.sessions/
+#   (each session's token), in any letter case.
 # stdin: the hook JSON. stdout: a deny decision or nothing. Exits 0: unreadable input runs.
-# Read and Grep: a path naming one of the files (Grep: or the folder). PowerShell: the
+# Read and Grep: a path naming one of the files (Grep: or a folder of them). PowerShell: the
 # command read as text for the files, and its commands (split at ; | & and newlines outside
 # quotes, one level per ( ), $( ), @( ), { } and @{ }) for a kobiton command word, also
 # after the call operator and an assignment. Bash: reads quotes, backslashes, comments,
@@ -41,7 +42,7 @@ refuse() {
 }
 NEEDS_HIDE='kobiton session create needs --hide: without it the CLI prints the session token into this conversation. Run the same command with --hide after create.'
 NO_TRACE='kobiton session create at log level trace prints the response that carries the session token into this conversation, with --hide too. Run the same command at log level off, error, warn, info or debug, or with no log level option.'
-NO_FILE='This could read ~/.kobiton/.credentials (the Kobiton API key), ~/.kobiton/.setup-pending (it redeems a setup token for the key) or ~/.kobiton/.session (the session token) into this conversation. Leave these files to the kobiton CLI, the virtualUSB client and the plugin scripts, which read them themselves; /automate:doctor checks the saved profile.'
+NO_FILE='This could read ~/.kobiton/.credentials (the Kobiton API key), ~/.kobiton/.setup-pending (it redeems a setup token for the key) or a session token in ~/.kobiton/.session or ~/.kobiton/.sessions/ into this conversation. Leave these files to the kobiton CLI, the virtualUSB client and the plugin scripts, which read them themselves; /automate:doctor checks the saved profile.'
 
 # is_kobiton <word>: the word, less its folders, is kobiton or kobiton.exe, in any letter
 # case (the file systems of macOS and Windows ignore it)
@@ -733,6 +734,7 @@ case "$tool" in
     case "$value" in
       */.kobiton/.credentials|*/.kobiton/.setup-pending|*/.kobiton/.session) refuse "$NO_FILE" ;;
       .kobiton/.credentials|.kobiton/.setup-pending|.kobiton/.session) refuse "$NO_FILE" ;;
+      */.kobiton/.sessions|*/.kobiton/.sessions/*|.kobiton/.sessions|.kobiton/.sessions/*) refuse "$NO_FILE" ;;
     esac
     [ "$tool" = Read ] || ! is_folder "$value" || refuse "$NO_FILE"
     exit 0

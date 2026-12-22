@@ -1,5 +1,5 @@
 {
-  "description": "Keeps Kobiton secrets out of the conversation: refuses a kobiton session create without --hide, and reading ~/.kobiton/.credentials, .setup-pending or .session.",
+  "description": "Keeps Kobiton secrets out of the conversation: refuses a kobiton session create without --hide, and reading ~/.kobiton/.credentials, .setup-pending, .session or .sessions/.",
   "hooks": {
     "PreToolUse": [
       {
