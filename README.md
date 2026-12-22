@@ -313,7 +313,7 @@ To verify everything is wired correctly, run the diagnostic:
 - `debug-device-over-vusb` runs the virtualUSB client: install it from [Set up virtualUSB](https://docs.kobiton.com/debugging/set-up-virtualusb).
 
 The skills run `kobiton` from your `PATH`, and find the virtualUSB client on your `PATH` or where its installer puts it. Both programs sign in from the profile `/automate:setup` saved, so no skill passes them an API key.
-On Claude Code the plugin runs one hook. It refuses a `kobiton session create` command without `--hide`, or with a log level other than `off`, `error`, `warn`, `info` or `debug`, either of which would print a session token into the conversation, from Bash or PowerShell; on every other host the skill's own rule to pass `--hide` applies. It also refuses reading `~/.kobiton/.credentials`, `~/.kobiton/.setup-pending` or `~/.kobiton/.session`, which hold the API key, a secret that redeems a setup token for it, and the session token: with the Read tool, a search of the folder, or a Bash or PowerShell command. The hook goes by what a command says, so a file name behind a variable or in a file that a program reads is not seen.
+On Claude Code the plugin runs one hook. It refuses a `kobiton session create` command without `--hide`, or with a log level other than `off`, `error`, `warn`, `info` or `debug`, either of which would print a session token into the conversation, from Bash or PowerShell; on every other host the skill's own rule to pass `--hide` applies. It also refuses reading `~/.kobiton/.credentials`, `~/.kobiton/.setup-pending`, `~/.kobiton/.session` or a file in `~/.kobiton/.sessions/`, which hold the API key, a secret that redeems a setup token for it, and the session tokens: with the Read tool, a search of the folder, or a Bash or PowerShell command. The hook goes by what a command says, so a file name behind a variable or in a file that a program reads is not seen.
 Each program tells you, at most once a day, when a newer build is published; set `KOBITON_UPDATE_CHECK=0` to turn that off.
 
 Setup and doctor also remove `~/.kobiton/bin/kobiton` and `~/.kobiton/bin/vusb` where they are links to the plugin's wrappers, and offer to delete the kobiton CLI and virtualUSB builds downloaded into `~/.kobiton/cli/` and `~/.kobiton/vusb/`.
@@ -495,6 +495,7 @@ Use the **run-interactive-session** skill to interact with devices using natural
 
 Beyond WebDriver, the skill also supports device operations (device shell, logs, screen capture), file management (push/pull files to device), and app management.
 Every session the skill starts records screenshots, view trees, video, device logs, metrics and the actions run, so its Session Explorer in the Portal is complete once the session ends.
+The skill can drive several devices at once, one session each, and lists what each session recorded when it ends: the video, the device log and any crash logs.
 
 ## Examples
 

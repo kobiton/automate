@@ -8,9 +8,9 @@ Everything after that section is transport-neutral: an operation is a method, a 
 
 | | `run-interactive-session` (CLI session) | `drive-automation-session` (automation session) |
 |---|---|---|
-| `POST <path>` with `<body>` | `kobiton wd post <path> '<body>'` | `node appium.js --method POST --url /session/$SID/<path> --req-body '<body>' --session-dir $DIR` |
-| `GET <path>` | `kobiton wd get <path>` | `node appium.js --method GET --url /session/$SID/<path> --session-dir $DIR` |
-| Which session | The one `session create` opened (implicit) | `$SID` in the URL |
+| `POST <path>` with `<body>` | `kobiton -s <session-id> wd post <path> '<body>'` | `node appium.js --method POST --url /session/$SID/<path> --req-body '<body>' --session-dir $DIR` |
+| `GET <path>` | `kobiton -s <session-id> wd get <path>` | `node appium.js --method GET --url /session/$SID/<path> --session-dir $DIR` |
+| Which session | The one `-s` names, by the ID `session create` printed | `$SID` in the URL |
 | Success | The unwrapped result on stdout — the envelope's `value` alone, for every call: a find prints `{"ELEMENT":"…","element-6066-11e4-a52e-4f735466cecf":"…"}`, a call with no result prints `null`; exit 0 | The full envelope `{"sessionId":…,"status":0,"value":…}` on stdout, also saved as `response-<ts>.json`; exit 0 |
 | Failure | A WebDriver error prints a top-level `{"error":"…","message":"…"}` on stdout at exit 0 — check `.error`; a transport failure (no connection to the session, `Invalid session`) prints plain text on stderr and exits non-zero, with nothing on stdout — check `$?` too | Nothing on stdout; `{"status":N}` plus the raw body on stderr, also saved as `error-<ts>.json`; exit 0 |
 | Page source, screenshot | `wd get source` / `wd get screenshot` print the raw XML / base64 PNG (the unwrapped result, like every call); save them as [Observe](#observe) describes | The `screen` helper saves both and prints the file names ([Observe](#observe)) |

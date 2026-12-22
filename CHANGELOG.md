@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.21.0 - 2026-12-22
+
+### Changed: `run-interactive-session` drives several sessions at once
+
+The skill names the session on every kobiton command with `-s <session-id>`, so it can keep sessions open on several devices, drive each one and come back to an earlier one.
+It needs a kobiton CLI that saves each session's token: with an older build only the session created last can be driven.
+The skill still creates every session with `--hide` and handles no session token.
+
+### Added: `run-interactive-session` lists what a session recorded
+
+After it ends a session, the skill lists the session's video, device log and crash logs next to its Portal link, and offers to download them into `.kobiton/sessions/<session-id>/`.
+It downloads and summarizes crash logs by itself.
+The download links are valid for 15 minutes and are not saved.
+
+### Changed: the Claude Code hook covers each session's saved token
+
+The hook also refuses reading the files in `~/.kobiton/.sessions/`, where the kobiton CLI saves each session's token: with the Read tool, a search of the folder, or a command with a wildcard in the folder's name (`~/.kobiton/.s*/*`).
+
 ## 1.20.0 - 2026-12-15
 
 ### Changed: the credentials file is TOML, and the kobiton CLI and the virtualUSB client read it themselves
