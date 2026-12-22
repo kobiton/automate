@@ -40,7 +40,7 @@ Every command is `kobiton <args>`, run in the host's shell. The CLI handles:
 
 **Name the session on every command.** Pass `-s <session-id>`, with the ID `session create` printed, on every command that acts on a session: `wd`, `device`, `file`, `app run`, `session ping`, `session show` and `session end`. A command without it acts on the session created last, which can be the wrong device.
 
-**Several sessions can be open at once**, each on its own device: keep track of which ID belongs to which device. Commands of different sessions can run at the same time. Run the commands of one session one after another.
+**Several sessions can be open at once**, each on its own device: keep track of which ID belongs to which device. Commands of different sessions can run at the same time.
 
 `<plugin-root>` is the folder this plugin is installed in: this file is `<plugin-root>/skills/run-interactive-session/SKILL.md`, and the sibling `drive-automation-session` skill is at `<plugin-root>/skills/drive-automation-session/`.
 
@@ -186,9 +186,11 @@ Then call the `getSessionArtifacts` MCP tool with the ID of each session you end
 
 | Recorded | Field | Save as |
 |----------|-------|---------|
-| Video | `video.url`; `video` is `null` until the device has uploaded the recording: say it is still processing and offer to check again | `session-video.mp4` |
+| Video | `video.url` | `session-video.mp4` |
 | Device log | `logs.preview_url`, or `logs.download_url` for the zipped bundle | `session-device.log`, `session-logs.zip` |
 | Crash logs | `logs.crash_logs`: one entry per crash, with `app_package_name` and `preview_url`. Download each one without asking, and give a short summary plus the file path | `crash-<n>.log` |
+
+The recordings are uploaded after the session ends: while `video` is `null` or `logs` has no `preview_url`, say that the video or the device log is still processing and offer to check again.
 
 The links are valid for 15 minutes from the call: download a file from the shell right away into `.kobiton/sessions/<session-id>/`, with the link in single quotes, and call the tool again for fresh links rather than reusing old ones. Never write a link into a saved file or repeat it in your reply: the Portal link is the one to keep.
 
@@ -347,7 +349,6 @@ The page is the live view while the session runs, and its Session Explorer shows
 - **`environment variable not found`**: this CLI build does not sign in from the saved profile. Ask the user to install a current build from [Set up the Kobiton CLI](https://docs.kobiton.com/kobiton-cli/set-up-cli); never set the credential variables to get past it.
 - **`kobiton session create needs --hide`** or **`kobiton session create at log level trace …`** (Claude Code refused the command before it ran): run the same command with `--hide`, and with no log level option.
 - **`Session <id> has no saved token`**: this machine did not create the session, or the CLI has ended it. The message suggests passing a token: never do that. Create a new session, and end this one by its ID first if it still runs.
-- **`Tunnel already established`**: another command of the same session is still running. Wait for it, then run the command again.
 - **`session create` failed**: the device may be offline, already reserved, or the UDID is wrong - verify availability with the `listDevices` MCP tool before retrying. A failure after the `Session <id> created` line is a capture failure: follow Step 2.
 - **`wd` errors**: WebDriver failures (e.g. no such element) print a top-level `{"error":"<error>","message":"…"}` and exit 0 - check `.error` in the output. Transport failures (`Failed to connect to Direct Hub`, `Invalid session '<id>'`) print plain text on stderr and exit non-zero - check `$?` as well, and retry the command once. A `device log` you stopped is not a failure.
 - **Session expired / auth error mid-flow**: `session ping` fails or a command returns an auth error - offer to create a new session.
